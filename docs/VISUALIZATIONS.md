@@ -19,7 +19,7 @@ today, under the letter shown.
 | **I** | Where do people get hurt on our streets? | Heatmap that resolves to individual crashes | Pattern from afar, individual events up close. |
 | **J** | Is there a bike near me right now? | Live symbols | The only live layer. Labeled with the time of its last update. |
 | **K** | How tall is the city? | 3D extrusion | Height is the data, so the third dimension is justified. |
-| **L** | When was my block built? | Hexagon grid + time slider + histogram | Equal-size cells remove the bias of uneven boundaries. |
+| **L** | When was my block built? | Hexagon grid that resolves to single buildings + time slider + histogram | Equal-size cells remove the bias of uneven boundaries from afar. Up close, the question is about one building, so each gets its own outline and year. |
 | **M** | What do neighbors complain about? | Diverging choropleth (vs. city average) | "Twice the city rate" is easier to grasp than "41.3 per 1,000". |
 
 ### From the Streets Plan

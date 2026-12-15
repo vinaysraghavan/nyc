@@ -25,6 +25,7 @@ function tune(style, dark) {
     if (l.paint?.['fill-pattern']) l.paint = { 'fill-color': dark ? '#20252a' : '#e9edea' };
     if (dark && /^(transportation|aeroway)$/.test(l['source-layer']) && l.type !== 'symbol') l.paint = { ...l.paint, [`${l.type}-color`]: '#34393f' };
     if (l.type === 'symbol' && l['source-layer'] === 'place') l.paint = { ...l.paint, 'text-color': dark ? '#7d848c' : '#7b8188' };
+    if (dark && l.type === 'symbol' && l['source-layer'] === 'transportation_name') l.paint = { ...l.paint, 'text-color': '#b4bac1', 'text-halo-color': '#16181b', 'text-halo-width': 1.4 };
     // Streets help up close but clutter citywide patterns, so they fade in with zoom.
     if (l.type === 'line' && l['source-layer'] === 'transportation') l.paint = { ...l.paint, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, .18, 12, .45, 14, .9] };
   }

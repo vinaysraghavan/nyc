@@ -12,7 +12,7 @@ const close = ctx => ctx.map.getZoom() >= ctx.closeZoom;
 const rounded = y => y % 5 === 0 && y < 1965;
 export const builtIn = y => !y ? 'Year not recorded' : rounded(y) ? `Built around ${y}` : `Built in ${y}`;
 const kind = p => p.n || (p.g === 1 ? 'Garage' : p.g ? 'Other structure' : 'Building');
-const standing = t => [ramps.amber[t][1], ramps.amber[t][4]];
+const standing = t => [ramps.amber[t][2], ramps.amber[t][5]];
 
 export default {
   id: 'age', bullet: 'L', topic: 'buildings',
@@ -28,8 +28,10 @@ export default {
     const z = ctx.closeZoom = d.zoom;
     ctx.geojson('age', d.hex); ctx.tiles('buildings', 'buildings', z, d.tiles);
     ctx.hideBasemapBuildings();
-    ctx.layer({ id: 'age', type: 'fill', source: 'age', maxzoom: z + .5, paint: { 'fill-color': '#888', 'fill-opacity': .88 } }, 'roads');
-    ctx.layer({ id: 'age-each', type: 'fill', source: 'buildings', 'source-layer': 'buildings', minzoom: z, paint: { 'fill-color': '#888', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], z, 0, z + .5, 1], 'fill-outline-color': ctx.theme === 'dark' ? '#16181b' : '#fff' } }, 'roads');
+    ctx.layer({ id: 'age', type: 'fill', source: 'age', maxzoom: z + .2, paint: { 'fill-color': '#888', 'fill-opacity': .88 } }, 'roads');
+    ctx.layer({ id: 'age-each', type: 'fill', source: 'buildings', 'source-layer': 'buildings', minzoom: z, paint: { 'fill-color': '#888', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], z, 0, z + .2, 1] } }, 'roads');
+    // Thin gaps between row houses, only once there is room for them.
+    ctx.layer({ id: 'age-edge', type: 'line', source: 'buildings', 'source-layer': 'buildings', minzoom: z + 1.5, paint: { 'line-color': ctx.theme === 'dark' ? '#16181b' : '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], z + 1.5, .3, z + 4, 1.5] } }, 'roads');
     ctx.layer({ id: 'age-mine', type: 'line', source: 'buildings', 'source-layer': 'buildings', minzoom: z, filter: ['==', ['id'], -1], layout: { 'line-join': 'round' }, paint: { 'line-color': ctx.theme === 'dark' ? '#fff' : '#17181a', 'line-width': 3 } });
     ctx.hover(['age-each', 'age'], f => {
       const p = f.properties, k = ctx.state.dec;
@@ -41,7 +43,7 @@ export default {
   },
   update(ctx, d, s) {
     const c = ramps.amber[ctx.theme], none = noData[ctx.theme], z = d.zoom, y = ['get', 'y'], [old, fresh] = standing(ctx.theme);
-    const fade = v => ['interpolate', ['linear'], ['zoom'], z, v, z + .5, 0];
+    const fade = v => ['interpolate', ['linear'], ['zoom'], z, v, z + .2, 0];
     if (s.show === 'grow') {
       ctx.paint('age', { 'fill-color': stepColor(ctx.theme, ['*', 100, ['/', ['get', 'c' + s.dec], ['get', 'n']]], pct, c), 'fill-opacity': fade(['case', ['==', ['get', 'c' + s.dec], 0], 0, .88]) });
       ctx.paint('age-each', { 'fill-color': ['case', ['==', y, 0], none, ['<', y, start(s.dec)], old, ['<', y, end(s.dec)], fresh, ctx.theme === 'dark' ? '#262a2f' : '#e6e8ea'] });
@@ -80,6 +82,7 @@ export default {
   },
   chart: (ctx, d, s) => columns('Buildings standing today, by decade built', d.hist, { label: i => i === 0 ? 'Pre-1900' : d.decades[i], fmt: fmt.int, upTo: s.show === 'grow' ? s.dec : d.hist.length, ticks: [0, 5, 9, 13], onpick: dec => ctx.set({ dec, show: 'grow' }) }),
   views: [
+    { label: 'Midtown, building by building', text: 'Small buildings from before 1910 stand beside towers from the 1920s and 1930s.', camera: { center: [-73.9857, 40.7484], zoom: 15.4 }, state: { show: 'typical' } },
     { label: 'Along the elevated lines', text: 'Set the slider to 1909, then 1929, and watch Queens and the Bronx fill in.', camera: { center: [-73.89, 40.79], zoom: 11 }, state: { show: 'grow', dec: 3 } },
     { label: 'Staten Island', text: 'Much of it was built after the Verrazzano-Narrows Bridge opened in 1964.', camera: { center: [-74.15, 40.58], zoom: 11.2 }, state: { show: 'typical' } },
   ],

@@ -30,7 +30,7 @@ host, such as GitHub Pages.
 | I | Where do people get hurt on our streets? | Heatmap to single events |
 | J | Is there a bike near me right now? | Live feed |
 | K | How tall is the city? | 3D buildings |
-| L | When was my block built? | Hexagons over time |
+| L | When was my block built? | Hexagons, then every building, over time |
 | M | What do neighbors complain about? | Diverging choropleth |
 
 Seven more maps come from the City's *NYC Streets Plan 2027–2031*. They sit behind one card on
@@ -79,8 +79,9 @@ The first command also checks that the goals, promises, and other figures in `da
 on the pages they cite. City comparisons, the injury line chart, and the list of metrics are
 pictures or lists in the report. They were entered by hand, so compare them by eye if the plan is revised. `scripts/build.py` skips these maps if the first command has not been run.
 
-Set the period at the top of `scripts/fetch.py` first. Raw downloads (about 140 MB) stay in
-`.cache/`, which git ignores. The finished files in `data/` total about 7 MB. Numbers in the
+Set the period at the top of `scripts/fetch.py` first. Raw downloads (about 600 MB) stay in
+`.cache/`, which git ignores. The finished files in `data/` total about 27 MB, of which 20 MB is the
+outline of every building, loaded only where someone zooms in. Numbers in the
 site's text are computed from the same files, so they update too. Re-read the "Places to
 look" notes after a refresh, because those are written by hand.
 

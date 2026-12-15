@@ -9,13 +9,14 @@ so text and maps cannot drift apart.
 """
 import csv, datetime as dt, io, json, math, pathlib, re, sys, zipfile
 from collections import Counter, defaultdict
+from itertools import islice
 
 import h3
 import numpy as np
 import shapely
 from shapely.geometry import shape, mapping
 
-from tiles import write_tiles
+from tiles import TileWriter
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CACHE, OUT = ROOT / ".cache", ROOT / "data"
@@ -170,15 +171,21 @@ TILE_ZOOM = 13
 
 def buildings():
     """Hexagons for the citywide view and one outline per building for close up, both from the City's building file."""
-    wkt, year, code, name = [], [], [], []
     csv.field_size_limit(1 << 28)
-    for r in rows("buildings.csv"):
-        if r["the_geom"]:
-            wkt.append(r["the_geom"]); year.append(int(num(r["construction_year"]))); code.append(r["feature_code"]); name.append(" ".join(r["name"].split()))
-    g, year, code = shapely.from_wkt(wkt), np.array(year), np.array(code)
-    year[(year < 1650) | (year > dt.date.today().year)] = 0        # blank, or a planned date
+    src, tiles = rows("buildings.csv"), TileWriter(OUT / "buildings", "buildings", TILE_ZOOM)
+    centers, year, code = [], [], []
+    while batch := [r for r in islice(src, 20_000)]:        # in batches, because the outlines are too big to hold at once
+        g = shapely.from_wkt(np.array([r["the_geom"] for r in batch], dtype=object))   # plain text arrays would pad every outline to the longest
+        props = []
+        for r in batch:
+            y, n = int(num(r["construction_year"])), " ".join(r["name"].split())
+            y = y if 1650 <= y <= dt.date.today().year else 0            # blank, or a planned date
+            year.append(y); code.append(r["feature_code"])
+            props.append({"y": y} | ({} if code[-1] == "2100" else {"g": 1 if code[-1] == "5110" else 2}) | ({"n": n} if n else {}))
+        centers.append(shapely.get_coordinates(shapely.centroid(g)))
+        tiles.add(shapely.simplify(g, .4 / KX), props)
+    year, code, c = np.array(year), np.array(code), np.vstack(centers)
     main = code == "2100"                                          # the rest are garages, canopies, tanks, and the like
-    c = shapely.get_coordinates(shapely.centroid(g))
 
     dated = main & (year > 0)
     dec = np.clip(year // 10 - 189, 0, len(DECADES) - 1)
@@ -196,19 +203,11 @@ def buildings():
                       "properties": {"n": sum(n), "med": int(np.median(years[h])), **{f"c{k}": int(v) for k, v in enumerate(np.cumsum(n))}}})
     hist = np.bincount(dec[dated], minlength=len(DECADES)).astype(int).tolist()
 
-    props = []
-    for y, k, n in zip(year.tolist(), code.tolist(), name):
-        p = {"y": y}
-        if k != "2100":
-            p["g"] = 1 if k == "5110" else 2
-        if n:
-            p["n"] = n
-        props.append(p)
-    have, size = write_tiles(OUT / "buildings", "buildings", shapely.simplify(g, .4 / KX), props, TILE_ZOOM)
+    have, size = tiles.finish()
     print(f"buildings/       {size / 1e6:6.2f} MB in {len(have)} tiles")
     write("age.json", {"decades": DECADES, "hist": hist, "zoom": TILE_ZOOM, "tiles": have, "hex": {"type": "FeatureCollection", "features": hexes}})
     return {"total": int(dated.sum()), "median": int(np.median(year[dated])), "undated": int((main & (year == 0)).sum()),
-            "drawn": len(g), "garages": int((code == "5110").sum())}
+            "drawn": len(year), "garages": int((code == "5110").sum())}
 
 
 # ---------- the 2027-2031 Streets Plan ----------

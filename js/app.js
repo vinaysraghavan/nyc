@@ -71,6 +71,7 @@ function set(patch, { light = false } = {}) {
   if (!ctx) return;
   Object.assign(ctx.state, patch);
   ctx.def.update?.(ctx, loaded, ctx.state, patch);
+  syncControls(patch);
   refresh(light);
 }
 function refresh(light) {
@@ -163,6 +164,15 @@ function renderControls(layer) {
     return h('div', { class: 'control' }, h('div', { class: 'lab', id: 'l-' + c.id }, c.label), h('div', { class: 'seg', role: 'radiogroup', 'aria-labelledby': 'l-' + c.id },
       c.options.map(o => h('label', {}, h('input', { type: 'radio', name: c.id, checked: o.value === v, onchange: () => set({ [c.id]: o.value }) }), h('span', {}, o.label)))));
   }));
+}
+
+/** A chart or legend can change a setting too, so keep the buttons in step. */
+function syncControls(patch) {
+  for (const c of ctx.def.controls || []) {
+    if (!(c.id in patch)) continue;
+    if (c.type === 'segmented') $('controls').querySelectorAll(`input[name="${c.id}"]`).forEach((r, i) => { r.checked = c.options[i].value === patch[c.id]; });
+    else if (c.type === 'select' && $('c-' + c.id)) $('c-' + c.id).value = patch[c.id];
+  }
 }
 
 function renderDynamic(layer, d) {

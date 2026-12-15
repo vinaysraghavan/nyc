@@ -42,46 +42,52 @@ def commands(rings):
     return b"".join(map(varint, out))
 
 
-def write_tiles(folder, name, geoms, props, z):
-    """props: one dict per shape, values int or str. Returns the tiles written as 'x/y', and their total size."""
-    geoms = shapely.orient_polygons(geoms, exterior_cw=True)     # clockwise on screen, as the format asks
-    tiles = defaultdict(list)
-    for i, g in enumerate(geoms):
-        parts = []
-        for p in shapely.get_parts(g):
-            for k, r in enumerate([p.exterior, *p.interiors]):
-                parts.append((k, project(shapely.get_coordinates(r), z)))
-        if not parts:
-            continue
-        allc = np.vstack([c for _, c in parts])
-        (x0, y0), (x1, y1) = np.floor(allc.min(0)).astype(int), np.floor(allc.max(0)).astype(int)
-        for tx in range(x0, x1 + 1):
-            for ty in range(y0, y1 + 1):
-                rings, keep = [], True
-                for k, c in parts:
-                    if k and not keep:
-                        continue
-                    q = np.round((c - (tx, ty)) * EXTENT).astype(int)
-                    q = q[np.r_[True, np.any(np.diff(q, axis=0), axis=1)]][:-1]
-                    ok = len(q) >= 3
-                    if not k:
-                        keep = ok
-                    if ok:
-                        rings.append(q)
-                if rings:
-                    tiles[tx, ty].append((i, commands(rings)))
-    shutil.rmtree(folder, ignore_errors=True)
-    total = 0
-    for (tx, ty), feats in sorted(tiles.items()):
-        keys, vals, body = {}, {}, bytearray()
-        for i, geom in feats:
-            tags = b"".join(varint(keys.setdefault(k, len(keys))) + varint(vals.setdefault(v, len(vals))) for k, v in props[i].items())
-            body += field(2, varint(1 << 3) + varint(i + 1) + (field(2, tags) if tags else b"") + varint(3 << 3) + varint(3) + field(4, geom))
-        layer = field(1, name.encode()) + bytes(body) + b"".join(field(3, k.encode()) for k in keys)
-        layer += b"".join(field(4, field(1, v.encode()) if isinstance(v, str) else varint(5 << 3) + varint(v)) for v in vals)
-        layer += varint(5 << 3) + varint(EXTENT) + varint(15 << 3) + varint(2)
-        p = folder / str(z) / str(tx) / f"{ty}.pbf.gz"
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(gzip.compress(field(3, layer), 9, mtime=0))
-        total += p.stat().st_size
-    return [f"{x}/{y}" for x, y in sorted(tiles)], total
+class TileWriter:
+    """Add shapes in batches, then finish(). Only the packed drawing commands stay in memory."""
+
+    def __init__(self, folder, name, zoom):
+        self.folder, self.name, self.z, self.n, self.tiles = folder, name, zoom, 0, defaultdict(list)
+
+    def add(self, geoms, props):
+        """props: one dict per shape, values int or str."""
+        z = self.z
+        for g, p in zip(shapely.orient_polygons(geoms, exterior_cw=True), props):      # clockwise on screen, as the format asks
+            self.n += 1
+            parts = [(k, project(shapely.get_coordinates(r), z)) for q in shapely.get_parts(g) for k, r in enumerate([q.exterior, *q.interiors])]
+            if not parts:
+                continue
+            allc = np.vstack([c for _, c in parts])
+            (x0, y0), (x1, y1) = np.floor(allc.min(0)).astype(int).tolist(), np.floor(allc.max(0)).astype(int).tolist()
+            for tx in range(x0, x1 + 1):
+                for ty in range(y0, y1 + 1):
+                    rings, keep = [], True
+                    for k, c in parts:
+                        if k and not keep:
+                            continue
+                        q = np.round((c - (tx, ty)) * EXTENT).astype(int)
+                        q = q[np.r_[True, np.any(np.diff(q, axis=0), axis=1)]][:-1]
+                        ok = len(q) >= 3
+                        if not k:
+                            keep = ok
+                        if ok:
+                            rings.append(q)
+                    if rings:
+                        self.tiles[tx, ty].append((self.n, tuple(p.items()), commands(rings)))
+
+    def finish(self):
+        """Write the files. Returns the tiles written, as 'x/y', and their total size."""
+        shutil.rmtree(self.folder, ignore_errors=True)
+        total = 0
+        for (tx, ty), feats in sorted(self.tiles.items()):
+            keys, vals, body = {}, {}, bytearray()
+            for fid, props, geom in feats:
+                tags = b"".join(varint(keys.setdefault(k, len(keys))) + varint(vals.setdefault(v, len(vals))) for k, v in props)
+                body += field(2, varint(1 << 3) + varint(fid) + (field(2, tags) if tags else b"") + varint(3 << 3) + varint(3) + field(4, geom))
+            layer = field(1, self.name.encode()) + bytes(body) + b"".join(field(3, k.encode()) for k in keys)
+            layer += b"".join(field(4, field(1, v.encode()) if isinstance(v, str) else varint(5 << 3) + varint(v)) for v in vals)
+            layer += varint(5 << 3) + varint(EXTENT) + varint(15 << 3) + varint(2)
+            p = self.folder / str(self.z) / str(tx) / f"{ty}.pbf.gz"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(gzip.compress(field(3, layer), 9, mtime=0))
+            total += p.stat().st_size
+        return [f"{x}/{y}" for x, y in sorted(self.tiles)], total

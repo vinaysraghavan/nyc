@@ -48,6 +48,11 @@ export async function run() {
 
   await a.activate('trips'); a.setPlace([-73.9442, 40.6782], null, false); check('trips follow the chosen place', a.ctx.state.from !== '611', $('#profile .answer b')?.textContent); a.clearPlace();
 
+  await a.activate('age'); a.set({ show: 'typical' }); check('buttons follow a setting changed elsewhere', $('#controls input:checked').parentElement.textContent === 'Year built');
+  a.map.jumpTo({ center: [-73.98565, 40.74844], zoom: 16 }); await until(() => a.map.areTilesLoaded() && a.map.queryRenderedFeatures({ layers: ['age-each'] }).length > 50);
+  check('buildings appear up close', a.map.queryRenderedFeatures({ layers: ['age-each'] }).length > 50 && $('.legend').textContent.includes('Year built'));
+  a.setPlace([-73.98565, 40.74844], null, false); check('a place names its own building and year', await until(() => /Built (in|around) 193/.test($('#profile .answer b')?.textContent)), $('#profile .answer')?.textContent);
+  a.clearPlace(); a.map.jumpTo({ center: [-73.95, 40.7], zoom: 10 }); await a.activate('trips');
   const t0 = document.documentElement.dataset.theme || ''; click('#tools button[aria-label^="Switch"]'); await until(() => a.ctx && a.map.getLayer('flow') && (document.documentElement.dataset.theme !== t0));
   check('theme switch keeps the map and its data', await until(() => a.ctx && a.map.getLayer('flow'))); click('#tools button[aria-label^="Switch"]'); await wait(1500); await until(() => a.ctx);
 

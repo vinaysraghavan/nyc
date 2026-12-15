@@ -58,6 +58,12 @@ area fills beneath streets, the default puts marks beneath labels, and `'top'` g
 To add a neighborhood measure instead of a map, add one entry to `js/core/metrics.js` and
 compute it in `scripts/build.py`. Maps A and C pick it up.
 
+## Very large datasets
+
+For more shapes than a browser can hold at once, write them as map tiles with `TileWriter` in `scripts/tiles.py`
+and add them with `ctx.tiles(id, folder, zoom, have)`. Only the tiles in view are downloaded. See `buildings()` in
+`scripts/build.py` and `js/layers/age.js`.
+
 ## Grouping maps from one source
 
 To keep the home page short, maps that share a source can form a collection: one card that opens its own page.
