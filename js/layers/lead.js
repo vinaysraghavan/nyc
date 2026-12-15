@@ -23,7 +23,7 @@ export default {
   ],
   load: async ctx => ({ ...await ctx.data('lead'), mine: null }),
   guess: (d, s) => ({ prompt: 'Out of every 100 water pipes into New York buildings, how many are known to be lead, or steel that must be replaced?', min: 0, max: 60, step: 1, start: 30, close: 3, answer: Math.round(s.lead.bad_pct), fmt: v => `${v} of 100` }),
-  finding: (d, s) => `The City lists ${fmt.int(s.lead.lead)} lead pipes, plus ${fmt.int(s.lead.galvanized)} of galvanized steel that must also be replaced. Together they are ${fmt.pct(s.lead.bad_pct)} of all the pipes on record. For another ${fmt.int(s.lead.unknown)}, nobody knows yet.`,
+  finding: (d, s) => `The City lists ${fmt.int(s.lead.lead)} lead pipes, plus ${fmt.int(s.lead.galvanized)} of galvanized steel that must also be replaced. Together they are ${fmt.pct(s.lead.bad_pct)} of all the pipes on record. For another ${fmt.int(s.lead.unknown)}, the City does not know yet.`,
   mount(ctx, d) {
     const z = ctx.closeZoom = d.zoom, dark = ctx.theme === 'dark';
     ctx.geojson('lead', d.hex); ctx.tiles('buildings', 'buildings', z, d.tiles);
@@ -70,7 +70,7 @@ export default {
   views: [
     { label: 'Southeast Queens', text: 'In Hollis and Queens Village, more than a third of pipes are listed as lead.', camera: { center: [-73.758, 40.712], zoom: 12.4 }, state: { show: 'bad', only: null } },
     { label: 'East Flatbush and Marine Park', text: 'The biggest gaps in what the City knows. In some of these neighborhoods, more than a third of pipes are unknown.', camera: { center: [-73.925, 40.628], zoom: 12.2 }, state: { show: 'unk', only: null } },
-    { label: 'Ridgewood, house by house', text: 'Lead and not-lead pipes sit side by side on the same block.', camera: { center: [-73.9045, 40.7035], zoom: 15.6 }, state: { show: 'bad', only: null } },
+    { label: 'Ridgewood, house by house', text: 'Lead, unknown, and lead-free pipes sit side by side on the same block.', camera: { center: [-73.9045, 40.7035], zoom: 15.6 }, state: { show: 'bad', only: null } },
   ],
   read: 'A service line is the pipe that carries water from the main under the street into a building. From afar, hexagons show how common lead ones are. Zoom in and each building takes the color of its own pipe.',
   caveats: ['This is about the pipe into the building. Pipes and faucets inside can also contain lead, whatever this map says.', 'A lead pipe does not prove there is lead in the water. City water is treated to form a coating inside pipes. Only a test can tell you what comes out of your tap.', 'Not every answer comes from looking at the pipe. Most come from records, and some are computer estimates. Search for an address to see which.', 'The City’s records follow tax lots, so several buildings on one lot share one answer.'],

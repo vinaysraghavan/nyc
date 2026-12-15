@@ -35,7 +35,7 @@ export default {
     ctx.hover(['housing'], f => { const { i, h, y } = f.properties; return { big: `${homes(h)} added`, title: tidy(d.points.addr[i]), sub: `${d.points.new[i] ? 'New building' : 'Changes to an existing building'}, ${y ? `finished in ${y}` : 'not finished yet'}` }; }, 4);
   },
   update(ctx, d, s) {
-    const c = categories[ctx.theme], old = ramps.blue[ctx.theme][ctx.theme === 'dark' ? 2 : 1], y = ['get', 'y'];
+    const c = categories[ctx.theme], old = ramps.blue[ctx.theme][2], y = ['get', 'y'];
     ctx.map.setFilter('housing', s.show === 'soon' ? ['==', y, 0] : ['all', ['>', y, 0], ['<=', y, s.year]]);
     ctx.paint('housing', { 'circle-color': s.show === 'soon' ? c[2] : ['case', ['==', y, s.year], c[1], old] });
   },
@@ -52,7 +52,7 @@ export default {
   },
   legend(ctx, d, s) {
     const t = ctx.theme, c = categories[t], z = ctx.map.getZoom(), size = n => 2 * Math.max(at(least, z), at(per, z) * Math.sqrt(n));
-    return [s.show === 'soon' ? keys(null, [{ label: 'Permitted, and not finished', color: c[2], shape: 'dot' }]) : keys(null, [{ label: `Finished in ${s.year}`, color: c[1], shape: 'dot' }, s.year > d.from && { label: 'Finished earlier', color: ramps.blue[t][t === 'dark' ? 2 : 1], shape: 'dot' }].filter(Boolean)),
+    return [s.show === 'soon' ? keys(null, [{ label: 'Permitted, and not finished', color: c[2], shape: 'dot' }]) : keys(null, [{ label: `Finished in ${s.year}`, color: c[1], shape: 'dot' }, s.year > d.from && { label: 'Finished earlier', color: ramps.blue[t][2], shape: 'dot' }].filter(Boolean)),
       bubbles('Homes in one project', [10, 100, 500, 1000].map(n => ({ px: Math.round(size(n)), label: fmt.int(n) })))];
   },
   chart(ctx, d, s, place) {

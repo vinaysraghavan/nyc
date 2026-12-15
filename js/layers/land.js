@@ -38,7 +38,7 @@ export default {
     ctx.layer({ id: 'contours', type: 'line', source: 'contours', minzoom: 11, paint: { 'line-color': ink, 'line-opacity': ['case', strong, .6, .28], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, ['case', strong, .7, .3], 16, ['case', strong, 2, 1]] } }, 'roads');
     ctx.layer({ id: 'contours-name', type: 'symbol', source: 'contours', minzoom: 13, layout: { 'symbol-placement': 'line', 'symbol-spacing': 320, 'text-field': ['concat', ['to-string', ['get', 'ft']], ' ft'], 'text-font': ['Noto Sans Bold'], 'text-size': 11 }, paint: { 'text-color': ink, 'text-halo-color': edge, 'text-halo-width': 1.6 } }, 'top');
     ctx.hover(['land-surface', 'land-bedrock'], f => { const k = f.layer.id.slice(5); return { title: (k === 'surface' ? surface : bedrock)[f.properties.c], sub: k === 'surface' ? 'At the surface' : 'Under the surface' }; }, 0);
-    this.tilted = false;
+    this.tilted = false; ctx.onDispose(() => this.tilted && ctx.map.jumpTo({ pitch: 0 }));
   },
   update(ctx, d, s) {
     const see = (id, v) => ctx.map.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none');
