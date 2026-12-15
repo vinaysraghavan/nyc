@@ -72,7 +72,7 @@ export default {
   },
   views: [
     { label: 'Todt Hill, Staten Island', text: 'The highest natural ground in the city, on a core of serpentinite rock.', camera: { center: [-74.11, 40.6], zoom: 12.4 }, state: { show: 'height', only: null } },
-    { label: 'The edge of the ice', text: 'The moraine runs through Brooklyn and Queens. Sunset Park, Prospect Park, and Forest Park all sit on it.', camera: { center: [-73.93, 40.68], zoom: 11.3 }, state: { show: 'surface', only: null } },
+    { label: 'The edge of the ice', text: 'The moraine runs through Brooklyn and Queens. Sunset Park, Green-Wood Cemetery, and Prospect Park all sit on it.', camera: { center: [-73.93, 40.68], zoom: 11.3 }, state: { show: 'surface', only: null } },
     { label: 'Northern Manhattan and the Bronx', text: 'Ridges of schist and gneiss, with valleys where softer marble wore away.', camera: { center: [-73.915, 40.855], zoom: 12.2 }, state: { show: 'bedrock', only: null } },
   ],
   read: 'Elevation shows height above sea level, with buildings taken away. Surface shows what the top layer of ground is made of. Bedrock shows the rock underneath, or the sand and clay where solid rock is too deep to matter. Lines join places of equal height: where they crowd together, the ground is steep.',

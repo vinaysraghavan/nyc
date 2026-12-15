@@ -24,6 +24,12 @@ today, under the letter shown.
 | **N** | What trees grow on my block? | One dot per tree, by kind or trunk size | The question is about single trees, so each has its own dot. From afar, one in four is drawn, and the key says so. |
 | **O** | Can I walk to a park? | Category map with gaps shaded + address lookup | Parks alone look plentiful. Shading the homes beyond a walk shows who goes without. |
 | **P** | What can be built on my block? | Category map or stepped shading + address lookup | Zoning codes are hard to read, so color gives the use, stripes mean two uses, and the lookup turns the size limit into square feet. |
+| **Q** | Is there a lead pipe into my building? | Hexagons that resolve to buildings + address lookup | "Unknown" gets a strong color of its own, because a gap in the records is a finding too. The answer says how the City knows. |
+| **R** | Where is housing being built? | Sized circles + year slider | Circles show single projects, which a shaded neighborhood would hide. Totals subtract homes that were lost. |
+| **S** | How slow is my bus? | Route lines by speed + hour slider | The two directions sit side by side, since one is often slower. Slow stands out; fast recedes. |
+| **T** | Where can I find a restroom? | Dots + "nearest to me" lookup | A task, not a pattern, so the answer leads with the closest place and its hours. |
+| **U** | Who decides what happens here? | Overlapping districts + address lookup | One layer at a time keeps the map readable; the answer lists all five at once. Names disappear when a term ends, so the map cannot go quietly out of date. |
+| **V** | What is the ground beneath me? | Shaded relief, contours, 3D, and category maps | Elevation and geology share one map because each explains the other: the ridge across Brooklyn and Queens is where the ice stopped. |
 
 ### From the Streets Plan
 
@@ -55,14 +61,11 @@ that neighborhood among all the others, with a second neighborhood for compariso
 | Where will heavy rain flood? | Depth raster with scenario switch | DEP stormwater flood maps | Medium |
 | How hot does my street get? | Raster + heat vulnerability overlay | Landsat surface temperature, DOHMH index | Medium |
 | Where does my tax money go? | Capital projects as symbols + treemap | Capital Projects Dashboard | Medium |
-| Who represents me? | Address lookup across overlapping districts | Council, Assembly, Senate, Congress boundaries | Small |
 | Which buildings emit the most carbon? | 3D buildings colored by emissions | Local Law 84 / 97 | Medium |
 | How good is the air? | Surface with uncertainty shown as texture | NYCCAS | Medium |
-| Where is housing being built? | Symbols over time | DCP Housing Database | Small |
 | Is my restaurant clean? | Filterable points | DOHMH inspections | Small |
-| How late is my bus? | Route lines colored by speed, small multiples by hour | MTA Bus Time speeds | Medium |
 | What does the city sound like by hour? | 24 small-multiple maps | 311 noise timestamps | Small |
-| Where are the food-scrap bins, toilets, fountains? | "Nearest to me" finder | Several NYC Open Data sets | Small |
+| Where are the food-scrap bins and drinking fountains? | "Nearest to me" finder | Several NYC Open Data sets | Small |
 
 ## Considered and rejected
 

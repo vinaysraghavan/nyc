@@ -12,7 +12,7 @@ export const offices = {
   congress: { one: 'U.S. House', does: 'Votes on federal laws, taxes, and spending.', through: '2027-01-02', link: () => 'https://www.house.gov/representatives/find-your-representative' },
 };
 const ids = Object.keys(offices), noBoard = n => n % 100 > 18;         // parks and airports have a number but no board
-export const label = (k, n) => k !== 'community' ? `District ${n}` : noBoard(n) ? 'No community board' : `${BOROUGH[Math.floor(n / 100)]} ${n % 100}`;
+export const label = (k, n) => k !== 'community' ? `District\u00a0${n}` : noBoard(n) ? 'No community board' : `${BOROUGH[Math.floor(n / 100)]} ${n % 100}`;
 export const named = (k, who, today = new Date().toISOString().slice(0, 10)) => who && offices[k].through && today <= offices[k].through ? who : '';
 const short = (k, n) => k !== 'community' ? String(n) : noBoard(n) ? '' : String(n % 100);
 

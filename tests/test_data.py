@@ -208,6 +208,59 @@ class DataTest(unittest.TestCase):
         self.assertEqual(s["mapped"] + s["unlocated"], s["crashes"])
         self.assertTrue(set(c["mode"]) <= {0, 1, 2} and set(c["hour"]) <= set(range(24)))
 
+    def test_lead_pipes(self):
+        d, s, seen, n = load("lead"), self.s["lead"], [0] * 5, 0
+        self.assertEqual(sum(d["counts"]), s["total"])
+        for f in d["hex"]["features"]:
+            p = f["properties"]
+            self.assertTrue(0 <= p["bad"] and 0 <= p["unk"] and p["bad"] + p["unk"] <= p["n"])
+        self.assertGreater(sum(f["properties"]["n"] for f in d["hex"]["features"]) / s["total"], .95)
+        for t in d["tiles"][::6]:                                # the buildings carry their own pipe
+            for _, p, g in read_features(DATA / "buildings" / str(d["zoom"]) / f"{t}.pbf.gz"):
+                if "g" not in p:
+                    n += 1; seen[p.get("l", 0) % 10] += 1
+        self.assertGreater(sum(seen[1:]) / n, .9)
+
+    def test_housing_adds_up(self):
+        d, s = load("housing"), self.s["housing"]
+        self.assertEqual(sum(d["total"]), s["net"])
+        self.assertLess(abs(sum(sum(a["net"]) for a in d["areas"].values()) / s["net"] - 1), .01)
+        p = d["points"]
+        self.assertEqual({len(v) for v in p.values()}, {s["projects"]})
+        self.assertTrue(all(in_city(x / 1e5, y / 1e5) for x, y in zip(p["lon"], p["lat"])))
+        self.assertTrue(all(h > 0 and (y == 0 or d["from"] <= y <= d["to"]) for h, y in zip(p["homes"], p["year"])))
+
+    def test_bus_speeds(self):
+        d, s = load("bus_speed"), self.s["buses"]
+        self.assertEqual(len(d["lines"]["features"]), s["segments"])
+        self.assertLess(s["straight"] / s["segments"], .03, "most routes should follow their real path")
+        self.assertTrue(all(5 < h < 16 for h in d["hours"]))
+        for f in d["lines"]["features"]:
+            self.assertEqual(len(f["properties"]["s"]), 24)
+            self.assertLess(max(f["properties"]["s"]), 450, f["properties"])
+            self.assertTrue(all(in_city(*c) for c in f["geometry"]["coordinates"]))
+
+    def test_restrooms(self):
+        r = load("restrooms")
+        self.assertEqual(sum(x["s"] < 2 for x in r), self.s["restrooms"]["working"])
+        self.assertTrue(all(x["name"] and in_city(*x["ll"]) and (x["s"] < 2) == (not x["why"]) for x in r))
+
+    def test_districts(self):
+        d = load("districts")
+        self.assertEqual([f["id"] for f in d["council"]["features"]], list(range(1, 52)))
+        self.assertTrue(all(f["properties"]["who"] for k in ("council", "congress") for f in d[k]["features"]))
+        self.assertEqual(self.s["districts"]["counts"]["community"], 59)
+        self.assertFalse([f for f in d["council"]["features"] if any(w in f["properties"]["who"] for w in ("Speaker", "Leader", "Whip", "Dr."))])
+
+    def test_land(self):
+        d, s = load("land"), self.s["land"]
+        self.assertTrue(395 < s["high_ft"] < 415, "Todt Hill is about 401 to 410 feet")
+        for k in ("shares", "surface_pct", "bedrock_pct"):
+            self.assertAlmostEqual(sum(d[k]), 100, delta=.5)
+        self.assertEqual([f["properties"]["ft"] for f in d["contours"]["features"]][:5], [20, 40, 60, 80, 100])
+        z0, z1 = d["zooms"]
+        self.assertTrue(all(list((DATA / "land" / str(z)).glob("*/*.webp")) for z in range(z0, z1 + 1)))
+
     def test_evacuation_zones(self):
         self.assertEqual([f["properties"]["zone"] for f in load("evac")["features"]], [1, 2, 3, 4, 5, 6])
 

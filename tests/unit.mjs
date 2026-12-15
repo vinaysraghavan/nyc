@@ -4,6 +4,7 @@ import { categories, ramps, diverging } from '../js/core/colors.js';
 import { collections, layers, topics } from '../js/layers/index.js';
 import { nearest, far } from '../js/layers/streets-plan/shared.js';
 import { meaning } from '../js/layers/zoning.js';
+import { label, named } from '../js/layers/represent.js';
 import { radiusAt } from '../js/layers/pulse.js';
 
 let failed = 0, n = 0;
@@ -38,6 +39,9 @@ for (const l of layers) {
 }
 
 for (const [code, use, want] of [['R2A', 0, 'detached'], ['R6B', 0, 'Medium'], ['R10', 0, 'High'], ['C1-9', 1, 'Local shops'], ['C6-4.5', 1, 'Dense'], ['M3-1', 2, 'Heavy'], ['M1-2/R6A', 3, 'side by side'], ['PARK', 4, 'park'], ['BPC', 5, 'Battery']]) t(`zoning ${code} in words`, meaning([code, use]).includes(want), meaning([code, use]));
+
+eq('community boards are numbered within a borough', [label('community', 303), label('community', 164)], ['Brooklyn 3', 'No community board']);
+eq('names vanish when a term ends', [named('assembly', 'A', '2026-12-31'), named('assembly', 'A', '2027-01-01'), named('council', 'A', '2027-01-01'), named('community', 'A', '2026-01-01')], ['A', '', 'A', '']);
 
 t('map and collection ids do not clash', new Set([...layers, ...collections].map(l => l.id)).size === layers.length + collections.length);
 const street = { geometry: { type: 'LineString', coordinates: [[-74, 40.7], [-73.9, 40.7]] } }, off = nearest([street], [-73.95, 40.701]);

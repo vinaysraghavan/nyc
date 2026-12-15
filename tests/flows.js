@@ -62,6 +62,13 @@ export async function run() {
   await a.activate('parks'); a.setPlace([-73.9654, 40.7829], null, true); check('park map knows you are in a park', await until(() => /This is Central Park/.test(says())), says());
   a.setPlace([-73.828, 40.872], null, true); check('park map flags homes beyond a walk', await until(() => /Beyond a short walk/.test(says())), says()); a.clearPlace();
   await a.activate('zoning'); a.setPlace([-73.9857, 40.7484], null, true); check('zoning map explains a district', await until(() => /C6-4.5.+New homes can be allowed.+Special Midtown District/.test(says())), says()); a.clearPlace();
+  await a.activate('lead'); a.setPlace([-73.9442, 40.6782], null, true); check('lead map reads one building’s pipe', await until(() => /(lead|Lead|unknown).+Within about two blocks, \d+ of \d+ pipes/.test(says()) && !/^Pipes around/.test(says())), says());
+  await a.activate('housing', { show: 'done', year: 2026 }); a.setPlace([-73.948, 40.746], null, true); check('housing map lists projects nearby', await until(() => /homes added within half a mile.+Long Island City.+gained/.test(says())), says());
+  await a.activate('bus-speed', { route: 'all', hour: 15 }); a.setPlace([-73.9857, 40.7484], null, true); check('bus map ranks nearby routes', await until(() => /is slowest here, at \d\.\d mph/.test(says())), says());
+  await a.activate('restrooms'); check('restroom map finds the nearest', await until(() => /away.+Next closest/.test(says())), says());
+  await a.activate('represent'); check('five districts, each with a link', await until(() => document.querySelectorAll('#profile .answer li a').length === 5), says());
+  await a.activate('land'); check('land map gives height and rock', await until(() => /About \d+ feet above sea level.+Glacial till.+Manhattan Formation/.test(says())), says()); a.clearPlace();
+  await a.activate('land', { tilt: true }); check('hills tilt up in 3D', await until(() => a.map.getTerrain() && a.map.getPitch() > 50)); await a.activate('zoning'); check('and lie flat again afterward', await until(() => !a.map.getTerrain() && a.map.getPitch() < 1));
   await a.activate('people', { only: '2' }); click('#tools button[aria-label^="Switch"]'); await wait(2500);
   check('theme switch keeps the picked group', await until(() => a.ctx?.state.only === 2 && a.map.getLayer('dots-8'))); click('#tools button[aria-label^="Switch"]'); await wait(2500); await until(() => a.ctx);
   await Promise.all([a.activate('age'), a.activate('trees'), a.activate('crashes')]);
