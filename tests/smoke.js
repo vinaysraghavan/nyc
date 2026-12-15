@@ -15,7 +15,10 @@ export async function run(only) {
     await a.activate(l.id); a.map.resize(); await idle(a.map); a.map.stop();
     if (l.camera) a.map.jumpTo(l.camera); else if (l.id === 'crashes') a.map.jumpTo({ center: [-73.984, 40.691], zoom: 14.5 }); await idle(a.map);
     const mine = a.map.getStyle().layers.map(x => x.id).filter(id => !base.has(id));
-    const drawn = () => a.map.queryRenderedFeatures({ layers: mine.filter(id => a.map.getLayer(id)?.type !== 'heatmap') }).length;
+    // Elevation is a picture, not shapes that can be counted, so it counts once its tiles are in and it is switched on.
+    const raster = id => /^(color-relief|hillshade)$/.test(a.map.getLayer(id)?.type);
+    const drawn = () => a.map.queryRenderedFeatures({ layers: mine.filter(id => a.map.getLayer(id)?.type !== 'heatmap' && !raster(id)) }).length
+      + mine.filter(id => raster(id) && a.map.getLayoutProperty(id, 'visibility') !== 'none' && a.map.isSourceLoaded(a.map.getLayer(id).source)).length;
     const r = { id: l.id, ms: 0, layers: mine.length, drawn: drawn(), states: 0, empty: [], errors: [] };
     for (const c of l.controls || []) {
       const vals = c.options?.length ? c.options.slice(0, 8).map(o => o.value) : c.type === 'toggle' ? [true, false] : ['range', 'time'].includes(c.type) ? [c.min, Math.round((c.min + c.max) / 2)] : c.id === 'only' ? [0, 1, 2, null] : [];
