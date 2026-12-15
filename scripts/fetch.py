@@ -73,6 +73,8 @@ def main():
         where="tpstructure='Full' and tpcondition!='Dead'")
     get("pluto.csv", NYC + "64uk-42ks.csv", limit=1500000,
         select="latitude,longitude,yearbuilt,numbldgs,unitsres,numfloors,landuse")
+    get("buildings.csv", NYC + "5zhs-2jue.csv", limit=2000000,   # about a million outlines, so this one is slow
+        select="the_geom,construction_year,feature_code,name,bin", order="objectid")
     get("od.csv", NYS + OD_DATASET + ".csv", limit=500000,
         select="origin_station_complex_id as o,destination_station_complex_id as d,sum(estimated_average_ridership) as n",
         where=f"month={OD_MONTH} and day_of_week='{OD_DAY}'", group="o,d")

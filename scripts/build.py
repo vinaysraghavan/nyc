@@ -1,7 +1,8 @@
 """Turn the raw downloads in .cache/ into the small JSON files the site loads.
 
     .venv/bin/python scripts/build.py         # everything
-    .venv/bin/python scripts/build.py plan    # only the Streets Plan maps
+    .venv/bin/python scripts/build.py plan       # only the Streets Plan maps
+    .venv/bin/python scripts/build.py buildings  # only the building age map
 
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
@@ -13,6 +14,8 @@ import h3
 import numpy as np
 import shapely
 from shapely.geometry import shape, mapping
+
+from tiles import write_tiles
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CACHE, OUT = ROOT / ".cache", ROOT / "data"
@@ -161,6 +164,53 @@ def dorling(x, y, r, steps=900):
     return px, py
 
 
+# ---------- when every building was built ----------
+
+TILE_ZOOM = 13
+
+def buildings():
+    """Hexagons for the citywide view and one outline per building for close up, both from the City's building file."""
+    wkt, year, code, name = [], [], [], []
+    csv.field_size_limit(1 << 28)
+    for r in rows("buildings.csv"):
+        if r["the_geom"]:
+            wkt.append(r["the_geom"]); year.append(int(num(r["construction_year"]))); code.append(r["feature_code"]); name.append(" ".join(r["name"].split()))
+    g, year, code = shapely.from_wkt(wkt), np.array(year), np.array(code)
+    year[(year < 1650) | (year > dt.date.today().year)] = 0        # blank, or a planned date
+    main = code == "2100"                                          # the rest are garages, canopies, tanks, and the like
+    c = shapely.get_coordinates(shapely.centroid(g))
+
+    dated = main & (year > 0)
+    dec = np.clip(year // 10 - 189, 0, len(DECADES) - 1)
+    cells, years = defaultdict(lambda: [0] * len(DECADES)), defaultdict(list)
+    for (lo, la), y, d in zip(c[dated].tolist(), year[dated].tolist(), dec[dated].tolist()):
+        h = h3.latlng_to_cell(la, lo, 9)
+        cells[h][d] += 1
+        years[h].append(y)
+    hexes = []
+    for h, n in sorted(cells.items()):
+        if sum(n) < 5:
+            continue
+        ring = [[round(b, 5), round(a, 5)] for a, b in h3.cell_to_boundary(h)]
+        hexes.append({"type": "Feature", "id": len(hexes), "geometry": {"type": "Polygon", "coordinates": [ring + ring[:1]]},
+                      "properties": {"n": sum(n), "med": int(np.median(years[h])), **{f"c{k}": int(v) for k, v in enumerate(np.cumsum(n))}}})
+    hist = np.bincount(dec[dated], minlength=len(DECADES)).astype(int).tolist()
+
+    props = []
+    for y, k, n in zip(year.tolist(), code.tolist(), name):
+        p = {"y": y}
+        if k != "2100":
+            p["g"] = 1 if k == "5110" else 2
+        if n:
+            p["n"] = n
+        props.append(p)
+    have, size = write_tiles(OUT / "buildings", "buildings", shapely.simplify(g, .4 / KX), props, TILE_ZOOM)
+    print(f"buildings/       {size / 1e6:6.2f} MB in {len(have)} tiles")
+    write("age.json", {"decades": DECADES, "hist": hist, "zoom": TILE_ZOOM, "tiles": have, "hex": {"type": "FeatureCollection", "features": hexes}})
+    return {"total": int(dated.sum()), "median": int(np.median(year[dated])), "undated": int((main & (year == 0)).sum()),
+            "drawn": len(g), "garages": int((code == "5110").sum())}
+
+
 # ---------- the 2027-2031 Streets Plan ----------
 
 def streets_plan():
@@ -248,10 +298,11 @@ def streets_plan():
 
 def main():
     OUT.mkdir(exist_ok=True)
-    if "plan" in sys.argv[1:]:
+    only = {"plan": ("plan", streets_plan), "buildings": ("age", buildings)}.get("".join(sys.argv[1:]))
+    if only:
         summary = json.loads((OUT / "summary.json").read_text())
-        summary["plan"] = streets_plan()
-        print(json.dumps(summary["plan"], indent=1))
+        summary[only[0]] = only[1]()
+        print(json.dumps(summary[only[0]], indent=1))
         return write("summary.json", summary)
     periods = load("periods.json")
     summary = {"built": dt.date.today().isoformat(), "periods": periods}
@@ -344,7 +395,7 @@ def main():
     rank = lambda a: np.argsort(np.argsort(a))
     summary["tree_income_rho"] = round(float(np.corrcoef(rank(inc), rank(tre))[0, 1]), 2)
 
-    # ---------- lots: dot density and building age ----------
+    # ---------- lots: dot density ----------
     L = np.array([[num(r["longitude"]), num(r["latitude"]), num(r["yearbuilt"]), num(r["numbldgs"]), num(r["unitsres"])]
                   for r in rows("pluto.csv")])
     L = L[L[:, 1] > 40]
@@ -375,25 +426,7 @@ def main():
     write("dots.json", {"groups": GROUPS, "per": PEOPLE_PER_DOT, "scale": 1e5,
                         "dots": [[c for p in rng.permutation(np.array(g)) for c in (round(p[0] * 1e5), round(p[1] * 1e5))] for g in dots]})
 
-    built = L[(L[:, 2] >= 1650) & (L[:, 2] <= dt.date.today().year)]
-    n = np.maximum(built[:, 3], 1).astype(int)
-    dec = np.clip((built[:, 2] // 10 - 189).astype(int), 0, len(DECADES) - 1)
-    cells, years = defaultdict(lambda: [0] * len(DECADES)), defaultdict(list)
-    for (lo, la, yr, *_), c, d in zip(built, n, dec):
-        h = h3.latlng_to_cell(la, lo, 9)
-        cells[h][d] += int(c)
-        years[h].append(yr)
-    hexes = []
-    for i, (h, c) in enumerate(sorted(cells.items())):
-        if sum(c) < 5:
-            continue
-        ring = [[round(b, 5), round(a, 5)] for a, b in h3.cell_to_boundary(h)]
-        hexes.append({"type": "Feature", "id": len(hexes), "geometry": {"type": "Polygon", "coordinates": [ring + ring[:1]]},
-                      "properties": {"n": sum(c), "med": int(np.median(years[h])), **{f"c{k}": int(v) for k, v in enumerate(np.cumsum(c))}}})
-    hist = np.bincount(dec, weights=n, minlength=len(DECADES)).astype(int).tolist()
-    write("age.json", {"decades": DECADES, "hist": hist, "hex": {"type": "FeatureCollection", "features": hexes}})
-    summary["age"] = {"total": sum(hist), "median": int(np.median(np.repeat(built[:, 2], n))),
-                      "undated_lots": int(((L[:, 3] > 0) & (L[:, 2] < 1650)).sum())}
+    summary["age"] = buildings()
 
     # ---------- evacuation zones ----------
     ev = sorted(load("evac.geojson")["features"], key=lambda f: f["properties"]["hurricane_"])

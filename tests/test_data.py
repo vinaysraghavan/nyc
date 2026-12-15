@@ -1,9 +1,51 @@
 """Checks on the published data files.  python3 -m unittest discover tests"""
-import json, math, pathlib, unittest
+import gzip, json, math, pathlib, unittest
 
 DATA = pathlib.Path(__file__).resolve().parent.parent / "data"
 load = lambda n: json.loads((DATA / f"{n}.json").read_text())
 in_city = lambda x, y: -74.3 < x < -73.65 and 40.45 < y < 40.95
+
+
+
+def read_tile(path):
+    """Yield (id, properties, first ring) for each building in a map tile."""
+    def fields(b):
+        i = 0
+        def var():
+            nonlocal i
+            n = shift = 0
+            while True:
+                c = b[i]; i += 1
+                n |= (c & 127) << shift; shift += 7
+                if c < 128:
+                    return n
+        while i < len(b):
+            key = var()
+            if key & 7 == 0:
+                yield key >> 3, var()
+            else:
+                n = var(); i += n
+                yield key >> 3, b[i - n:i]
+    def ints(b):
+        n = shift = 0
+        for c in b:
+            n |= (c & 127) << shift; shift += 7
+            if c < 128:
+                yield n
+                n = shift = 0
+    zag = lambda v: (v >> 1) ^ -(v & 1)
+    keys, vals, feats = [], [], []
+    for k, v in fields(dict(fields(gzip.decompress(path.read_bytes())))[3]):
+        if k == 2: feats.append(dict(fields(v)))
+        elif k == 3: keys.append(v.decode())
+        elif k == 4:
+            t, x = next(fields(v)); vals.append(x.decode() if t == 1 else x)
+    for f in feats:
+        tags, g = list(ints(f.get(2, b""))), list(ints(f[4]))
+        x, y = zag(g[1]), zag(g[2]); ring = [(x, y)]
+        for j in range(g[3] >> 3):
+            x += zag(g[4 + 2 * j]); y += zag(g[5 + 2 * j]); ring.append((x, y))
+        yield f[1], {keys[a]: vals[b] for a, b in zip(tags[::2], tags[1::2])}, ring
 
 
 class DataTest(unittest.TestCase):
@@ -53,6 +95,28 @@ class DataTest(unittest.TestCase):
             run = [p[f"c{i}"] for i in range(last + 1)]
             self.assertEqual(run, sorted(run))
             self.assertEqual(run[-1], p["n"])
+
+    def test_every_building_is_in_the_tiles(self):
+        a, s = load("age"), self.s["age"]
+        files = {f"{p.parent.name}/{p.name.split('.')[0]}" for p in (DATA / "buildings" / str(a["zoom"])).glob("*/*.pbf.gz")}
+        self.assertEqual(files, set(a["tiles"]))
+        seen, hist = {}, [0] * len(a["decades"])
+        for t in a["tiles"]:
+            x, y = map(int, t.split("/"))
+            for fid, p, ring in read_tile(DATA / "buildings" / str(a["zoom"]) / f"{t}.pbf.gz"):
+                seen[fid] = p
+                lon = (x + ring[0][0] / 8192) / 2 ** a["zoom"] * 360 - 180
+                lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (y + ring[0][1] / 8192) / 2 ** a["zoom"]))))
+                if not in_city(lon, lat):
+                    self.fail((t, fid, lon, lat))
+                area = sum(q[0] * r[1] - r[0] * q[1] for q, r in zip(ring, ring[1:] + ring[:1]))
+                self.assertGreater(area, 0, "outer rings must run clockwise on screen")
+        self.assertGreater(len(seen) / s["drawn"], 0.9995)
+        for p in seen.values():
+            if "g" not in p and p["y"]:
+                hist[max(0, min(len(hist) - 1, p["y"] // 10 - 189))] += 1
+        for got, want in zip(hist, a["hist"]):
+            self.assertLess(abs(got - want), 1 + want * 0.001)
 
     def test_subway(self):
         d, od = load("subway"), load("od")

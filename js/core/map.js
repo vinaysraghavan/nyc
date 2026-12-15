@@ -4,6 +4,18 @@ import { h, metres } from './util.js';
 export const HOME = [[-74.26, 40.492], [-73.695, 40.918]];
 const STYLE = { light: 'https://tiles.openfreemap.org/styles/positron', dark: 'https://tiles.openfreemap.org/styles/dark' };
 
+// Our own map tiles are plain gzipped files in data/, so any static host can serve them.
+const tileSets = new Map();
+gl.addProtocol('packed', async ({ url }, abort) => {
+  const [, name, tile] = url.match(/^packed:\/\/([^/]+)\/(.+)$/), [z, x, y] = tile.split('/');
+  if (!tileSets.get(name)?.has(`${x}/${y}`)) return { data: new ArrayBuffer(0) };   // open water, or outside the city
+  const r = await fetch(new URL(`../../data/${name}/${z}/${x}/${y}.pbf.gz`, import.meta.url), { signal: abort.signal });
+  if (!r.ok) throw new Error(`data/${name}/${tile}: HTTP ${r.status}`);
+  const b = await r.arrayBuffer(), h = new Uint8Array(b, 0, 2);
+  if (h[0] !== 0x1f || h[1] !== 0x8b) return { data: b };                          // the server already unpacked it
+  return { data: await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() };
+});
+
 /** Quiet the basemap so data is the loudest thing on screen. */
 function tune(style, dark) {
   style.layers = style.layers.filter(l => !/shield|boundary|country|ne2|airport/.test(l.id));
@@ -60,6 +72,8 @@ export class LayerContext {
   }
   source(id, spec) { this.map.addSource(id, spec); this.#undo.unshift(() => this.map.getSource(id) && this.map.removeSource(id)); }
   geojson(id, d, opts = {}) { this.source(id, { type: 'geojson', data: d, ...opts }); }
+  /** Vector tiles written by scripts/tiles.py to data/<name>/. `have` lists the tiles that exist, as 'x/y'. */
+  tiles(id, name, zoom, have) { tileSets.set(name, new Set(have)); this.source(id, { type: 'vector', tiles: [`packed://${name}/{z}/{x}/{y}`], minzoom: zoom, maxzoom: zoom }); }
   /** under: 'roads' (area fills), 'labels' (default), or 'top'. */
   layer(spec, under = 'labels') {
     this.map.addLayer(spec, this.#slot(under));
@@ -69,6 +83,12 @@ export class LayerContext {
   /** Hide street names, which tangle with tall buildings in 3D. */
   hideStreetNames() {
     const ids = this.map.getStyle().layers.filter(l => l['source-layer'] === 'transportation_name' || l['source-layer'] === 'water_name').map(l => l.id);
+    const set = v => ids.forEach(id => this.map.getLayer(id) && this.map.setLayoutProperty(id, 'visibility', v));
+    set('none'); this.#undo.push(() => set('visible'));
+  }
+  /** Hide the background map's buildings, for layers that draw their own. */
+  hideBasemapBuildings() {
+    const ids = this.map.getStyle().layers.filter(l => l['source-layer'] === 'building' && l.source === 'openmaptiles').map(l => l.id);
     const set = v => ids.forEach(id => this.map.getLayer(id) && this.map.setLayoutProperty(id, 'visibility', v));
     set('none'); this.#undo.push(() => set('visible'));
   }

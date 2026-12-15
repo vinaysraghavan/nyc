@@ -42,7 +42,7 @@ async function activate(id, given = {}, { keepView = false } = {}) {
   if (!layer) { if (page) renderPage(page, mine); else renderIndex(); drawOutline(); renderPlace(); saveHash(); return; }
   const state = Object.fromEntries((layer.controls || []).map(c => [c.id, c.id in given ? parse(c, given[c.id]) : c.default]));
   renderPanel(layer, null);
-  const next = new LayerContext(map, { def: layer, state, summary, ntas, theme: theme(), data, status, set, refresh, flyTo });
+  const next = new LayerContext(map, { def: layer, state, summary, ntas, theme: theme(), data, status, set, refresh, flyTo, updatePlace: () => { if (place) renderPlace(); } });
   try {
     const d = await layer.load(next);
     if (mine !== token) return;
