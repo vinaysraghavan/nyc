@@ -114,6 +114,36 @@ class DataTest(unittest.TestCase):
                         self.assertTrue(in_city(lon, lat), (t, lon, lat))
             self.assertEqual(counts, d["counts"])
 
+    def test_every_tree(self):
+        d, s = load("trees"), self.s["street_trees"]
+        self.assertEqual(s["total"], self.s["trees_total"])                       # maps A, D, and N count the same trees
+        for k in ("kinds", "sizes"):
+            self.assertEqual(sum(d[k]), s["total"])
+        far, near = d["tiles"]
+        seen = [0] * len(d["species"])
+        for z, have in d["tiles"].items():
+            files = {f"{p.parent.name}/{p.name.split('.')[0]}" for p in (DATA / "trees" / z).glob("*/*.pbf.gz")}
+            self.assertEqual(files, set(have))
+        for t in d["tiles"][near]:
+            for _, p, g in read_features(DATA / "trees" / near / f"{t}.pbf.gz"):
+                seen[p["s"]] += 1
+                inches, size = p["d"], p["g"] % 6
+                self.assertEqual(p["g"] // 6, d["species"][p["s"]][2])            # color agrees with the name shown
+                self.assertEqual(size, 5 if not inches else sum(inches >= e for e in d["edges"]))
+        self.assertEqual(seen, [x[3] for x in d["species"]])
+        drawn = sum(len(pts) for t in d["tiles"][far] for _, pts in read_dots(DATA / "trees" / far / f"{t}.pbf.gz"))
+        self.assertAlmostEqual(drawn / s["total"], 1 / d["share"], delta=0.005)
+
+    def test_parks(self):
+        d, s = load("parks"), self.s["parks"]
+        F = d["parks"]["features"]
+        self.assertEqual(len(F), s["n"] + s["schoolyards"])
+        self.assertEqual([sum(f["properties"]["k"] == k for f in F) for k in range(5)], d["kinds"])
+        big = {f["properties"]["n"]: f["properties"]["a"] for f in F}
+        self.assertAlmostEqual(big["Central Park"], 840, delta=5)
+        self.assertTrue(80 < s["homes_near_pct"] < 92)                            # the City reports about 85% of residents
+        self.assertTrue(all(f["geometry"]["coordinates"] for f in F))
+
     def test_building_ages(self):
         a = load("age")
         last = len(a["decades"]) - 1

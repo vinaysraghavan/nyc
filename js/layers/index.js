@@ -4,6 +4,8 @@ import neighborhoods from './neighborhoods.js';
 import people from './people.js';
 import cartogram from './cartogram.js';
 import trees from './trees.js';
+import streetTrees from './street-trees.js';
+import parks from './parks.js';
 import evacuation from './evacuation.js';
 import pulse from './pulse.js';
 import trips from './trips.js';
@@ -24,4 +26,4 @@ export const topics = [
 ];
 /** Groups of maps from one source. Each is a single card on the home page with a page of its own. */
 export const collections = [streetsPlan];
-export const layers = [neighborhoods, people, cartogram, trees, evacuation, pulse, trips, access, crashes, bikes, skyline, age, complaints, ...planMaps];
+export const layers = [neighborhoods, people, cartogram, trees, streetTrees, parks, evacuation, pulse, trips, access, crashes, bikes, skyline, age, complaints, ...planMaps];

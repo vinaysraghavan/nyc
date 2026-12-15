@@ -93,16 +93,34 @@ class TileWriter:
         return [f"{x}/{y}" for x, y in sorted(self.tiles)], total
 
 
-def write_dots(folder, name, lon, lat, group, zoom, rng, chunk=40):
-    """Points in groups. Dots are packed in small same-group bundles, and the bundles are shuffled,
-    so no group is always drawn on top. Returns the tiles written, as 'x/y', and their total size."""
+def by_tile(folder, lon, lat, zoom):
+    """Clear the folder for this zoom, then yield each tile with its points: tile x, y, which points, and their steps."""
     xy = project(np.column_stack([lon, lat]), zoom)
     tile = np.floor(xy).astype(int)
     step = np.clip(np.floor((xy - tile) * EXTENT), 0, EXTENT - 1).astype(int)
     shutil.rmtree(folder / str(zoom), ignore_errors=True)
+    tiles, which = np.unique(tile, axis=0, return_inverse=True)
+    order = np.argsort(which.ravel(), kind="stable")
+    for (tx, ty), here in zip(tiles.tolist(), np.split(order, np.cumsum(np.bincount(which.ravel()))[:-1])):
+        yield tx, ty, here, step
+
+
+def save_points(folder, name, zoom, tx, ty, body, keys, top):
+    """Finish a tile of points whose properties are whole numbers from 0 to `top`. Returns its size."""
+    vals = b"".join(field(4, varint(5 << 3) + varint(v)) for v in range(top + 1))
+    layer = field(1, name.encode()) + bytes(body) + b"".join(field(3, k.encode()) for k in keys) + vals
+    layer += varint(5 << 3) + varint(EXTENT) + varint(15 << 3) + varint(2)
+    path = folder / str(zoom) / str(tx) / f"{ty}.pbf.gz"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(gzip.compress(field(3, layer), 9, mtime=0))
+    return path.stat().st_size
+
+
+def write_dots(folder, name, lon, lat, group, zoom, rng, chunk=40):
+    """Points in groups. Dots are packed in small same-group bundles, and the bundles are shuffled,
+    so no group is always drawn on top. Returns the tiles written, as 'x/y', and their total size."""
     have, total = [], 0
-    for tx, ty in np.unique(tile, axis=0).tolist():
-        here = np.flatnonzero((tile[:, 0] == tx) & (tile[:, 1] == ty))
+    for tx, ty, here, step in by_tile(folder, lon, lat, zoom):
         bundles = []
         for g in np.unique(group[here]).tolist():
             mine = rng.permutation(here[group[here] == g])
@@ -115,10 +133,19 @@ def write_dots(folder, name, lon, lat, group, zoom, rng, chunk=40):
             d = np.diff(p, axis=0, prepend=[[0, 0]]).ravel()
             nums = [len(p) << 3 | 1] + np.where(d >= 0, d << 1, (-d << 1) - 1).tolist()
             body += field(2, field(2, varint(0) + varint(g)) + varint(3 << 3) + varint(1) + field(4, b"".join(map(varint, nums))))
-        vals = b"".join(field(4, varint(5 << 3) + varint(v)) for v in range(int(group.max()) + 1))
-        layer = field(1, name.encode()) + bytes(body) + field(3, b"g") + vals + varint(5 << 3) + varint(EXTENT) + varint(15 << 3) + varint(2)
-        path = folder / str(zoom) / str(tx) / f"{ty}.pbf.gz"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(gzip.compress(field(3, layer), 9, mtime=0))
-        have.append(f"{tx}/{ty}"); total += path.stat().st_size
+        total += save_points(folder, name, zoom, tx, ty, body, ["g"], int(group.max()))
+        have.append(f"{tx}/{ty}")
+    return have, total
+
+
+def write_points(folder, name, lon, lat, props, zoom, rng):
+    """One feature per point, in random order, each with its own properties (arrays of whole numbers from 0)."""
+    have, total, top = [], 0, max(int(v.max()) for v in props.values())
+    for tx, ty, here, step in by_tile(folder, lon, lat, zoom):
+        here, body = rng.permutation(here), bytearray()
+        for (x, y), *vals in zip(step[here].tolist(), *(v[here].tolist() for v in props.values())):
+            tags = b"".join(varint(k) + varint(v) for k, v in enumerate(vals))
+            body += field(2, field(2, tags) + varint(3 << 3) + varint(1) + field(4, varint(9) + varint(x << 1) + varint(y << 1)))
+        total += save_points(folder, name, zoom, tx, ty, body, list(props), top)
+        have.append(f"{tx}/{ty}")
     return have, total

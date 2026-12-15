@@ -3,6 +3,8 @@
     .venv/bin/python scripts/build.py         # everything
     .venv/bin/python scripts/build.py plan       # only the Streets Plan maps
     .venv/bin/python scripts/build.py buildings  # only the building age map
+    .venv/bin/python scripts/build.py trees      # only the map of every city tree
+    .venv/bin/python scripts/build.py parks      # only the park map
 
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
@@ -16,7 +18,7 @@ import numpy as np
 import shapely
 from shapely.geometry import shape, mapping
 
-from tiles import TileWriter, write_dots
+from tiles import TileWriter, write_dots, write_points
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CACHE, OUT = ROOT / ".cache", ROOT / "data"
@@ -292,6 +294,90 @@ def buildings():
             "drawn": len(year), "garages": int((code == "5110").sum())}
 
 
+# ---------- every city tree ----------
+
+TREE_KINDS = {"Quercus": 0, "Platanus": 1, "Acer": 2, "Gleditsia": 3}      # the four most common; all others are 4
+TRUNK_EDGES = [6, 12, 18, 24]                                             # inches across
+TREE_ZOOMS, TREE_SHARE = [8, 13], 4                                        # from afar, draw one tree in four
+
+
+def species(s):
+    """'Acer rubrum 'Red Sunset' - 'Red Sunset' red maple' to ('Acer rubrum', 'red maple')."""
+    latin, _, common = re.sub(r"'[^']*'", "", s.replace(" – ", " - ")).partition(" - ")
+    latin, common = " ".join(latin.split()), " ".join(common.split())
+    if latin in ("", "Unknown"):
+        return "", ""
+    return latin, {"Ginkgo biloba": "Ginkgo"}.get(latin, common)      # the City calls it "maidenhair tree"
+
+
+def every_tree():
+    lon, lat, inches, latin, common = [], [], [], [], defaultdict(Counter)
+    for r in rows("trees.csv"):
+        x, y = r["geometry"][6:-1].split()
+        l, c = species(r["genusspecies"])
+        d = num(r["dbh"])
+        lon.append(float(x)); lat.append(float(y)); latin.append(l); common[l][c] += 1
+        inches.append(round(d) if 1 <= d <= 100 else 0)                    # blank, or too wide to be real
+    lon, lat, inches = np.array(lon), np.array(lat), np.array(inches)
+    names = Counter(latin).most_common()
+    cap = lambda s: s[:1].upper() + s[1:]
+    listed = [[cap(common[l].most_common(1)[0][0]) or l or "Kind not recorded", l, TREE_KINDS.get(l.split(" ")[0], 4), n] for l, n in names]
+    at = {l: i for i, (l, _) in enumerate(names)}
+    s = np.array([at[l] for l in latin])
+    kind = np.array([k for _, _, k, _ in listed])[s]
+    size = np.where(inches == 0, 5, np.digitize(inches, TRUNK_EDGES))       # 5 means not recorded
+    far, near = TREE_ZOOMS
+    some = rng.random(len(s)) < 1 / TREE_SHARE
+    tiles = {}
+    tiles[far], a = write_dots(OUT / "trees", "trees", lon[some], lat[some], kind[some] * 6 + size[some], far, rng)
+    tiles[near], b = write_points(OUT / "trees", "trees", lon, lat, {"g": kind * 6 + size, "s": s, "d": inches}, near, rng)
+    print(f"trees/           {(a + b) / 1e6:6.2f} MB in {sum(map(len, tiles.values()))} tiles ({a / 1e6:.2f} MB for the citywide view)")
+    write("trees.json", {"species": listed, "kinds": np.bincount(kind, minlength=5).tolist(), "sizes": np.bincount(size, minlength=6).tolist(),
+                         "edges": TRUNK_EDGES, "share": TREE_SHARE, "tiles": tiles})
+    return {"total": len(s), "species": len(names), "median": int(np.median(inches[inches > 0]))}
+
+
+# ---------- parks ----------
+
+PARK_KINDS = {"Flagship Park": 0, "Community Park": 0, "Neighborhood Park": 0, "Historic House Park": 0,
+              "Playground": 1, "Schoolyard": 1, "Jointly Operated Playground": 1, "Recreational Field/Courts": 1,
+              "Nature Area": 2, "Waterfront Facility": 2, "Garden": 3}       # all others are 4: medians, plazas, parkways, and so on
+
+
+def parks():
+    """City parks by kind, and the residential areas outside the City's own walking distance of one."""
+    yards = load("schoolyards.geojson")["features"]
+    for f in yards:
+        p = f["properties"]
+        where = " ".join(w if any(c.isdigit() for c in w) or not w.isupper() else w.title() for w in (p["address"] or p["location"]).split())
+        p.update(signname=f"Schoolyard at {where}", typecategory="Schoolyard")
+    F = sorted(load("parks.geojson")["features"] + yards, key=lambda f: -num(f["properties"]["acres"]))     # big first, so small ones draw on top
+    G = shapely.make_valid(np.array([shape(f["geometry"]) for f in F]))
+    nta = load("nta.geojson")["features"]
+    N = shapely.make_valid(np.array([shape(f["geometry"]) for f in nta]))
+    land = shapely.union_all(N)
+    lived_in = shapely.union_all(N[[f["properties"]["ntatype"] == "0" for f in nta]])
+    walk = shapely.union_all(shapely.make_valid(np.array([shape(f["geometry"]) for f in load("walkpark.geojson")["features"]])))
+    H = np.array([(num(r["longitude"]), num(r["latitude"]), num(r["unitsres"])) for r in rows("lot_homes.csv") if r["latitude"]])
+    shapely.prepare(walk)
+    near = shapely.contains_xy(walk, H[:, 0], H[:, 1])
+    feats, tally = [], Counter()
+    for i, (f, g) in enumerate(zip(F, shapely.make_valid(shapely.simplify(G, 2 / KX)))):
+        p = f["properties"]
+        k = PARK_KINDS.get(p["typecategory"], 4)
+        tally[k] += 1
+        feats.append({"type": "Feature", "id": i, "geometry": geo(g), "properties": {
+            "n": " ".join((p["signname"] or p["name311"] or "Unnamed").replace("*", "").split()), "k": k, "t": p["typecategory"], "a": round(num(p["acres"]), 2)}})
+    gap = lived_in.difference(walk).difference(shapely.union_all(G))
+    gap = shapely.MultiPolygon([q for q in shapely.get_parts(shapely.simplify(gap, 5 / KX)) if q.geom_type == "Polygon" and float(metric_area(np.array([q]))[0]) > 4000])
+    write("parks.json", {"kinds": [tally[k] for k in range(5)], "parks": {"type": "FeatureCollection", "features": feats},
+                         "gap": {"type": "Feature", "properties": {}, "geometry": geo(gap)}})
+    on_land = shapely.intersection(shapely.union_all(G), land)
+    acres = [num(f["properties"]["acres"]) for f in F]
+    return {"n": len(F) - len(yards), "schoolyards": len(yards), "top10_pct": round(100 * sum(acres[:10]) / sum(acres), 1), "land_pct": round(100 * float(metric_area(np.array([on_land]))[0] / metric_area(np.array([land]))[0]), 1),
+            "homes_near_pct": round(100 * float(H[near, 2].sum() / H[:, 2].sum()), 1)}
+
+
 # ---------- the 2027-2031 Streets Plan ----------
 
 def streets_plan():
@@ -379,7 +465,7 @@ def streets_plan():
 
 def main():
     OUT.mkdir(exist_ok=True)
-    only = {"plan": ("plan", streets_plan), "buildings": ("age", buildings)}.get("".join(sys.argv[1:]))
+    only = {"plan": ("plan", streets_plan), "buildings": ("age", buildings), "trees": ("street_trees", every_tree), "parks": ("parks", parks)}.get("".join(sys.argv[1:]))
     if only:
         summary = json.loads((OUT / "summary.json").read_text())
         summary[only[0]] = only[1]()
@@ -484,6 +570,8 @@ def main():
     summary["dots"] = people_dots(tract_geom, tract_ids, data)
 
     summary["age"] = buildings()
+    summary["street_trees"] = every_tree()
+    summary["parks"] = parks()
 
     # ---------- evacuation zones ----------
     ev = sorted(load("evac.geojson")["features"], key=lambda f: f["properties"]["hurricane_"])

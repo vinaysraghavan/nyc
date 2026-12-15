@@ -56,6 +56,11 @@ export async function run() {
   const t0 = document.documentElement.dataset.theme || ''; click('#tools button[aria-label^="Switch"]'); await until(() => a.ctx && a.map.getLayer('flow') && (document.documentElement.dataset.theme !== t0));
   check('theme switch keeps the map and its data', await until(() => a.ctx && a.map.getLayer('flow'))); click('#tools button[aria-label^="Switch"]'); await wait(1500); await until(() => a.ctx);
 
+  const says = () => $('#profile .answer')?.textContent || '';
+  await a.activate('street-trees'); a.setPlace([-73.9745, 40.6905], null, true);
+  check('tree map names the nearest tree', await until(() => /Nearest tree: .+inches? across.+within about a block/.test(says())), says());
+  await a.activate('parks'); a.setPlace([-73.9654, 40.7829], null, true); check('park map knows you are in a park', await until(() => /This is Central Park/.test(says())), says());
+  a.setPlace([-73.828, 40.872], null, true); check('park map flags homes beyond a walk', await until(() => /Beyond a short walk/.test(says())), says()); a.clearPlace();
   await a.activate('people', { only: '2' }); click('#tools button[aria-label^="Switch"]'); await wait(2500);
   check('theme switch keeps the picked group', await until(() => a.ctx?.state.only === 2 && a.map.getLayer('dots-8'))); click('#tools button[aria-label^="Switch"]'); await wait(2500); await until(() => a.ctx);
   await Promise.all([a.activate('age'), a.activate('trees'), a.activate('crashes')]);

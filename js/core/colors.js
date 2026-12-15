@@ -3,6 +3,7 @@
 export const ramps = {
   blue: { light: ['#cfe4fb', '#9dc8f7', '#6aabf1', '#338ced', '#1b64be', '#0e3d7e'], dark: ['#17304b', '#134a8c', '#1b64be', '#338ced', '#79b4f4', '#c3dcfa'] },
   amber: { light: ['#fde5cf', '#fbc595', '#f59d58', '#e0742b', '#b04f12', '#6f2f08'], dark: ['#3a2617', '#6b3610', '#a04c14', '#d96f28', '#f3a062', '#fbd3ad'] },
+  green: { light: ['#d9efdd', '#a5d8b0', '#69b982', '#35965c', '#17703f', '#0a4726'], dark: ['#17301f', '#1d5233', '#237a48', '#3fa567', '#7fcd98', '#c8efd1'] },
   heat: { light: ['#f9cdb9', '#f19a7c', '#e0654c', '#bd3430', '#7f1722'], dark: ['#55211f', '#8c2a2a', '#cc4536', '#f08055', '#fccb9c'] },
 };
 export const diverging = {

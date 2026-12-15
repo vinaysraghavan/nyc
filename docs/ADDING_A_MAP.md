@@ -60,7 +60,7 @@ compute it in `scripts/build.py`. Maps A and C pick it up.
 
 ## Very large datasets
 
-For more shapes than a browser can hold at once, write them as map tiles with `TileWriter` (shapes) or `write_dots` (points) in
+For more shapes than a browser can hold at once, write them as map tiles with `TileWriter` (shapes) or `write_dots` or `write_points` (points) in
 `scripts/tiles.py` and add them with `ctx.tiles(id, folder, zoom, have)`. Only the tiles in view are downloaded. See `buildings()` in
 `scripts/build.py` and `js/layers/age.js`.
 

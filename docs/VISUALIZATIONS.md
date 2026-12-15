@@ -21,6 +21,8 @@ today, under the letter shown.
 | **K** | How tall is the city? | 3D extrusion | Height is the data, so the third dimension is justified. |
 | **L** | When was my block built? | Hexagon grid that resolves to single buildings + time slider + histogram | Equal-size cells remove the bias of uneven boundaries from afar. Up close, the question is about one building, so each gets its own outline and year. |
 | **M** | What do neighbors complain about? | Diverging choropleth (vs. city average) | "Twice the city rate" is easier to grasp than "41.3 per 1,000". |
+| **N** | What trees grow on my block? | One dot per tree, by kind or trunk size | The question is about single trees, so each has its own dot. From afar, one in four is drawn, and the key says so. |
+| **O** | Can I walk to a park? | Category map with gaps shaded + address lookup | Parks alone look plentiful. Shading the homes beyond a walk shows who goes without. |
 
 ### From the Streets Plan
 

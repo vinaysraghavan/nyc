@@ -69,7 +69,7 @@ def main():
         select="complaint_type,round(latitude,4) as lat,round(longitude,4) as lon,count(*) as n",
         where=f"created_date>='{YEAR_START}' and created_date<'{YEAR_END}' and complaint_type in ({types})",
         group="complaint_type,lat,lon")
-    get("trees.csv", NYC + "hn5i-inap.csv", limit=1500000, select="geometry",
+    get("trees.csv", NYC + "hn5i-inap.csv", limit=1500000, select="geometry,dbh,genusspecies",
         where="tpstructure='Full' and tpcondition!='Dead'")
     get("pluto.csv", NYC + "64uk-42ks.csv", limit=1500000,
         select="latitude,longitude,yearbuilt,numbldgs,unitsres,numfloors,landuse")
@@ -85,6 +85,9 @@ def main():
     get("centerline.geojson", NYC + "inkn-q76z.geojson", limit=200000,
         select="the_geom,physicalid,full_street_name,rw_type,truck_route_type,boroughcode")
     get("walkpark.geojson", NYC + "99ii-hwh9.geojson", limit=10)
+    get("parks.geojson", NYC + "enfh-gkve.geojson", limit=5000, where="retired=false",
+        select="gispropnum,signname,name311,typecategory,acres,waterfront,jurisdiction,multipolygon")
+    get("schoolyards.geojson", NYC + "bbtf-6p3c.geojson", limit=2000)     # open to everyone outside school hours
     get("nycha.geojson", NYC + "phvi-damg.geojson", limit=1000)
     get("trucks.geojson", NYC + "jjja-shxy.geojson", limit=50000, select="the_geom,street,routetype")
     (CACHE / "periods.json").write_text(json.dumps(dict(
