@@ -9,7 +9,7 @@ today, under the letter shown.
 | | Question | Form | Why this form |
 |---|---|---|---|
 | **A** | How does my neighborhood compare? | Choropleth with a switchable measure | Rates over areas are what choropleths do well. Counts are never mapped this way. |
-| **B** | Who lives where? | Dot density (1 dot = a fixed number of people) | Shows mixing inside a neighborhood, which one color per area would hide. Dots are placed only where there are homes. |
+| **B** | Who lives where? | Dot density (1 dot = 20 people) | Shows mixing inside a neighborhood, which one color per area would hide. Each dot lands inside a residential building, so large housing complexes spread out instead of piling up. |
 | **C** | What if the map showed people instead of land? | Animated Dorling cartogram | Big, quiet areas dominate ordinary maps. Sizing by population corrects that, and the animation keeps places recognizable. |
 | **D** | Do richer neighborhoods have more street trees? | Bivariate choropleth + linked scatterplot | Two variables on one map, with the scatterplot showing how loose the relationship is. |
 | **E** | Would I have to evacuate for a hurricane? | Ordered category map + address lookup | A personal yes/no question needs an answer, not just a picture. |

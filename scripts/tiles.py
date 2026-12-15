@@ -1,4 +1,4 @@
-"""Write polygons as gzipped Mapbox Vector Tiles at one zoom level. The browser enlarges them from there."""
+"""Write gzipped Mapbox Vector Tiles at one zoom level: polygons or colored dots. The browser enlarges them from there."""
 import gzip, math, shutil
 from collections import defaultdict
 
@@ -91,3 +91,34 @@ class TileWriter:
             p.write_bytes(gzip.compress(field(3, layer), 9, mtime=0))
             total += p.stat().st_size
         return [f"{x}/{y}" for x, y in sorted(self.tiles)], total
+
+
+def write_dots(folder, name, lon, lat, group, zoom, rng, chunk=40):
+    """Points in groups. Dots are packed in small same-group bundles, and the bundles are shuffled,
+    so no group is always drawn on top. Returns the tiles written, as 'x/y', and their total size."""
+    xy = project(np.column_stack([lon, lat]), zoom)
+    tile = np.floor(xy).astype(int)
+    step = np.clip(np.floor((xy - tile) * EXTENT), 0, EXTENT - 1).astype(int)
+    shutil.rmtree(folder / str(zoom), ignore_errors=True)
+    have, total = [], 0
+    for tx, ty in np.unique(tile, axis=0).tolist():
+        here = np.flatnonzero((tile[:, 0] == tx) & (tile[:, 1] == ty))
+        bundles = []
+        for g in np.unique(group[here]).tolist():
+            mine = rng.permutation(here[group[here] == g])
+            bundles += [(g, mine[i:i + chunk]) for i in range(0, len(mine), chunk)]
+        body = bytearray()
+        for k in rng.permutation(len(bundles)).tolist():
+            g, pts = bundles[k]
+            p = step[pts]
+            p = p[np.lexsort((p[:, 1], p[:, 0]))]                    # in order, so the differences stay small
+            d = np.diff(p, axis=0, prepend=[[0, 0]]).ravel()
+            nums = [len(p) << 3 | 1] + np.where(d >= 0, d << 1, (-d << 1) - 1).tolist()
+            body += field(2, field(2, varint(0) + varint(g)) + varint(3 << 3) + varint(1) + field(4, b"".join(map(varint, nums))))
+        vals = b"".join(field(4, varint(5 << 3) + varint(v)) for v in range(int(group.max()) + 1))
+        layer = field(1, name.encode()) + bytes(body) + field(3, b"g") + vals + varint(5 << 3) + varint(EXTENT) + varint(15 << 3) + varint(2)
+        path = folder / str(zoom) / str(tx) / f"{ty}.pbf.gz"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(gzip.compress(field(3, layer), 9, mtime=0))
+        have.append(f"{tx}/{ty}"); total += path.stat().st_size
+    return have, total

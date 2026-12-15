@@ -8,7 +8,7 @@ const STYLE = { light: 'https://tiles.openfreemap.org/styles/positron', dark: 'h
 const tileSets = new Map();
 gl.addProtocol('packed', async ({ url }, abort) => {
   const [, name, tile] = url.match(/^packed:\/\/([^/]+)\/(.+)$/), [z, x, y] = tile.split('/');
-  if (!tileSets.get(name)?.has(`${x}/${y}`)) return { data: new ArrayBuffer(0) };   // open water, or outside the city
+  if (!tileSets.get(`${name}/${z}`)?.has(`${x}/${y}`)) return { data: new ArrayBuffer(0) };   // open water, or outside the city
   const r = await fetch(new URL(`../../data/${name}/${z}/${x}/${y}.pbf.gz`, import.meta.url), { signal: abort.signal });
   if (!r.ok) throw new Error(`data/${name}/${tile}: HTTP ${r.status}`);
   const b = await r.arrayBuffer(), h = new Uint8Array(b, 0, 2);
@@ -18,7 +18,7 @@ gl.addProtocol('packed', async ({ url }, abort) => {
 
 /** Quiet the basemap so data is the loudest thing on screen. */
 function tune(style, dark) {
-  style.layers = style.layers.filter(l => !/shield|boundary|country|ne2|airport/.test(l.id));
+  style.layers = style.layers.filter(l => !/shield|highway_name_motorway|boundary|country|ne2|airport/.test(l.id));
   for (const l of style.layers) {
     if (l.id === 'background') l.paint = { 'background-color': dark ? '#1d2024' : '#f1f2f3' };
     if (l.id === 'water') l.paint = { ...l.paint, 'fill-color': dark ? '#0d0f12' : '#d3dbe2' };
@@ -73,8 +73,8 @@ export class LayerContext {
   }
   source(id, spec) { this.map.addSource(id, spec); this.#undo.unshift(() => this.map.getSource(id) && this.map.removeSource(id)); }
   geojson(id, d, opts = {}) { this.source(id, { type: 'geojson', data: d, ...opts }); }
-  /** Vector tiles written by scripts/tiles.py to data/<name>/. `have` lists the tiles that exist, as 'x/y'. */
-  tiles(id, name, zoom, have) { tileSets.set(name, new Set(have)); this.source(id, { type: 'vector', tiles: [`packed://${name}/{z}/{x}/{y}`], minzoom: zoom, maxzoom: zoom }); }
+  /** Vector tiles written by scripts/tiles.py to data/<name>/. They are drawn from `zoom` inward. `have` lists the tiles that exist, as 'x/y'. */
+  tiles(id, name, zoom, have) { tileSets.set(`${name}/${zoom}`, new Set(have)); this.source(id, { type: 'vector', tiles: [`packed://${name}/{z}/{x}/{y}`], minzoom: zoom, maxzoom: zoom }); }
   /** under: 'roads' (area fills), 'labels' (default), or 'top'. */
   layer(spec, under = 'labels') {
     this.map.addLayer(spec, this.#slot(under));

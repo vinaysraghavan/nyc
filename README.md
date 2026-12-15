@@ -79,8 +79,8 @@ The first command also checks that the goals, promises, and other figures in `da
 on the pages they cite. City comparisons, the injury line chart, and the list of metrics are
 pictures or lists in the report. They were entered by hand, so compare them by eye if the plan is revised. `scripts/build.py` skips these maps if the first command has not been run.
 
-Set the period at the top of `scripts/fetch.py` first. Raw downloads (about 600 MB) stay in
-`.cache/`, which git ignores. The finished files in `data/` total about 27 MB, of which 20 MB is the
+Set the period at the top of `scripts/fetch.py` first. Raw downloads (about 650 MB) stay in
+`.cache/`, which git ignores. The finished files in `data/` total about 29 MB, of which 20 MB is the
 outline of every building, loaded only where someone zooms in. Numbers in the
 site's text are computed from the same files, so they update too. Re-read the "Places to
 look" notes after a refresh, because those are written by hand.

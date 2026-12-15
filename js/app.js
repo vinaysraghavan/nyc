@@ -62,6 +62,8 @@ const d_ = () => loaded;
 function parse(c, v) {
   if (c.type === 'toggle') return v === true || v === 'true';
   if (c.type === 'range' || c.type === 'time') return Math.min(c.max, Math.max(c.min, +v || 0));
+  // Settings with no list of choices, such as which legend entry is picked. Links carry them as text.
+  if (!c.options) return v == null || v === '' ? c.default : typeof c.default !== 'string' && !Number.isNaN(+v) ? +v : v;
   const opts = typeof c.options === 'function' ? null : c.options.map(o => o.value);
   return !opts || opts.includes(v) ? v : c.default;
 }

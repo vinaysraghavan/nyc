@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 from shapely.geometry import shape, mapping
 
-from tiles import TileWriter
+from tiles import TileWriter, write_dots
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CACHE, OUT = ROOT / ".cache", ROOT / "data"
@@ -24,7 +24,8 @@ SQM_PER_SQMI = 2_589_988
 LAT0 = 40.72
 KX, KY = 111_320 * math.cos(math.radians(LAT0)), 110_950   # metres per degree near NYC
 MIN_POP = 1000            # below this, survey rates are too shaky to color
-PEOPLE_PER_DOT = 100
+PEOPLE_PER_DOT = 20
+DOT_ZOOMS = [8, 12]         # one set of dot tiles for the citywide view, and a sharper one for close up
 rng = np.random.default_rng(2026)
 
 INCOME_EDGES = [0, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 75, 100, 125, 150, 200]   # $ thousands
@@ -163,6 +164,87 @@ def dorling(x, y, r, steps=900):
         px += (dx / dist * over).sum(1) * 0.3 + (x - px) * pull
         py += (dy / dist * over).sum(1) * 0.3 + (y - py) * pull
     return px, py
+
+
+# ---------- one dot for every few people ----------
+
+def building_batches(size=20_000):
+    """Main buildings (no garages) in file order, a batch at a time: outlines, lot numbers, heights in feet."""
+    csv.field_size_limit(1 << 28)
+    main = (r for r in rows("buildings.csv") if r["feature_code"] == "2100")
+    pairs = zip(main, rows("building_lots.csv"), strict=True)
+    while batch := list(islice(pairs, size)):
+        assert all(a["bin"] == b["bin"] for a, b in batch), "buildings.csv and building_lots.csv are from different days: run fetch.py --refresh"
+        yield (shapely.from_wkt(np.array([a["the_geom"] for a, _ in batch], dtype=object)), [lot(b["mappluto_bbl"]) for _, b in batch],
+               np.array([max(10.0, num(b["height_roof"])) for _, b in batch]))
+
+
+def lot(bbl):
+    return int(float(bbl)) if bbl else 0
+
+
+def people_dots(tract_geom, tract_ids, data):
+    """Give each census tract its dots, share them among its homes, and put each inside a building on that lot."""
+    H = [(lot(r["bbl"]), num(r["longitude"]), num(r["latitude"]), num(r["unitsres"])) for r in rows("lot_homes.csv") if r["latitude"]]
+    bbl, at, units = np.array([h[0] for h in H]), np.array([h[1:3] for h in H]), np.array([h[3] for h in H])
+    by_tract = defaultdict(list)
+    for j, t in enumerate(locate(tract_geom, at[:, 0], at[:, 1]).tolist()):
+        if t >= 0:
+            by_tract[t].append(j)
+    lots, group, carry, no_homes = [], [], [0.0] * len(GROUPS), 0
+    for t in sorted(range(len(tract_ids)), key=lambda t: tract_ids[t]):
+        if tract_ids[t] not in data:
+            continue
+        e = data[tract_ids[t]][0]
+        if t not in by_tract:
+            no_homes += e["B01003001"]
+            continue
+        here = np.array(by_tract[t])
+        for g, people in enumerate(race(e)):
+            carry[g] += people / PEOPLE_PER_DOT      # carry remainders so totals stay right
+            k = int(carry[g]); carry[g] -= k
+            lots.append(rng.choice(here, k, p=units[here] / units[here].sum())); group += [g] * k
+    lots, group = np.concatenate(lots), np.array(group)
+
+    # Choose a building on each dot's lot, favoring the ones with more floor space.
+    on_lot, n = defaultdict(list), 0
+    for g, bb, high in building_batches():
+        for k, (b, v) in enumerate(zip(bb, (metric_area(g) * high).tolist())):
+            on_lot[b].append((n + k, v))
+        n += len(g)
+    spot = np.full(len(lots), -1)
+    order = np.argsort(lots, kind="stable")
+    for mine in np.split(order, np.flatnonzero(np.diff(lots[order])) + 1):
+        if here := on_lot.get(int(bbl[lots[mine[0]]])):
+            w = np.array([v for _, v in here])
+            spot[mine] = rng.choice([i for i, _ in here], len(mine), p=w / w.sum())
+    del on_lot
+
+    # Lots with no matching building keep the old method: near the middle of the lot.
+    xy = at[lots] + rng.normal(0, 14, (len(lots), 2)) / [KX, KY]
+    want = defaultdict(list)
+    for d, b in enumerate(spot.tolist()):
+        if b >= 0:
+            want[b].append(d)
+    n = 0
+    for g, *_ in building_batches():
+        for k in range(len(g)):
+            if ds := want.get(n + k):
+                x0, y0, x1, y1 = g[k].bounds
+                got = np.empty((0, 2))
+                while len(got) < len(ds):            # throw darts at the building's box and keep the ones that land inside
+                    p = rng.uniform((x0, y0), (x1, y1), (4 * len(ds) + 8, 2))
+                    got = np.vstack([got, p[shapely.contains_xy(g[k], p[:, 0], p[:, 1])]])
+                xy[ds] = got[:len(ds)]
+        n += len(g)
+
+    tiles, size = {}, 0
+    for z in DOT_ZOOMS:
+        tiles[z], b = write_dots(OUT / "dots", "dots", xy[:, 0], xy[:, 1], group, z, rng)
+        size += b
+    print(f"dots/            {size / 1e6:6.2f} MB in {sum(map(len, tiles.values()))} tiles")
+    write("dots.json", {"groups": GROUPS, "per": PEOPLE_PER_DOT, "counts": np.bincount(group).tolist(), "tiles": tiles})
+    return {"per": PEOPLE_PER_DOT, "n": len(group), "unplaced": round(no_homes), "in_buildings": round(100 * float((spot >= 0).mean()), 1)}
 
 
 # ---------- when every building was built ----------
@@ -399,31 +481,7 @@ def main():
                   for r in rows("pluto.csv")])
     L = L[L[:, 1] > 40]
     homes = L[L[:, 4] > 0]
-    tract_of = locate(tract_geom, homes[:, 0], homes[:, 1])
-    by_tract = defaultdict(list)
-    for j, t in enumerate(tract_of):
-        if t >= 0:
-            by_tract[t].append(j)
-    dots, carry = [[] for _ in GROUPS], [0.0] * len(GROUPS)
-    no_homes = 0
-    for t in sorted(range(len(tract_ids)), key=lambda t: tract_ids[t]):
-        if tract_ids[t] not in data:
-            continue
-        e = data[tract_ids[t]][0]
-        if t not in by_tract:
-            no_homes += e["B01003001"]
-            continue
-        lots = homes[by_tract[t]]
-        weight = lots[:, 4] / lots[:, 4].sum()
-        for g, people in enumerate(race(e)):
-            carry[g] += people / PEOPLE_PER_DOT      # carry remainders so totals stay right
-            k = int(carry[g]); carry[g] -= k
-            if k:
-                pick = lots[rng.choice(len(lots), k, p=weight)]
-                dots[g] += list(zip(pick[:, 0] + rng.normal(0, 14, k) / KX, pick[:, 1] + rng.normal(0, 14, k) / KY))
-    summary["dots"] = {"per": PEOPLE_PER_DOT, "n": sum(map(len, dots)), "unplaced": round(no_homes)}
-    write("dots.json", {"groups": GROUPS, "per": PEOPLE_PER_DOT, "scale": 1e5,
-                        "dots": [[c for p in rng.permutation(np.array(g)) for c in (round(p[0] * 1e5), round(p[1] * 1e5))] for g in dots]})
+    summary["dots"] = people_dots(tract_geom, tract_ids, data)
 
     summary["age"] = buildings()
 

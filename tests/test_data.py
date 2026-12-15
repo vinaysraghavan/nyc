@@ -7,8 +7,8 @@ in_city = lambda x, y: -74.3 < x < -73.65 and 40.45 < y < 40.95
 
 
 
-def read_tile(path):
-    """Yield (id, properties, first ring) for each building in a map tile."""
+def read_features(path):
+    """Yield (id, properties, drawing commands) for each feature in a map tile."""
     def fields(b):
         i = 0
         def var():
@@ -33,7 +33,6 @@ def read_tile(path):
             if c < 128:
                 yield n
                 n = shift = 0
-    zag = lambda v: (v >> 1) ^ -(v & 1)
     keys, vals, feats = [], [], []
     for k, v in fields(dict(fields(gzip.decompress(path.read_bytes())))[3]):
         if k == 2: feats.append(dict(fields(v)))
@@ -41,11 +40,29 @@ def read_tile(path):
         elif k == 4:
             t, x = next(fields(v)); vals.append(x.decode() if t == 1 else x)
     for f in feats:
-        tags, g = list(ints(f.get(2, b""))), list(ints(f[4]))
-        x, y = zag(g[1]), zag(g[2]); ring = [(x, y)]
-        for j in range(g[3] >> 3):
-            x += zag(g[4 + 2 * j]); y += zag(g[5 + 2 * j]); ring.append((x, y))
-        yield f[1], {keys[a]: vals[b] for a, b in zip(tags[::2], tags[1::2])}, ring
+        tags = list(ints(f.get(2, b"")))
+        yield f.get(1), {keys[a]: vals[b] for a, b in zip(tags[::2], tags[1::2])}, list(ints(f[4]))
+
+
+def walk(nums, x=0, y=0):
+    zag = lambda v: (v >> 1) ^ -(v & 1)
+    out = []
+    for a, b in zip(nums[::2], nums[1::2]):
+        x += zag(a); y += zag(b); out.append((x, y))
+    return out
+
+
+def read_tile(path):
+    """Yield (id, properties, first ring) for each building."""
+    for fid, p, g in read_features(path):
+        start = walk(g[1:3])
+        yield fid, p, start + walk(g[4:4 + 2 * (g[3] >> 3)], *start[0])
+
+
+def read_dots(path):
+    """Yield (group, points) for each bundle of dots."""
+    for _, p, g in read_features(path):
+        yield p["g"], walk(g[1:1 + 2 * (g[0] >> 3)])
 
 
 class DataTest(unittest.TestCase):
@@ -79,12 +96,23 @@ class DataTest(unittest.TestCase):
         self.assertLess(worst, 60, "metres of overlap")
 
     def test_dots_match_population(self):
-        d = load("dots")
-        n = sum(len(g) // 2 for g in d["dots"])
-        self.assertLess(abs((n * d["per"] + self.s["dots"]["unplaced"]) / self.s["city"]["pop"] - 1), 0.01)
-        for g in d["dots"]:
-            for x, y in zip(g[::200], g[1::200]):
-                self.assertTrue(in_city(x / 1e5, y / 1e5))
+        d, s = load("dots"), self.s["dots"]
+        self.assertLess(abs((s["n"] * d["per"] + s["unplaced"]) / self.s["city"]["pop"] - 1), 0.001)
+        for g, n in enumerate(d["counts"]):
+            self.assertAlmostEqual(100 * n / s["n"], self.s["city"]["race"][g], delta=0.5)
+        for z, have in d["tiles"].items():       # both zoom levels hold every dot, all inside the city
+            files = {f"{p.parent.name}/{p.name.split('.')[0]}" for p in (DATA / "dots" / z).glob("*/*.pbf.gz")}
+            self.assertEqual(files, set(have))
+            counts = [0] * len(d["groups"])
+            for t in have:
+                x, y = map(int, t.split("/"))
+                for g, pts in read_dots(DATA / "dots" / z / f"{t}.pbf.gz"):
+                    counts[g] += len(pts)
+                    for px, py in pts[::25]:
+                        lon = (x + px / 8192) / 2 ** int(z) * 360 - 180
+                        lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (y + py / 8192) / 2 ** int(z)))))
+                        self.assertTrue(in_city(lon, lat), (t, lon, lat))
+            self.assertEqual(counts, d["counts"])
 
     def test_building_ages(self):
         a = load("age")

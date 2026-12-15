@@ -75,6 +75,9 @@ def main():
         select="latitude,longitude,yearbuilt,numbldgs,unitsres,numfloors,landuse")
     get("buildings.csv", NYC + "5zhs-2jue.csv", limit=2000000,   # about a million outlines, so this one is slow
         select="the_geom,construction_year,feature_code,name,bin", order="objectid")
+    # which lot each building stands on, and how many homes each lot has
+    get("building_lots.csv", NYC + "5zhs-2jue.csv", limit=2000000, select="bin,mappluto_bbl,height_roof", where="feature_code='2100'", order="objectid")
+    get("lot_homes.csv", NYC + "64uk-42ks.csv", limit=1500000, select="bbl,latitude,longitude,unitsres", where="unitsres>0")
     get("od.csv", NYS + OD_DATASET + ".csv", limit=500000,
         select="origin_station_complex_id as o,destination_station_complex_id as d,sum(estimated_average_ridership) as n",
         where=f"month={OD_MONTH} and day_of_week='{OD_DAY}'", group="o,d")

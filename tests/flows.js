@@ -56,6 +56,8 @@ export async function run() {
   const t0 = document.documentElement.dataset.theme || ''; click('#tools button[aria-label^="Switch"]'); await until(() => a.ctx && a.map.getLayer('flow') && (document.documentElement.dataset.theme !== t0));
   check('theme switch keeps the map and its data', await until(() => a.ctx && a.map.getLayer('flow'))); click('#tools button[aria-label^="Switch"]'); await wait(1500); await until(() => a.ctx);
 
+  await a.activate('people', { only: '2' }); click('#tools button[aria-label^="Switch"]'); await wait(2500);
+  check('theme switch keeps the picked group', await until(() => a.ctx?.state.only === 2 && a.map.getLayer('dots-8'))); click('#tools button[aria-label^="Switch"]'); await wait(2500); await until(() => a.ctx);
   await Promise.all([a.activate('age'), a.activate('trees'), a.activate('crashes')]);
   check('fast switching ends on the last map', a.ctx?.def.id === 'crashes' && !a.map.getLayer('age') && !a.map.getLayer('areas'));
   // A shared link must open exactly what was shared, in a fresh page.

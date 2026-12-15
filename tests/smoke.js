@@ -22,6 +22,12 @@ export async function run(only) {
       for (const v of vals) { a.set({ [c.id]: v }); await wait(60); r.states++; if (!document.querySelector('#dynamic')?.children.length) r.empty.push(`${c.id}=${v}`); }
       a.set({ [c.id]: c.default });
     }
+    // Every map must survive being reopened from its own settings, as a shared link or a light/dark switch does.
+    const picked = (l.controls || []).some(c => c.id === 'only') ? { only: 1 } : {}; a.set(picked);
+    const kept = { ...a.ctx.state }; await a.activate(l.id, Object.fromEntries(Object.entries(kept).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])), { keepView: true });
+    r.reopens = !!a.ctx && JSON.stringify(a.ctx.state) === JSON.stringify(kept); if (picked.only != null && a.ctx) a.set({ only: null });
+    if (!r.reopens) errors.push('does not reopen with its settings');
+    if (!a.ctx) { r.errors = [...new Set(errors)]; out.push(r); continue; }
     a.setPlace([-73.9857, 40.6892], null, false); await wait(50);
     r.answer = document.querySelector('#profile .answer b')?.textContent || null;
     r.profile = document.querySelectorAll('#profile .strip').length;
