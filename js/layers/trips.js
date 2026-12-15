@@ -37,7 +37,7 @@ export default {
     const sel = document.getElementById('c-from'); if (sel) sel.value = s.from;
   },
   onClick(ctx, d, e) { const f = ctx.pick(e.point, ['ends', 'stops'], 10); if (!f) return false; ctx.set({ from: d.st[f.properties.i].id }); return true; },
-  onPlace(ctx, d, place) { if (place) ctx.set({ from: nearest(d.st.filter(s => d.od[s.i]), place.ll).id }); },
+  onPlace(ctx, d, place, { opening } = {}) { if (place && !(opening && ctx.state.from !== this.controls[0].default)) ctx.set({ from: nearest(d.st.filter(s => d.od[s.i]), place.ll).id }); },
   answer(ctx, d, place) { const n = nearest(d.st.filter(s => d.od[s.i]), place.ll); return { headline: `${n.name} is the closest station.`, text: `It is ${fmt.miles(n.m)} away in a straight line. The map now shows trips from there.` }; },
   legend: ctx => keys(null, [{ label: 'Thicker lines carry more riders', color: ramps.amber[ctx.theme][3], shape: 'line' }, { label: 'Starting station', color: 'var(--ink)', shape: 'dot' }]),
   chart(ctx, d, s) { const o = d.byId[s.from], r = d.od[o.i]; return bars(`Top 10 destinations of ${fmt.int(r.total)} daily riders from ${o.name}`, r.top.slice(0, 10).map(([i, n]) => ({ label: `${d.st[i].name} (${d.st[i].routes.join(' ')})`, value: n, color: ramps.amber[ctx.theme][3] })), fmt.int); },

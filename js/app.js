@@ -56,7 +56,9 @@ async function activate(id, given = {}, { keepView = false } = {}) {
     return;
   }
   if (!keepView && layer.camera) flyTo(layer.camera);
-  drawOutline(); renderPanel(layer, d_()); renderTime(); renderPlace(); saveHash();
+  drawOutline(); renderPanel(layer, d_()); renderTime();
+  if (place) layer.onPlace?.(ctx, loaded, place, { opening: true });       // a place picked on the last map carries over
+  renderPlace(); saveHash();
 }
 const d_ = () => loaded;
 function parse(c, v) {

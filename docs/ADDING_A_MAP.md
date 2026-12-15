@@ -41,7 +41,7 @@ export default {
 | `chart(ctx, data, state, place)` | A chart from `core/charts.js`: `bars`, `columns`, `scatter`. |
 | `table(ctx, data, state)` | `{title, columns, rows}` for the sortable table and CSV. Columns with `fmt` are numeric. |
 | `answer(ctx, data, place, state)` | `{headline, text}` about the place someone clicked or searched for. Add `list`, rows of `[label, value, link]`, when there are several facts. This is what makes a map personal. |
-| `onPlace(ctx, data, place)` | React when a place is chosen or cleared. |
+| `onPlace(ctx, data, place, {opening})` | React when a place is chosen or cleared. Also runs when the map opens with a place already chosen, with `opening` set. |
 | `onClick(ctx, data, event)` | Handle a map click yourself. Return `true` to stop the profile opening. |
 | `views` | "Places to look": `{label, text, camera, state}`. |
 | `camera` | Starting view. Leave it out to keep the visitor's current view. |

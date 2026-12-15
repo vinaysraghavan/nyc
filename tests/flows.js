@@ -68,6 +68,7 @@ export async function run() {
   await a.activate('restrooms'); check('restroom map finds the nearest', await until(() => /away.+Next closest/.test(says())), says());
   await a.activate('represent'); check('five districts, each with a link', await until(() => document.querySelectorAll('#profile .answer li a').length === 5), says());
   await a.activate('land'); check('land map gives height and rock', await until(() => /About \d+ feet above sea level.+Glacial till.+Manhattan Formation/.test(says())), says()); a.clearPlace();
+  a.setPlace([-73.98565, 40.74844], null, true); await wait(2500); await a.activate('age'); check('a place carries over to the next map', await until(() => /Built (in|around) 193/.test($('#profile .answer b')?.textContent)), says()); a.clearPlace();
   await a.activate('land', { tilt: true }); check('hills tilt up in 3D', await until(() => a.map.getTerrain() && a.map.getPitch() > 50)); await a.activate('zoning'); check('and lie flat again afterward', await until(() => !a.map.getTerrain() && a.map.getPitch() < 1));
   await a.activate('people', { only: '2' }); click('#tools button[aria-label^="Switch"]'); await wait(2500);
   check('theme switch keeps the picked group', await until(() => a.ctx?.state.only === 2 && a.map.getLayer('dots-8'))); click('#tools button[aria-label^="Switch"]'); await wait(2500); await until(() => a.ctx);
