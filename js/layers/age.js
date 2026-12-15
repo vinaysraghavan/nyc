@@ -3,7 +3,7 @@ import { contains, fmt, h } from '../core/util.js';
 import { keys, ramp } from '../core/legend.js';
 import { columns } from '../core/charts.js';
 import { stepColor } from './areas.js';
-import { nearest } from './streets-plan/shared.js';
+import { buildingAt } from './buildings.js';
 
 const pct = [20, 40, 60, 80, 95], yrs = [1910, 1925, 1940, 1960, 1980];
 const start = dec => dec === 0 ? 0 : 1890 + 10 * dec, end = dec => 1900 + 10 * dec;   // first year of a step, and the year after it
@@ -59,11 +59,7 @@ export default {
     if (!place) return;
     ctx.map.once('idle', () => {
       if (!ctx.alive || d.asked !== place || !close(ctx)) return;
-      const p = ctx.map.project(place.ll), px = 35 / (78271.5 * Math.cos(place.ll[1] * Math.PI / 180) / 2 ** ctx.map.getZoom());   // 35 metres, about a street's width
-      const near = ctx.map.queryRenderedFeatures([[p.x - px, p.y - px], [p.x + px, p.y + px]], { layers: ['age-each'] });
-      const lines = f => ({ f, geometry: { type: 'MultiLineString', coordinates: f.geometry.type === 'Polygon' ? f.geometry.coordinates : f.geometry.coordinates.flat() } });
-      const best = fs => { const r = nearest(fs.map(lines), place.ll); return r.m <= 35 ? r.f.f : null; };
-      const f = near.find(f => contains(f.geometry, place.ll)) || best(near.filter(f => !f.properties.g)) || best(near);
+      const f = buildingAt(ctx, 'age-each', place.ll);
       if (!f) return;
       d.mine = f.properties; ctx.map.setFilter('age-mine', ['==', ['id'], f.id]); ctx.updatePlace();
     });

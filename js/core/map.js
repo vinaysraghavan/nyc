@@ -1,6 +1,7 @@
 import * as gl from '../../vendor/maplibre-gl.mjs';
 import { h, metres } from './util.js';
 
+const HEIGHTS = new URL('../../data/land/', import.meta.url).href;
 export const HOME = [[-74.26, 40.492], [-73.695, 40.918]];
 const STYLE = { light: 'https://tiles.openfreemap.org/styles/positron', dark: 'https://tiles.openfreemap.org/styles/dark' };
 
@@ -75,6 +76,21 @@ export class LayerContext {
   geojson(id, d, opts = {}) { this.source(id, { type: 'geojson', data: d, ...opts }); }
   /** Vector tiles written by scripts/tiles.py to data/<name>/. They are drawn from `zoom` inward. `have` lists the tiles that exist, as 'x/y'. */
   tiles(id, name, zoom, have) { tileSets.set(`${name}/${zoom}`, new Set(have)); this.source(id, { type: 'vector', tiles: [`packed://${name}/{z}/{x}/{y}`], minzoom: zoom, maxzoom: zoom }); }
+  /** Height tiles written by land() in scripts/build.py. Adds one source for color and shading and one for 3D, as the map engine advises. */
+  heights(id, [minzoom, maxzoom], bounds) {
+    const spec = { type: 'raster-dem', encoding: 'terrarium', tileSize: 512, minzoom, maxzoom, bounds, tiles: [`${HEIGHTS}{z}/{x}/{y}.webp`] };
+    this.source(id, spec); this.source(`${id}-3d`, spec);
+    this.#undo.unshift(() => this.map.setTerrain(null));        // before the sources go
+  }
+  /** Height of the ground in feet at a spot, or null on water and outside the city. */
+  async heightAt(ll, zoom) {
+    const n = 2 ** zoom, lat = ll[1] * Math.PI / 180, x = (ll[0] + 180) / 360 * n, y = (1 - Math.asinh(Math.tan(lat)) / Math.PI) / 2 * n;
+    const r = await fetch(`${HEIGHTS}${zoom}/${Math.floor(x)}/${Math.floor(y)}.webp`); if (!r.ok) return null;
+    const img = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = document.createElement('canvas'); c.width = c.height = 512;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+    const [a, b, d] = g.getImageData(Math.floor(x % 1 * 512), Math.floor(y % 1 * 512), 1, 1).data, m = a * 256 + b + d / 256 - 32768;
+    return m < -1 ? null : Math.max(0, m) * 3.28084;
+  }
   /** under: 'roads' (area fills), 'labels' (default), or 'top'. */
   layer(spec, under = 'labels') {
     this.map.addLayer(spec, this.#slot(under));

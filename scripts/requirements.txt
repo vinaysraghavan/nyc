@@ -2,8 +2,12 @@ shapely>=2.1
 numpy
 h3>=4
 requests
+pyshp
+pyproj
+pillow
+contourpy
+tifffile
+scipy
 # only for scripts/streets_plan.py
 pymupdf
-pyproj
-scipy
 scikit-image

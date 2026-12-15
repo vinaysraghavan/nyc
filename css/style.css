@@ -197,6 +197,7 @@ details ul { padding-left: 18px; margin: 0 0 14px; } details li { margin-bottom:
 #profile .x:hover { background: var(--raised); }
 #profile .vs { color: var(--mark-2); font-weight: 700; font-size: 15px; margin: 4px 0 0; }
 #profile .answer { margin: 12px 0; }
+.answer ul { list-style: none; margin: 8px 0 0; padding: 0; } .answer li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-top: 1px solid var(--axis); } .answer li > :last-child { text-align: right; }
 .strip { padding: 9px 0 5px; border-top: 1px solid var(--line); }
 .strip:first-of-type { margin-top: 12px; }
 .strip .r { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; font-size: 14px; }

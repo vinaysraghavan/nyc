@@ -14,7 +14,8 @@ export function renderProfile(el, { nta, all, compare, city, theme, answer, comp
     h('header', {}, h('div', {}, h('h2', {}, p ? p.name : 'Outside the neighborhoods'), p && h('div', { class: 'dim' }, p.ok ? `${p.boro} · ${fmt.int(p.pop)} residents` : p.boro),
       c && h('p', { class: 'vs' }, `compared with ${c.name}`)),
       h('button', { class: 'x', 'aria-label': 'Close profile', onclick: onclose }, '×')),
-    answer && h('div', { class: 'answer' }, h('b', {}, answer.headline), h('span', {}, answer.text)),
+    answer && h('div', { class: 'answer' }, h('b', {}, answer.headline), h('span', {}, answer.text),
+      answer.list && h('ul', {}, answer.list.map(([label, value, href]) => h('li', {}, h('span', {}, label), href ? h('a', { href, target: '_blank', rel: 'noopener' }, value) : h('span', {}, value))))),
     p && !p.ok && h('p', { class: 'dim' }, 'Too few people live here for reliable survey estimates, so there is no profile.'),
     ...(p?.ok ? [
       ...metrics.filter(m => m.strip && p[m.id] != null).map(m => h('div', { class: 'strip' },

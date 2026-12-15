@@ -40,7 +40,7 @@ export default {
 | `guess(data, summary)` | Quiz shown first. Return `{prompt, options, answer}` or `{prompt, min, max, step, start, answer, close, fmt}`. Compute `answer` from data. Charts and legend counts wait until the visitor answers or skips. |
 | `chart(ctx, data, state, place)` | A chart from `core/charts.js`: `bars`, `columns`, `scatter`. |
 | `table(ctx, data, state)` | `{title, columns, rows}` for the sortable table and CSV. Columns with `fmt` are numeric. |
-| `answer(ctx, data, place, state)` | `{headline, text}` about the place someone clicked or searched for. This is what makes a map personal. |
+| `answer(ctx, data, place, state)` | `{headline, text}` about the place someone clicked or searched for. Add `list`, rows of `[label, value, link]`, when there are several facts. This is what makes a map personal. |
 | `onPlace(ctx, data, place)` | React when a place is chosen or cleared. |
 | `onClick(ctx, data, event)` | Handle a map click yourself. Return `true` to stop the profile opening. |
 | `views` | "Places to look": `{label, text, camera, state}`. |

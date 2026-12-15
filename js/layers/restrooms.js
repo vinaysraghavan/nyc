@@ -1,0 +1,49 @@
+import { categories, other } from '../core/colors.js';
+import { fmt, metres } from '../core/util.js';
+import { keys } from '../core/legend.js';
+import { bars } from '../core/charts.js';
+
+const states = ['Open all year', 'Open part of the year', 'Closed for now'], STEP_FREE = 'Fully Accessible';
+const kinds = { Park: 'Parks', Library: 'Libraries', 'Public Plaza': 'Plazas', Transit: 'Transit hubs', 'Privately Owned Public Space': 'Privately owned public spaces', EDC: 'Other City sites' };
+const colors = t => [categories[t][0], categories[t][1], other[t]];
+const fits = (r, s) => (!s.ada || r.ada === STEP_FREE) && (!s.baby || r.baby);
+const hours = r => r.hours ? r.hours.replace(/\s*;\s*/g, '; ') : 'Hours not listed';
+const brief = r => { const t = hours(r); return t.length > 60 ? 'Hours vary by day' : t; };
+const access = { [STEP_FREE]: 'Wheelchair accessible', 'Partially Accessible': 'Partly wheelchair accessible', 'Limited Accessibility': 'Limited wheelchair access', 'Not Accessible': 'Not wheelchair accessible' };
+
+export default {
+  id: 'restrooms', bullet: 'T', topic: 'services',
+  question: 'Where can I find a restroom?', form: 'Public restrooms, with hours and access', placeZoom: 15,
+  controls: [
+    { id: 'ada', type: 'toggle', label: 'Only fully wheelchair accessible', default: false },
+    { id: 'baby', type: 'toggle', label: 'Only with a changing table', default: false },
+    { id: 'only', type: 'hidden', default: null },
+  ],
+  load: ctx => ctx.data('restrooms'),
+  guess: (d, s) => { const v = s.restrooms.near_pct; return { prompt: 'How many of the city’s homes are within a quarter mile of a working public restroom?', options: ['About a quarter', 'Fewer than half', 'About two thirds', 'Nearly all'], answer: v < 33 ? 0 : v < 50 ? 1 : v < 80 ? 2 : 3 }; },
+  finding: (d, s) => `The City lists ${fmt.int(s.restrooms.working)} working public restrooms, and ${fmt.pct(100 * s.restrooms.parks / s.restrooms.working)} are in parks. ${fmt.pct(s.restrooms.near_pct)} of homes have one within a quarter mile. ${fmt.int(s.restrooms.seasonal)} of them open for only part of the year, and ${fmt.int(s.restrooms.closed)} more are closed for now.`,
+  mount(ctx, d) {
+    const c = colors(ctx.theme), edge = ctx.theme === 'dark' ? '#16181b' : '#fff', v = ['get', 's'], z = (a, b) => ['interpolate', ['linear'], ['zoom'], 9, a, 15, b];
+    ctx.geojson('restrooms', { type: 'FeatureCollection', features: d.map((r, i) => ({ type: 'Feature', properties: { i, s: r.s, ada: +(r.ada === STEP_FREE), baby: r.baby }, geometry: { type: 'Point', coordinates: r.ll } })) });
+    // Closed ones are hollow, so the difference does not rest on color alone.
+    ctx.layer({ id: 'restrooms', type: 'circle', source: 'restrooms', layout: { 'circle-sort-key': ['-', 0, v] }, paint: { 'circle-radius': z(['match', v, 2, 2, 2.8], ['match', v, 2, 7, 9]), 'circle-color': ['match', v, 0, c[0], 1, c[1], edge], 'circle-stroke-color': ['match', v, 2, c[2], edge], 'circle-stroke-width': z(.7, 2.2) } }, 'top');
+    ctx.hover(['restrooms'], f => { const r = d[f.properties.i]; return { big: r.s === 2 ? r.why : states[r.s], title: r.name, sub: r.s === 2 ? '' : [brief(r), access[r.ada]].filter(Boolean).join('. ') }; });
+  },
+  update(ctx, d, s) { ctx.map.setFilter('restrooms', ['all', ...(s.only == null ? [] : [['==', ['get', 's'], s.only]]), ...(s.ada ? [['==', ['get', 'ada'], 1]] : []), ...(s.baby ? [['==', ['get', 'baby'], 1]] : [])]); },
+  answer(ctx, d, place, s) {
+    const near = d.filter(r => r.s < 2 && fits(r, s)).map(r => ({ ...r, m: metres(place.ll, r.ll) })).sort((a, b) => a.m - b.m).slice(0, 4), r = near[0];
+    if (!r) return null;
+    return { headline: `${r.name}, ${fmt.miles(r.m)} away`, text: `${hours(r)}. ${r.s === 1 ? 'Open only part of the year. ' : ''}${access[r.ada] ? `${access[r.ada]}. ` : ''}${r.baby ? 'Has a changing table. ' : ''}Next closest:`, list: near.slice(1).map(r => [r.name, fmt.miles(r.m)]) };
+  },
+  legend: (ctx, d, s) => keys(null, states.map((label, i) => ({ label, color: colors(ctx.theme)[i], shape: i === 2 ? 'ring' : 'dot', n: fmt.int(d.filter(r => r.s === i && fits(r, s)).length) })), { only: s.only, pick: only => ctx.set({ only }), hint: 'Click a kind to see it alone.' }),
+  chart(ctx, d, s) { const n = {}; for (const r of d) if (r.s < 2 && fits(r, s)) n[r.kind] = (n[r.kind] || 0) + 1; return bars('Working restrooms, by place', Object.entries(n).sort((a, b) => b[1] - a[1]).map(([k, value]) => ({ label: kinds[k] || k, value })), fmt.int); },
+  table: (ctx, d) => ({ title: 'Public restrooms', columns: [{ key: 'name', label: 'Name' }, { key: 'kind', label: 'Place' }, { key: 'state', label: 'Status' }, { key: 'when', label: 'Hours' }, { key: 'step', label: 'Wheelchair access' }], rows: d.map(r => ({ name: r.name, kind: r.kind || 'Not listed', state: states[r.s], when: hours(r), step: access[r.ada] || 'Not listed' })) }),
+  views: [
+    { label: 'Central Park', text: 'Restrooms are spread through the park, and few are on the streets beside it.', camera: { center: [-73.9665, 40.7815], zoom: 13.2 }, state: { only: null, ada: false, baby: false } },
+    { label: 'Rockaway Beach', text: 'Along the boardwalk, look for the ones that open only part of the year.', camera: { center: [-73.815, 40.588], zoom: 12.8 }, state: { only: null, ada: false, baby: false } },
+    { label: 'Closed for now', text: 'Restrooms the City lists as broken, being rebuilt, or not open yet.', camera: { center: [-73.95, 40.71], zoom: 10.2 }, state: { only: 2, ada: false, baby: false } },
+  ],
+  read: 'Each dot is a public restroom on the City’s list. Hollow dots are closed. Search for an address, or click the map, to see the closest ones that are working, with their hours.',
+  caveats: ['This is a list, not a live feed. A restroom can be locked or out of order on the day you go.', 'Many park restrooms close at 4 pm for much of the year and stay open later in warm months.', 'Distances are straight lines. The walk is usually longer.', 'Cafes, stores, and most subway station restrooms are not on the City’s list.'],
+  sources: s => [{ name: 'Public Restrooms, City of New York', url: 'https://data.cityofnewyork.us/d/i7jb-7jku', when: `November 2026. ${fmt.int(s.restrooms.n)} places` }, { name: 'PLUTO residential lots, Department of City Planning', url: 'https://data.cityofnewyork.us/d/64uk-42ks', when: 'Number of homes on each lot' }],
+};

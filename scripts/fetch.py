@@ -5,7 +5,7 @@
 
 No API keys needed. Change the PERIOD constants to move the site to newer data.
 """
-import datetime as dt, json, pathlib, sys
+import datetime as dt, json, pathlib, subprocess, sys
 import requests
 
 YEAR_START, YEAR_END = "2025-12-01", "2026-12-01"   # crashes, 311: twelve full months
@@ -18,6 +18,7 @@ HEADERS = {"User-Agent": "open-data-atlas-build/1.0"}
 CACHE = pathlib.Path(__file__).resolve().parent.parent / ".cache"
 NYC, NYS = "https://data.cityofnewyork.us/resource/", "https://data.ny.gov/resource/"
 DCP = "https://services5.arcgis.com/GfwWNkhOj9bNBqoJ/arcgis/rest/services/"      # Department of City Planning
+DEM_BOX, DEM_STEP, DEM_BLOCK = (-8268000, 4936000, -8204000, 5000000), 16, 1000      # web map metres; the step is about 12 metres on the ground
 COUNTIES = {"005": "Bronx", "047": "Brooklyn", "061": "Manhattan", "081": "Queens", "085": "Staten Island"}
 ACS_TABLES = "B01003,B19001,B19013,B03002,B25070,B25044,B08301,B15003"
 COMPLAINTS = ["Noise - Residential", "HEAT/HOT WATER", "Illegal Parking", "Rodent", "Street Condition",
@@ -37,6 +38,17 @@ def get(name, url, **params):
             for chunk in r.iter_content(1 << 20):
                 f.write(chunk)
         tmp.rename(path)
+    print(f"  got  {name}  {path.stat().st_size / 1e6:.1f} MB", flush=True)
+
+
+def get_museum(name, url):
+    """The State Museum's server leaves out part of its certificate chain. curl can fill the gap and still check it; Python cannot."""
+    path = CACHE / name
+    if path.exists() and "--refresh" not in sys.argv:
+        return print(f"  have {name}")
+    tmp = path.with_suffix(".part")
+    subprocess.run(["curl", "-sSfL", "-A", HEADERS["User-Agent"], "-o", str(tmp), url], check=True)
+    tmp.rename(path)
     print(f"  got  {name}  {path.stat().st_size / 1e6:.1f} MB", flush=True)
 
 
@@ -107,6 +119,38 @@ def main():
         get_zoning(layer, field)
     get("zone_limits.csv", NYC + "64uk-42ks.csv", limit=50000, where="zonedist2 is null and zonedist1 is not null",
         select="zonedist1,residfar,commfar,mnffar,count(*) as n", group="zonedist1,residfar,commfar,mnffar")
+    # lead pipes, new housing, restrooms, and political districts
+    get("lead.csv", NYC + "jqfp-uff7.csv", limit=2000000, select="tbbl,material,record_ty")
+    get("housing.csv", NYC + "br6q-ssj3.csv", limit=500000, where="job_status not like '9%'",
+        select="job_type,job_status,compltyear,permityear,classaprop,classanet,addressnum,addressst,nta2020,latitude,longitude")
+    get("restrooms.json", NYC + "i7jb-7jku.json", limit=5000)
+    for name, data in (("council", "872g-cjhh"), ("community", "5crt-au7u"), ("assembly", "5yfv-9hkp"), ("senate", "afns-vxeu"), ("congress", "j3u5-usz2")):
+        get(f"district_{name}.geojson", f"{NYC}{data}.geojson", limit=500)
+    # who holds each office today: the Council's own page, Open States (public domain), and the congress-legislators project (public domain)
+    get("council_page.html", "https://council.nyc.gov/districts/")
+    get("state_legislators.csv", "https://data.openstates.org/people/current/ny.csv")
+    get("congress.json", "https://unitedstates.github.io/congress-legislators/legislators-current.json")
+    # weekday bus speeds between major stops, by hour, for the same month as the subway counts; and the shape of every route
+    year, month, _ = RIDE_START.split("-")
+    get("bus_speeds.csv", NYS + "kufs-yh3x.csv", limit=1000000,
+        select="route_id,direction,route_type,timepoint_stop_id as a,next_timepoint_stop_id as b,hour_of_day as h,min(timepoint_stop_name) as a_name,min(next_timepoint_stop_name) as b_name,"
+               "avg(timepoint_stop_longitude) as ax,avg(timepoint_stop_latitude) as ay,avg(next_timepoint_stop_longitude) as bx,avg(next_timepoint_stop_latitude) as by,"
+               "sum(road_distance*bus_trip_count) as miles,sum(average_travel_time*bus_trip_count) as minutes,sum(bus_trip_count) as trips",
+        where=f"year={int(year)} and month={int(month)} and day_of_week not in('Saturday','Sunday') and route_type in('Local','Limited','SBS')",
+        group="route_id,direction,route_type,a,b,h")
+    for boro in ("m", "b", "bx", "q", "si", "busco"):
+        get(f"gtfs_{boro}.zip", f"https://rrgtfsfeeds.s3.amazonaws.com/gtfs_{boro}.zip")
+    # the land itself: bare-earth elevation in metres, and the State Museum's geologic maps
+    x0, y0, x1, y1 = DEM_BOX
+    side = DEM_BLOCK * DEM_STEP                                           # the server refuses very large pictures, so ask for blocks
+    for row, y in enumerate(range(y0, y1, side)):
+        for col, x in enumerate(range(x0, x1, side)):
+            get(f"dem_{row}_{col}.tif", "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage",
+                bbox=f"{x},{y},{x + side},{y + side}", bboxSR=3857, imageSR=3857, size=f"{DEM_BLOCK},{DEM_BLOCK}", format="tiff", pixelType="F32",
+                interpolation="RSP_BilinearInterpolation", f="image")
+    get_museum("surficial.zip", "https://www.nysm.nysed.gov/sites/default/files/LowerHudson_Surficial_0.zip")
+    get_museum("bedrock.zip", "https://www.nysm.nysed.gov/sites/default/files/LowerHudson_Bedrock.shp_.zip")
+    get_museum("bedrock_legend.zip", "https://www.nysm.nysed.gov/sites/default/files/Bedrock_Master_Legend_0.zip")
     get("od.csv", NYS + OD_DATASET + ".csv", limit=500000,
         select="origin_station_complex_id as o,destination_station_complex_id as d,sum(estimated_average_ridership) as n",
         where=f"month={OD_MONTH} and day_of_week='{OD_DAY}'", group="o,d")

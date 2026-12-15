@@ -6,6 +6,12 @@
     .venv/bin/python scripts/build.py trees      # only the map of every city tree
     .venv/bin/python scripts/build.py parks      # only the park map
     .venv/bin/python scripts/build.py zoning     # only the zoning map
+    .venv/bin/python scripts/build.py lead       # only lead pipes (buildings must be built first)
+    .venv/bin/python scripts/build.py housing    # only new housing
+    .venv/bin/python scripts/build.py buses      # only bus speeds
+    .venv/bin/python scripts/build.py restrooms  # only public restrooms
+    .venv/bin/python scripts/build.py districts  # only political districts
+    .venv/bin/python scripts/build.py land       # only elevation and geology
 
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
@@ -259,6 +265,8 @@ def buildings():
     csv.field_size_limit(1 << 28)
     src, tiles = rows("buildings.csv"), TileWriter(OUT / "buildings", "buildings", TILE_ZOOM)
     centers, year, code = [], [], []
+    pipes = lead_lots()
+    pipe = {r["bin"]: pipes[lot(r["mappluto_bbl"])] for r in rows("building_lots.csv") if lot(r["mappluto_bbl"]) in pipes}      # so the lead map can share these tiles
     while batch := [r for r in islice(src, 20_000)]:        # in batches, because the outlines are too big to hold at once
         g = shapely.from_wkt(np.array([r["the_geom"] for r in batch], dtype=object))   # plain text arrays would pad every outline to the longest
         props = []
@@ -266,7 +274,7 @@ def buildings():
             y, n = int(num(r["construction_year"])), " ".join(r["name"].split())
             y = y if 1650 <= y <= dt.date.today().year else 0            # blank, or a planned date
             year.append(y); code.append(r["feature_code"])
-            props.append({"y": y} | ({} if code[-1] == "2100" else {"g": 1 if code[-1] == "5110" else 2}) | ({"n": n} if n else {}))
+            props.append({"y": y} | ({} if code[-1] == "2100" else {"g": 1 if code[-1] == "5110" else 2}) | ({"n": n} if n else {}) | ({"l": pipe[r["bin"]]} if code[-1] == "2100" and r["bin"] in pipe else {}))
         centers.append(shapely.get_coordinates(shapely.centroid(g)))
         tiles.add(shapely.simplify(g, .4 / KX), props)
     year, code, c = np.array(year), np.array(code), np.vstack(centers)
@@ -425,6 +433,277 @@ def zoning():
             "low_pct": round(100 * low / by_use[0], 1), "no_homes_pct": round(100 * no_homes / built_on, 1)}
 
 
+# ---------- lead pipes ----------
+
+LEAD = {"Lead": 1, "Galvanized Service Line Requiring Replacement": 2, "Unknown - Lead Status Unknown": 3, "Non-Lead": 4}     # all others: no line to check
+LEAD_HOW = {"Records": 1, "Field Inspection": 2, "Excavation": 3, "Statistical Analysis/Predictive Model": 4, "Customer Identification": 5, "Other": 6, "Not Verified": 7}
+
+
+def lead_lots():
+    """What the City says each lot's water pipe is made of, and how it knows: two digits, how * 10 + material."""
+    return {int(r["tbbl"]): LEAD_HOW.get(r["record_ty"], 0) * 10 + LEAD[r["material"]] for r in rows("lead.csv") if r["material"] in LEAD and r["tbbl"].isdigit()}
+
+
+def lead():
+    """Lead pipes by hexagon for the citywide view. Close up, the map uses the tiles that buildings() writes."""
+    pipes, age = lead_lots(), json.loads((OUT / "age.json").read_text())
+    at = {}
+    for g, lots, _ in building_batches():                        # place each lot at its first main building
+        for (x, y), b in zip(shapely.get_coordinates(shapely.centroid(g)).tolist(), lots):
+            at.setdefault(b, (x, y))
+    kind = Counter(v % 10 for v in pipes.values())
+    cells = defaultdict(lambda: [0] * 5)
+    for b, v in pipes.items():
+        if b in at:
+            cells[h3.latlng_to_cell(at[b][1], at[b][0], 9)][v % 10] += 1
+    feats = []
+    for h, n in sorted(cells.items()):
+        if sum(n) < 5:
+            continue
+        ring = [[round(b, 5), round(a, 5)] for a, b in h3.cell_to_boundary(h)]
+        feats.append({"type": "Feature", "id": len(feats), "geometry": {"type": "Polygon", "coordinates": [ring + ring[:1]]},
+                      "properties": {"n": sum(n), "bad": n[1] + n[2], "unk": n[3]}})
+    n = sum(kind.values())
+    boro = [[sum(v % 10 in (1, 2) for b, v in pipes.items() if b // 10 ** 9 == k), sum(v % 10 == 3 for b, v in pipes.items() if b // 10 ** 9 == k), sum(b // 10 ** 9 == k for b in pipes)] for k in range(1, 6)]
+    write("lead.json", {"zoom": age["zoom"], "tiles": age["tiles"], "counts": [kind[1], kind[2], kind[3], kind[4]], "boroughs": boro, "hex": {"type": "FeatureCollection", "features": feats}})
+    return {"total": n, "lead": kind[1], "galvanized": kind[2], "unknown": kind[3], "bad_pct": round(100 * (kind[1] + kind[2]) / n, 1), "unknown_pct": round(100 * kind[3] / n, 1),
+            "guessed": sum(v // 10 == LEAD_HOW["Statistical Analysis/Predictive Model"] for v in pipes.values())}
+
+
+# ---------- new housing ----------
+
+def housing():
+    """Every project that added homes since 2010 or is being built now, and the net change by neighborhood and year."""
+    y0, y1 = 2010, max(int(r["compltyear"]) for r in rows("housing.csv") if r["compltyear"])
+    nta = {f["properties"]["nta2020"] for f in load("nta.geojson")["features"]}
+    net, P, soon = defaultdict(lambda: [0] * (y1 - y0 + 1)), {k: [] for k in ("lon", "lat", "homes", "year", "new", "addr")}, Counter()
+    total = [0] * (y1 - y0 + 1)
+    for r in rows("housing.csv"):
+        done, n = r["job_status"][0] == "5", round(num(r["classanet"]))
+        year = int(r["compltyear"]) if done and r["compltyear"] else 0
+        if done and not y0 <= year <= y1 or not done and r["job_status"][0] not in "34" or not n:
+            continue
+        if done:
+            total[year - y0] += n
+            if r["nta2020"] in nta:
+                net[r["nta2020"]][year - y0] += n
+        elif n > 0:
+            soon[r["nta2020"]] += n
+        if n > 0 and r["longitude"]:
+            addr = " ".join(f"{r['addressnum']} {r['addressst']}".split())
+            for k, v in zip(P, (round(num(r["longitude"]) * 1e5), round(num(r["latitude"]) * 1e5), n, year, int(r["job_type"] == "New Building"), addr)):
+                P[k].append(v)
+    write("housing.json", {"from": y0, "to": y1, "points": P, "total": total, "areas": {k: {"net": v, "soon": soon[k]} for k, v in sorted(net.items())} | {k: {"net": [0] * len(total), "soon": v} for k, v in soon.items() if k in nta and k not in net}})
+    boro = {k: sum(sum(v) for a, v in net.items() if a[:2] == k) for k in ("BX", "BK", "MN", "QN", "SI")}
+    top = sorted((sum(v) for v in net.values()), reverse=True)
+    return {"net": sum(total), "soon": sum(soon.values()), "boroughs": boro, "top10_pct": round(100 * sum(top[:10]) / sum(total), 1), "shrank": sum(v < 0 for v in top), "projects": len(P["lon"])}
+
+
+# ---------- bus speeds ----------
+
+def buses():
+    """Weekday speed by hour between a route's major stops, drawn along the route's real path where the schedule files give one."""
+    seg = {}
+    for r in rows("bus_speeds.csv"):
+        if r["route_type"] not in ("Local", "Limited", "SBS") or r["route_id"].startswith("T4"):
+            continue
+        s = seg.setdefault((r["route_id"], r["direction"], r["a"], r["b"]), {"r": r, "h": {}})
+        m, t, n = s["h"].get(int(r["h"]), (0, 0, 0))
+        s["h"][int(r["h"])] = (m + num(r["miles"]), t + num(r["minutes"]), n + num(r["trips"]))
+    shapes = defaultdict(dict)
+    for boro in ("m", "b", "bx", "q", "si", "busco"):
+        with zipfile.ZipFile(CACHE / f"gtfs_{boro}.zip") as zf:
+            rd = lambda n: csv.DictReader(io.TextIOWrapper(zf.open(n), "utf-8-sig"))
+            route = {t["shape_id"]: t["route_id"] for t in rd("trips.txt") if t["shape_id"]}
+            pts = defaultdict(list)
+            for p in rd("shapes.txt"):
+                pts[p["shape_id"]].append((int(p["shape_pt_sequence"]), float(p["shape_pt_lon"]) * KX, float(p["shape_pt_lat"]) * KY))
+            for sid, p in pts.items():
+                if sid in route and len(p) > 1:
+                    shapes[route[sid]][sid] = shapely.LineString([q[1:] for q in sorted(p)])
+    from shapely.ops import substring
+    feats, straight = [], 0
+    by_route, by_hour = defaultdict(lambda: [0, 0]), [[0, 0] for _ in range(24)]
+    tidy = lambda s: " ".join(w if any(c.isdigit() for c in w) else w.title() for w in s.replace("/", " and ").split())
+    for (rid, way, *_), s in sorted(seg.items()):
+        r, trips = s["r"], sum(v[2] for v in s["h"].values())
+        a, b = shapely.Point(num(r["ax"]) * KX, num(r["ay"]) * KY), shapely.Point(num(r["bx"]) * KX, num(r["by"]) * KY)
+        want = sum(v[0] for v in s["h"].values()) / trips * 1609.34
+        if trips < 40 or want < 80:                                       # too few trips, or too short, to say much
+            continue
+        best = (1e9, None)
+        for line in shapes.get(rid, {}).values():
+            if line.distance(a) > 60 or line.distance(b) > 60:
+                continue
+            i, j = line.project(a), line.project(b)
+            if j > i and abs(j - i - want) < best[0]:
+                best = (abs(j - i - want), (line, i, j))
+        if best[1] and best[0] < max(150, .25 * want):
+            path = substring(*best[1])
+        else:
+            path = shapely.LineString([a, b]); straight += 1
+        speed = [0] * 24
+        for h, (m, t, n) in s["h"].items():
+            by_hour[h][0] += m; by_hour[h][1] += t
+            by_route[rid][0] += m; by_route[rid][1] += t
+            if n >= 8 and t > 0:                                            # about two trips a week
+                speed[h] = round(600 * m / t)
+        path = shapely.transform(shapely.simplify(path, 4), lambda c: c / [KX, KY])
+        feats.append({"type": "Feature", "id": len(feats), "geometry": geo(path), "properties": {"r": rid, "a": tidy(r["a_name"]), "b": tidy(r["b_name"]), "w": way, "s": speed, "n": round(trips)}})
+    ranked = sorted((round(60 * m / t, 1), k) for k, (m, t) in by_route.items() if t)
+    hours = [round(60 * m / t, 2) for m, t in by_hour]
+    write("bus_speed.json", {"hours": hours, "routes": {k: v for v, k in ranked}, "lines": {"type": "FeatureCollection", "features": feats}})
+    print(f"  {straight} of {len(feats)} bus segments have no matching path and are drawn straight")
+    year, month, _ = load("periods.json")["ride"][0].split("-")
+    return {"month": f"{year}-{month}", "segments": len(feats), "straight": straight, "average": round(60 * sum(m for m, _ in by_hour) / sum(t for _, t in by_hour), 1),
+            "slowest_hour": int(np.argmin(hours)), "fastest_hour": int(np.argmax(hours)), "slowest": ranked[:3]}
+
+
+# ---------- restrooms ----------
+
+def restrooms():
+    out, yes = [], lambda s: bool(s) and s.strip('"').startswith("Yes")
+    for r in load("restrooms.json"):
+        state = 2 if r["status"] != "Operational" else 1 if r.get("open") == "Seasonal" else 0         # 0 open all year, 1 part of the year, 2 closed
+        out.append({"name": " ".join(r["facility_name"].split()), "kind": r.get("location_type", ""), "ll": [round(num(r["longitude"]), 5), round(num(r["latitude"]), 5)], "s": state,
+                    "hours": "; ".join(" ".join(x.split()) for x in r.get("hours_of_operation", "").splitlines() if x.strip()), "ada": r.get("accessibility", ""), "baby": int(yes(r.get("changing_stations"))), "why": r["status"] if state == 2 else ""})
+    out = [r for r in out if -74.3 < r["ll"][0] < -73.65 and 40.45 < r["ll"][1] < 40.95]
+    write("restrooms.json", out)
+    ok = [r for r in out if r["s"] < 2]
+    H = np.array([(num(r["longitude"]), num(r["latitude"]), num(r["unitsres"])) for r in rows("lot_homes.csv") if r["latitude"]])
+    pts = shapely.points(np.array([r["ll"] for r in ok]) * [KX, KY])
+    _, d = shapely.STRtree(pts).query_nearest(shapely.points(H[:, :2] * [KX, KY]), return_distance=True, all_matches=False)
+    return {"n": len(out), "working": len(ok), "closed": len(out) - len(ok), "seasonal": sum(r["s"] == 1 for r in ok), "accessible": sum(r["ada"] == "Fully Accessible" for r in ok),
+            "parks": sum(r["kind"] == "Park" for r in ok), "near_pct": round(100 * float(H[d < 402, 2].sum() / H[:, 2].sum()), 1)}
+
+
+# ---------- political districts ----------
+
+def districts():
+    """Five kinds of district, and who held each office on the day the files were downloaded."""
+    import html
+    page = re.sub(r"<(script|style).*?</\1>", "", (CACHE / "council_page.html").read_text(), flags=re.S)
+    page = re.sub(r"(\| ?)+", "|", html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "|", page))))
+    title = r"^(?:(?:Deputy |Majority |Minority )?(?:Speaker|Leader|Whip) |Dr\. )+"
+    who = {"council": {int(n): re.sub(title, "", name).strip() for n, name in re.findall(r"\|(\d{1,2})\|([^|]+)\|(?:Manhattan|Bronx|Queens|Brooklyn|Staten Island)[^|]*\|", page)}}
+    assert len(who["council"]) == 51, "the Council's page has changed: check how districts() reads it"
+    for chamber, name in (("lower", "assembly"), ("upper", "senate")):
+        who[name] = {int(r["current_district"]): r["name"] for r in rows("state_legislators.csv") if r["current_chamber"] == chamber}
+    reps = [(m["terms"][-1], m["name"]["official_full"]) for m in load("congress.json")]
+    who["congress"] = {t["district"]: n for t, n in reps if t["state"] == "NY" and t["type"] == "rep"}
+    web = {t["district"]: t.get("url") for t, n in reps if t["state"] == "NY" and t["type"] == "rep"}
+    key = {"council": "coundist", "community": "boro_cd", "assembly": "assembly_district", "senate": "st_sen_dist", "congress": "cong_dist"}
+    out = {}
+    for name, k in key.items():
+        F = load(f"district_{name}.geojson")["features"]
+        g = coverage(shapely.make_valid(np.array([shape(f["geometry"]) for f in F])), 9)
+        feats = []
+        for f, s in zip(F, g):
+            n = int(float(f["properties"][k]))
+            parts = shapely.get_parts(s)
+            p = shapely.point_on_surface(parts[np.argmax(shapely.area(parts))])
+            feats.append({"type": "Feature", "id": n, "properties": {"n": n, "who": who.get(name, {}).get(n, ""), "at": [round(p.x, 5), round(p.y, 5)]} | ({"url": web[n]} if name == "congress" and web.get(n) else {}), "geometry": geo(s)})
+        out[name] = {"type": "FeatureCollection", "features": sorted(feats, key=lambda f: f["id"])}
+    day = dt.date.fromtimestamp((CACHE / "council_page.html").stat().st_mtime).isoformat()
+    write("districts.json", out)
+    return {"asof": day, "counts": {k: sum(1 for f in v["features"] if k != "community" or f["id"] % 100 <= 18) for k, v in out.items()}}
+
+
+# ---------- the land: height, surface, and bedrock ----------
+
+SURFACE = {"t": 0, "og": 1, "k": 1, "tm": 2, "bi": 3, "ls": 3, "ld": 3, "pm": 3, "af": 4, "r": 5}
+BEDROCK = {"Om": 0, "Oht": 0, "Ohr": 0, "f": 0, "y": 0, "Trb": 1, "Trs": 1, "Trp": 1, "OCi": 2, "Os": 3, "Km": 4, "Kr": 4, "Q": 5}
+CONTOUR_FEET, LAND_ZOOMS, WATER = 20, range(8, 13), -4
+
+
+def museum(name, groups, N):
+    """One of the State Museum's geologic maps, cut to the city: an outline for each code, and its share of the land."""
+    import shapefile
+    from pyproj import CRS, Transformer
+    with zipfile.ZipFile(CACHE / f"{name}.zip") as zf:
+        part = {n.rsplit(".", 1)[1].lower(): io.BytesIO(zf.read(n)) for n in zf.namelist() if n.count(".") == 1}
+    to = Transformer.from_crs(CRS.from_wkt(part["prj"].read().decode()), 4326, always_xy=True)
+    land, by = shapely.union_all(N), defaultdict(list)
+    for s in shapefile.Reader(shp=part["shp"], dbf=part["dbf"], shx=part["shx"]).iterShapeRecords():
+        if s.record["MATERIAL"] in groups:
+            g = shapely.make_valid(shapely.transform(shape(s.shape.__geo_interface__), lambda c: np.column_stack(to.transform(c[:, 0], c[:, 1]))))
+            if shapely.intersects(g, land):
+                by[s.record["MATERIAL"]].append(g)
+    codes = sorted(by)
+    g = shapely.intersection(np.array([shapely.union_all(by[c]) for c in codes]), land)
+    # The museum's shoreline is rougher than the City's, so some land falls in a gap. Give each piece to what it touches most.
+    for gap in shapely.get_parts(land.difference(shapely.union_all(g))):
+        if gap.geom_type == "Polygon" and not gap.is_empty:
+            near = shapely.distance(g, gap)
+            i = int(np.argmax(np.where(near < 1e-9, shapely.area(shapely.intersection(g, gap.buffer(30 / KX))), -near)))
+            g[i] = g[i].union(gap)
+    area = metric_area(g)
+    feats = [{"type": "Feature", "id": i, "properties": {"c": c, "g": groups[c]}, "geometry": geo(shapely.simplify(s, 6 / KX))} for i, (c, s) in enumerate(zip(codes, g))]
+    share = [round(100 * float(sum(a for c, a in zip(codes, area) if groups[c] == k) / area.sum()), 1) for k in range(6)]
+    return {"type": "FeatureCollection", "features": feats}, share
+
+
+def land():
+    import contourpy, tifffile
+    from PIL import Image
+    from scipy.ndimage import gaussian_filter, map_coordinates
+    from fetch import DEM_BLOCK, DEM_BOX, DEM_STEP
+    x0, y0, x1, y1 = DEM_BOX
+    side = DEM_BLOCK * DEM_STEP
+    dem = np.vstack([np.hstack([tifffile.imread(CACHE / f"dem_{r}_{c}.tif") for c in range((x1 - x0) // side)]) for r in reversed(range((y1 - y0) // side))]).astype("f4")
+    H, W = dem.shape
+    half = math.pi * 6378137
+    lon_of = lambda x: x / half * 180
+    lat_of = lambda y: np.degrees(2 * np.arctan(np.exp(y / 6378137)) - math.pi / 2)
+    N = shapely.make_valid(np.array([shape(f["geometry"]) for f in load("nta.geojson")["features"]]))
+    city = shapely.union_all(N)
+    shapely.prepare(city)
+    lon, lat = lon_of(x0 + DEM_STEP * (np.arange(W) + .5)), lat_of(y1 - DEM_STEP * (np.arange(H) + .5))
+    inside = np.vstack([shapely.contains_xy(city, lon, np.full(W, la)) for la in lat])
+    dem = np.where((dem > -100) & (dem < 1000), dem, 0)
+    feet = np.maximum(dem, 0) * 3.28084
+
+    # Height tiles. Each color is a height, as the 'terrarium' format has it. Water and New Jersey sit a little below zero, so they can be left clear.
+    flat, total, n = np.where(inside, np.maximum(dem, 0), WATER).astype("f4"), 0, 0
+    folder = OUT / "land"
+    import shutil
+    shutil.rmtree(folder, ignore_errors=True)
+    west, south, east, north = city.bounds
+    for z in LAND_ZOOMS:
+        px = 2 * half / 2 ** z / 512
+        src = gaussian_filter(flat, px / DEM_STEP / 2.5) if px > 2 * DEM_STEP else flat
+        (ax, ay), (bx, by) = [((lo + 180) / 360 * 2 ** z, (1 - math.asinh(math.tan(math.radians(la))) / math.pi) / 2 * 2 ** z) for lo, la in ((west, north), (east, south))]
+        for tx in range(int(ax), int(bx) + 1):
+            for ty in range(int(ay), int(by) + 1):
+                mx, my = -half + (tx * 512 + np.arange(512) + .5) * px, half - (ty * 512 + np.arange(512) + .5) * px
+                r, c = np.meshgrid((y1 - my) / DEM_STEP - .5, (mx - x0) / DEM_STEP - .5, indexing="ij")
+                v = np.round((map_coordinates(src, [r, c], order=1, cval=WATER) + 32768) * 4).astype(int)             # steps of a quarter metre
+                im = Image.fromarray(np.dstack([v >> 10, v >> 2 & 255, (v & 3) << 6]).astype("u1"))
+                p = folder / str(z) / str(tx) / f"{ty}.webp"
+                p.parent.mkdir(parents=True, exist_ok=True)
+                im.save(p, lossless=True, quality=100, method=6)
+                total += p.stat().st_size; n += 1
+    print(f"land/            {total / 1e6:6.2f} MB in {n} tiles")
+
+    smooth = gaussian_filter(feet, 2)
+    lines = contourpy.contour_generator(x0 + DEM_STEP * (np.arange(W) + .5), y1 - DEM_STEP * (np.arange(H) + .5), smooth)
+    contours = []
+    for level in range(CONTOUR_FEET, int(smooth[inside].max()) + 1, CONTOUR_FEET):
+        ls = [shapely.LineString(np.column_stack([lon_of(c[:, 0]), lat_of(c[:, 1])])) for c in lines.lines(level) if len(c) > 25]
+        g = shapely.intersection(shapely.simplify(np.array(ls), 7 / KX), city) if ls else []
+        g = [q for s in g for q in shapely.get_parts(s) if q.geom_type == "LineString" and q.length * KX > 250]
+        if g:
+            contours.append({"type": "Feature", "properties": {"ft": level}, "geometry": geo(shapely.MultiLineString(g))})
+    surface, s_share = museum("surficial", SURFACE, N)
+    bedrock, b_share = museum("bedrock", BEDROCK, N)
+    edges = [10, 25, 50, 100, 200]
+    v = feet[inside]
+    k = int(np.argmax(np.where(inside, feet, -1)))
+    write("land.json", {"zooms": [LAND_ZOOMS[0], LAND_ZOOMS[-1]], "bounds": [round(q, 4) for q in (west, south, east, north)], "edges": edges, "shares": [round(100 * float(np.mean(np.digitize(v, edges) == i)), 1) for i in range(6)],
+                        "contours": {"type": "FeatureCollection", "features": contours}, "surface": surface, "surface_pct": s_share, "bedrock": bedrock, "bedrock_pct": b_share})
+    return {"high_ft": round(float(feet.flat[k])), "high_at": [round(float(lon[k % W]), 4), round(float(lat[k // W]), 4)], "median_ft": round(float(np.median(v))), "low_pct": round(100 * float(np.mean(v < 10)), 1), "over200_pct": round(100 * float(np.mean(v >= 200)), 1)}
+
+
 # ---------- the 2027-2031 Streets Plan ----------
 
 def streets_plan():
@@ -510,9 +789,13 @@ def streets_plan():
             "landings": len(L["landings"]["features"])}
 
 
+EXTRAS = [lead, housing, buses, restrooms, districts, land]
+
+
 def main():
     OUT.mkdir(exist_ok=True)
-    only = {"plan": ("plan", streets_plan), "buildings": ("age", buildings), "trees": ("street_trees", every_tree), "parks": ("parks", parks), "zoning": ("zoning", zoning)}.get("".join(sys.argv[1:]))
+    only = {"plan": ("plan", streets_plan), "buildings": ("age", buildings), "trees": ("street_trees", every_tree), "parks": ("parks", parks), "zoning": ("zoning", zoning)} | {f.__name__: (f.__name__, f) for f in EXTRAS}
+    only = only.get("".join(sys.argv[1:]))
     if only:
         summary = json.loads((OUT / "summary.json").read_text())
         summary[only[0]] = only[1]()
@@ -620,6 +903,8 @@ def main():
     summary["street_trees"] = every_tree()
     summary["parks"] = parks()
     summary["zoning"] = zoning()
+    for f in EXTRAS:
+        summary[f.__name__] = f()
 
     # ---------- evacuation zones ----------
     ev = sorted(load("evac.geojson")["features"], key=lambda f: f["properties"]["hurricane_"])
