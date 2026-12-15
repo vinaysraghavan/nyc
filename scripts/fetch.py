@@ -17,6 +17,7 @@ HEADERS = {"User-Agent": "open-data-atlas-build/1.0"}
 
 CACHE = pathlib.Path(__file__).resolve().parent.parent / ".cache"
 NYC, NYS = "https://data.cityofnewyork.us/resource/", "https://data.ny.gov/resource/"
+DCP = "https://services5.arcgis.com/GfwWNkhOj9bNBqoJ/arcgis/rest/services/"      # Department of City Planning
 COUNTIES = {"005": "Bronx", "047": "Brooklyn", "061": "Manhattan", "081": "Queens", "085": "Staten Island"}
 ACS_TABLES = "B01003,B19001,B19013,B03002,B25070,B25044,B08301,B15003"
 COMPLAINTS = ["Noise - Residential", "HEAT/HOT WATER", "Illegal Parking", "Rodent", "Street Condition",
@@ -37,6 +38,30 @@ def get(name, url, **params):
                 f.write(chunk)
         tmp.rename(path)
     print(f"  got  {name}  {path.stat().st_size / 1e6:.1f} MB", flush=True)
+
+
+def get_zoning(layer, field):
+    """City Planning serves its zoning boundaries 2,000 at a time. Join the pages into one file."""
+    path = CACHE / f"{layer}.geojson"
+    if path.exists() and "--refresh" not in sys.argv:
+        return print(f"  have {path.name}")
+    url, feats = f"{DCP}{layer}/FeatureServer/0", []
+    info = requests.get(url, params={"f": "json"}, headers=HEADERS, timeout=120).json()
+    while True:
+        r = requests.get(url + "/query", headers=HEADERS, timeout=300, params=dict(where="1=1", outFields=field, outSR=4326, f="geojson",
+                         orderByFields="OBJECTID", resultOffset=len(feats), resultRecordCount=1000))
+        page = r.json()
+        if "features" not in page:
+            raise SystemExit(f"{layer}: {str(page)[:400]}")
+        if not page["features"]:
+            break
+        feats += page["features"]
+    total = requests.get(url + "/query", params=dict(where="1=1", returnCountOnly="true", f="json"), headers=HEADERS, timeout=120).json()["count"]
+    if len(feats) != total:
+        raise SystemExit(f"{layer}: got {len(feats)} of {total} shapes")
+    edited = dt.datetime.fromtimestamp(info["editingInfo"]["dataLastEditDate"] / 1000, dt.timezone.utc).date().isoformat()
+    path.write_text(json.dumps({"type": "FeatureCollection", "edited": edited, "features": feats}))
+    print(f"  got  {path.name}  {path.stat().st_size / 1e6:.1f} MB", flush=True)
 
 
 def main():
@@ -78,6 +103,10 @@ def main():
     # which lot each building stands on, and how many homes each lot has
     get("building_lots.csv", NYC + "5zhs-2jue.csv", limit=2000000, select="bin,mappluto_bbl,height_roof", where="feature_code='2100'", order="objectid")
     get("lot_homes.csv", NYC + "64uk-42ks.csv", limit=1500000, select="bbl,latitude,longitude,unitsres", where="unitsres>0")
+    for layer, field in (("nyzd", "ZONEDIST"), ("nyco", "OVERLAY"), ("nysp", "SDNAME")):     # zoning districts, shop overlays, special districts
+        get_zoning(layer, field)
+    get("zone_limits.csv", NYC + "64uk-42ks.csv", limit=50000, where="zonedist2 is null and zonedist1 is not null",
+        select="zonedist1,residfar,commfar,mnffar,count(*) as n", group="zonedist1,residfar,commfar,mnffar")
     get("od.csv", NYS + OD_DATASET + ".csv", limit=500000,
         select="origin_station_complex_id as o,destination_station_complex_id as d,sum(estimated_average_ridership) as n",
         where=f"month={OD_MONTH} and day_of_week='{OD_DAY}'", group="o,d")

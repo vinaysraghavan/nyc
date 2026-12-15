@@ -144,6 +144,21 @@ class DataTest(unittest.TestCase):
         self.assertTrue(80 < s["homes_near_pct"] < 92)                            # the City reports about 85% of residents
         self.assertTrue(all(f["geometry"]["coordinates"] for f in F))
 
+    def test_zoning(self):
+        d, s = load("zoning"), self.s["zoning"]
+        codes = {c[0]: c for c in d["codes"]}
+        self.assertEqual(codes["R5"][1:5], [0, 1.5, 0, 0])                         # spot checks against the City's lot file
+        self.assertEqual(codes["C5-3"][1:5], [1, 10, 15, 0])
+        self.assertEqual(codes["M3-1"][1:5], [2, 0, 2, 2])
+        for c in d["codes"]:
+            self.assertTrue(c[1] >= 4 or max(c[2:5]) > 0, c)                      # every buildable district has a limit
+        F = d["zones"]["features"]
+        for f in F:
+            c = d["codes"][f["properties"]["z"]]
+            self.assertEqual((f["properties"]["u"], f["properties"]["f"]), (c[1], max(c[2:5])))
+        self.assertTrue(280 < sum(d["uses"]) < 320)                               # square miles of land in the city
+        self.assertTrue(0 < s["no_homes_pct"] < 100 - s["homes_only_pct"])
+
     def test_building_ages(self):
         a = load("age")
         last = len(a["decades"]) - 1

@@ -5,6 +5,7 @@
     .venv/bin/python scripts/build.py buildings  # only the building age map
     .venv/bin/python scripts/build.py trees      # only the map of every city tree
     .venv/bin/python scripts/build.py parks      # only the park map
+    .venv/bin/python scripts/build.py zoning     # only the zoning map
 
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
@@ -378,6 +379,52 @@ def parks():
             "homes_near_pct": round(100 * float(H[near, 2].sum() / H[:, 2].sum()), 1)}
 
 
+# ---------- zoning ----------
+
+def zoning():
+    """Every zoning district, what may be built there, and how much, plus shop overlays and special districts."""
+    src = load("nyzd.geojson")
+    code = [f["properties"]["ZONEDIST"].strip() for f in src["features"]]
+    poly = lambda name: shapely.make_valid(np.array([shape(f["geometry"]) for f in load(name)["features"]]))
+    land = shapely.union_all(poly("nta.geojson"))
+    shapely.prepare(land)
+    on_land = lambda g: np.where(shapely.covers(land, g), g, shapely.intersection(g, land))      # districts reach out over the water
+
+    # Floor limits by district: the figure the City gives most of the lots that lie wholly inside one.
+    best = {}
+    for r in rows("zone_limits.csv"):
+        if int(r["n"]) > best.get(r["zonedist1"], (0,))[0]:
+            best[r["zonedist1"]] = (int(r["n"]), *(round(num(r[k]), 2) for k in ("residfar", "commfar", "mnffar")))
+    def limits(c):
+        if c in best:
+            return best[c][1:]
+        m, _, r = c.partition("/")                                       # a pair with no lot of its own: combine its halves
+        return (best[r][1], *best[m][2:]) if r in best and m in best else (0, 0, 0)
+    def use(c):                                                           # 0 homes, 1 commercial, 2 industry, 3 industry and homes, 4 parks, 5 other
+        return 4 if c == "PARK" else 3 if "/" in c else {"R": 0, "C": 1, "M": 2}.get(c[0], 5) if c != "BPC" else 5
+
+    g = on_land(poly("nyzd.geojson"))
+    area = metric_area(g) / SQM_PER_SQMI
+    codes = sorted(set(code), key=lambda c: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", c)])
+    at = {c: i for i, c in enumerate(codes)}
+    by_code, by_use = Counter(), Counter()
+    for c, a in zip(code, area.tolist()):
+        by_code[c] += a; by_use[use(c)] += a
+    info = [[c, use(c), *limits(c), round(by_code[c], 3)] for c in codes]
+    feats = [{"type": "Feature", "id": i, "properties": {"z": at[c], "u": use(c), "f": max(limits(c))}, "geometry": geo(s)}
+             for i, (c, s) in enumerate(zip(code, coverage(g, 4))) if not s.is_empty and shapely.area(s) > 0]
+    shops = shapely.simplify(shapely.union_all(on_land(poly("nyco.geojson"))), 3 / KX)
+    special = [{"type": "Feature", "properties": {"n": " ".join(f["properties"]["SDNAME"].split())}, "geometry": geo(shapely.simplify(s, 4 / KX))}
+               for f, s in zip(load("nysp.geojson")["features"], poly("nysp.geojson"))]
+    write("zoning.json", {"codes": info, "uses": [round(by_use[k], 2) for k in range(6)], "zones": {"type": "FeatureCollection", "features": feats},
+                          "shops": {"type": "Feature", "properties": {}, "geometry": geo(shops)}, "special": special})
+    built_on = sum(v for k, v in by_use.items() if k < 4)
+    low = sum(a for c, a in by_code.items() if re.match(r"R[1-5](?!\d)", c))
+    no_homes = sum(a for c, a in by_code.items() if use(c) < 4 and not limits(c)[0])
+    return {"edited": src["edited"], "districts": sum(use(c) < 4 for c in codes), "homes_only_pct": round(100 * by_use[0] / built_on, 1),
+            "low_pct": round(100 * low / by_use[0], 1), "no_homes_pct": round(100 * no_homes / built_on, 1)}
+
+
 # ---------- the 2027-2031 Streets Plan ----------
 
 def streets_plan():
@@ -465,7 +512,7 @@ def streets_plan():
 
 def main():
     OUT.mkdir(exist_ok=True)
-    only = {"plan": ("plan", streets_plan), "buildings": ("age", buildings), "trees": ("street_trees", every_tree), "parks": ("parks", parks)}.get("".join(sys.argv[1:]))
+    only = {"plan": ("plan", streets_plan), "buildings": ("age", buildings), "trees": ("street_trees", every_tree), "parks": ("parks", parks), "zoning": ("zoning", zoning)}.get("".join(sys.argv[1:]))
     if only:
         summary = json.loads((OUT / "summary.json").read_text())
         summary[only[0]] = only[1]()
@@ -572,6 +619,7 @@ def main():
     summary["age"] = buildings()
     summary["street_trees"] = every_tree()
     summary["parks"] = parks()
+    summary["zoning"] = zoning()
 
     # ---------- evacuation zones ----------
     ev = sorted(load("evac.geojson")["features"], key=lambda f: f["properties"]["hurricane_"])

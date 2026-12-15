@@ -123,5 +123,16 @@ export class LayerContext {
     }
     return id;
   }
+  /** Diagonal stripes in one color, see-through between, to show that an area is two things at once. */
+  stripes(color) {
+    const id = `stripes-${color}`;
+    if (!this.map.hasImage(id)) {
+      const c = document.createElement('canvas'); c.width = c.height = 16;
+      const g = c.getContext('2d'); g.strokeStyle = color; g.lineWidth = 5.6;
+      g.beginPath(); for (const o of [-16, 0, 16]) { g.moveTo(o - 4, 20); g.lineTo(o + 20, -4); } g.stroke();
+      this.map.addImage(id, g.getImageData(0, 0, 16, 16), { pixelRatio: 2 });
+    }
+    return id;
+  }
   dispose() { this.alive = false; for (const f of this.#undo) f(); this.#undo = []; }
 }

@@ -61,6 +61,7 @@ export async function run() {
   check('tree map names the nearest tree', await until(() => /Nearest tree: .+inches? across.+within about a block/.test(says())), says());
   await a.activate('parks'); a.setPlace([-73.9654, 40.7829], null, true); check('park map knows you are in a park', await until(() => /This is Central Park/.test(says())), says());
   a.setPlace([-73.828, 40.872], null, true); check('park map flags homes beyond a walk', await until(() => /Beyond a short walk/.test(says())), says()); a.clearPlace();
+  await a.activate('zoning'); a.setPlace([-73.9857, 40.7484], null, true); check('zoning map explains a district', await until(() => /C6-4.5.+New homes can be allowed.+Special Midtown District/.test(says())), says()); a.clearPlace();
   await a.activate('people', { only: '2' }); click('#tools button[aria-label^="Switch"]'); await wait(2500);
   check('theme switch keeps the picked group', await until(() => a.ctx?.state.only === 2 && a.map.getLayer('dots-8'))); click('#tools button[aria-label^="Switch"]'); await wait(2500); await until(() => a.ctx);
   await Promise.all([a.activate('age'), a.activate('trees'), a.activate('crashes')]);

@@ -23,6 +23,7 @@ today, under the letter shown.
 | **M** | What do neighbors complain about? | Diverging choropleth (vs. city average) | "Twice the city rate" is easier to grasp than "41.3 per 1,000". |
 | **N** | What trees grow on my block? | One dot per tree, by kind or trunk size | The question is about single trees, so each has its own dot. From afar, one in four is drawn, and the key says so. |
 | **O** | Can I walk to a park? | Category map with gaps shaded + address lookup | Parks alone look plentiful. Shading the homes beyond a walk shows who goes without. |
+| **P** | What can be built on my block? | Category map or stepped shading + address lookup | Zoning codes are hard to read, so color gives the use, stripes mean two uses, and the lookup turns the size limit into square feet. |
 
 ### From the Streets Plan
 

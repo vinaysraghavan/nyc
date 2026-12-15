@@ -3,6 +3,7 @@ import * as U from '../js/core/util.js';
 import { categories, ramps, diverging } from '../js/core/colors.js';
 import { collections, layers, topics } from '../js/layers/index.js';
 import { nearest, far } from '../js/layers/streets-plan/shared.js';
+import { meaning } from '../js/layers/zoning.js';
 import { radiusAt } from '../js/layers/pulse.js';
 
 let failed = 0, n = 0;
@@ -35,6 +36,8 @@ for (const l of layers) {
   t(`${l.id} control ids do not clash with link fields`, (l.controls || []).every(c => !['map', 'at', 'vs', 'view'].includes(c.id)));
   for (const c of l.controls || []) if (c.options?.length) t(`${l.id}.${c.id} default is an option`, c.options.some(o => o.value === c.default));
 }
+
+for (const [code, use, want] of [['R2A', 0, 'detached'], ['R6B', 0, 'Medium'], ['R10', 0, 'High'], ['C1-9', 1, 'Local shops'], ['C6-4.5', 1, 'Dense'], ['M3-1', 2, 'Heavy'], ['M1-2/R6A', 3, 'side by side'], ['PARK', 4, 'park'], ['BPC', 5, 'Battery']]) t(`zoning ${code} in words`, meaning([code, use]).includes(want), meaning([code, use]));
 
 t('map and collection ids do not clash', new Set([...layers, ...collections].map(l => l.id)).size === layers.length + collections.length);
 const street = { geometry: { type: 'LineString', coordinates: [[-74, 40.7], [-73.9, 40.7]] } }, off = nearest([street], [-73.95, 40.701]);

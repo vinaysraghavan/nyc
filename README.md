@@ -1,6 +1,6 @@
 # Legible City
 
-An interactive atlas of New York City for everyday questions: twenty-two maps built from
+An interactive atlas of New York City for everyday questions: twenty-three maps built from
 public data, each with a question to guess at, a plain-language finding, and an honest
 list of what it can't tell you.
 
@@ -34,6 +34,7 @@ host, such as GitHub Pages.
 | M | What do neighbors complain about? | Diverging choropleth |
 | N | What trees grow on my block? | One dot per tree |
 | O | Can I walk to a park? | Category map with gaps shaded |
+| P | What can be built on my block? | Category map, or size allowed |
 
 Seven more maps come from the City's *NYC Streets Plan 2027–2031*. They sit behind one card on
 the home page, on a page that also holds the plan's goals, promises, and city comparisons.
@@ -81,8 +82,8 @@ The first command also checks that the goals, promises, and other figures in `da
 on the pages they cite. City comparisons, the injury line chart, and the list of metrics are
 pictures or lists in the report. They were entered by hand, so compare them by eye if the plan is revised. `scripts/build.py` skips these maps if the first command has not been run.
 
-Set the period at the top of `scripts/fetch.py` first. Raw downloads (about 690 MB) stay in
-`.cache/`, which git ignores. The finished files in `data/` total about 36 MB, of which 20 MB is the
+Set the period at the top of `scripts/fetch.py` first. Raw downloads (about 700 MB) stay in
+`.cache/`, which git ignores. The finished files in `data/` total about 41 MB, of which 20 MB is the
 outline of every building and 6 MB is every tree, loaded only where someone zooms in. Numbers in the
 site's text are computed from the same files, so they update too. Re-read the "Places to
 look" notes after a refresh, because those are written by hand.

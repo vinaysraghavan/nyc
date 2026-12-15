@@ -14,6 +14,7 @@ import crashes from './crashes.js';
 import bikes from './bikes.js';
 import skyline from './skyline.js';
 import age from './age.js';
+import zoning from './zoning.js';
 import complaints from './complaints.js';
 import streetsPlan, { maps as planMaps } from './streets-plan/index.js';
 
@@ -26,4 +27,4 @@ export const topics = [
 ];
 /** Groups of maps from one source. Each is a single card on the home page with a page of its own. */
 export const collections = [streetsPlan];
-export const layers = [neighborhoods, people, cartogram, trees, streetTrees, parks, evacuation, pulse, trips, access, crashes, bikes, skyline, age, complaints, ...planMaps];
+export const layers = [neighborhoods, people, cartogram, trees, streetTrees, parks, evacuation, pulse, trips, access, crashes, bikes, skyline, age, zoning, complaints, ...planMaps];
