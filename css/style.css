@@ -75,6 +75,22 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .index a:hover { background: var(--raised); }
 .index a small { display: block; color: var(--ink-2); font-size: 13px; margin-top: 1px; }
 
+/* a collection: one card on the home page, then its own page */
+.card { display: block; margin: 18px 0 0; padding: 14px 16px; border-left: 6px solid var(--c); border-radius: 0 6px 6px 0; background: var(--raised); color: inherit; text-decoration: none; line-height: 1.35; }
+.card:hover { background: var(--line); }
+.card small { font-size: 13px; font-weight: 700; color: var(--ink-2); } .card b { display: block; font-size: 18px; line-height: 1.2; margin: 2px 0 4px; text-wrap: balance; } .card span { font-size: 14px; color: var(--ink-2); }
+.goals { list-style: none; margin: 0; padding: 0; }
+.goals li { padding: 12px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.goals .r { display: flex; justify-content: space-between; gap: 12px; } .goals .r > b { font-size: 15px; } .goals .r > span { color: var(--ink-2); } .goals strong { color: var(--ink); font-size: 16px; }
+.goals .num { margin: 4px 0; } .goals .num strong { font-size: 20px; letter-spacing: -.01em; }
+.goals p { margin: 4px 0 0 !important; color: var(--ink-2); }
+.meter { height: 10px; background: var(--mute); border-radius: 3px; margin: 8px 0 5px; overflow: hidden; } .meter i { display: block; height: 100%; background: var(--mark); border-right: 2px solid var(--surface); }
+#body h3 { font-size: 14px; margin: 16px 0 4px; }
+.figures { margin: 0 0 14px; } .figures > div { display: grid; grid-template-columns: 76px 1fr; gap: 12px; padding: 6px 0; align-items: baseline; }
+.figures dt { font-weight: 700; font-size: 18px; letter-spacing: -.01em; font-variant-numeric: tabular-nums; } .figures dd { margin: 0; font-size: 14px; }
+.cite { color: var(--ink-2); font-size: 12px; white-space: nowrap; }
+table.mini th { position: static; box-shadow: none; padding: 6px 0; } table.mini td { padding: 6px 0 6px 10px; } table.mini tbody th { font-weight: 400; border-bottom: 1px solid var(--line); } table.mini th.num { text-align: right; }
+
 .guess { margin: 16px 0 4px; padding: 16px; background: var(--raised); border-radius: 6px; }
 .guess b.q { display: block; font-size: 16px; line-height: 1.3; margin-bottom: 12px; text-wrap: pretty; }
 .guess .opts { display: grid; gap: 6px; }
@@ -125,6 +141,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 24px; marg
 .sw { flex: none; width: 16px; height: 16px; border-radius: 3px; background: var(--c); }
 .sw.dot { border-radius: 50%; } .sw.ring { border-radius: 50%; background: none; border: 2.5px solid var(--c); }
 .sw.line { height: 4px; width: 22px; border-radius: 2px; }
+.sw.dots { background: radial-gradient(circle, var(--c) 1.6px, transparent 1.9px) 0 0 / 6px 6px; border: 1px solid var(--mute); }
 .sw.hatch { background: repeating-linear-gradient(45deg, var(--mute) 0 2px, transparent 2px 5px); border: 1px solid var(--mute); }
 .hint { font-size: 13px; color: var(--ink-2); margin: 6px 0 0 !important; }
 .bi { display: grid; grid-template-columns: auto 132px 1fr; gap: 6px 10px; align-items: center; font-size: 13px; color: var(--ink-2); }

@@ -1,6 +1,6 @@
 # Legible City
 
-An interactive atlas of New York City for everyday questions: thirteen maps built from
+An interactive atlas of New York City for everyday questions: twenty maps built from
 public data, each with a question to guess at, a plain-language finding, and an honest
 list of what it can't tell you.
 
@@ -33,6 +33,19 @@ host, such as GitHub Pages.
 | L | When was my block built? | Hexagons over time |
 | M | What do neighbors complain about? | Diverging choropleth |
 
+Seven more maps come from the City's *NYC Streets Plan 2027–2031*. They sit behind one card on
+the home page, on a page that also holds the plan's goals, promises, and city comparisons.
+
+| | Question | Plan page |
+|---|---|---|
+| 1 | Which streets are the most dangerous? | 33, 35 |
+| 2 | Where will buses get faster? | 41 |
+| 3 | Where are the gaps in the bike network? | 49 |
+| 4 | Where do schools lack a place to play? | 65 |
+| 5 | Where do delivery trucks go? | 76 |
+| 6 | Which neighborhoods come first? (seven maps in one menu) | 82–87 |
+| 7 | Where do all the priorities meet? | 94 |
+
 The reasoning behind each form, more ideas, and rejected ideas are in
 [docs/VISUALIZATIONS.md](docs/VISUALIZATIONS.md).
 
@@ -52,8 +65,22 @@ python3 -m venv .venv && .venv/bin/pip install -r scripts/requirements.txt
 .venv/bin/python scripts/fetch.py --refresh && .venv/bin/python scripts/build.py
 ```
 
+The Streets Plan maps exist only as pictures in the report, so they are read from the PDF:
+
+```bash
+.venv/bin/python -I scripts/streets_plan.py path/to/nyc-streets-plan.pdf
+```
+
+```bash
+.venv/bin/python scripts/build.py plan
+```
+
+The first command also checks that the goals, promises, and other figures in `data/plan_facts.json` appear
+on the pages they cite. City comparisons, the injury line chart, and the list of metrics are
+pictures or lists in the report. They were entered by hand, so compare them by eye if the plan is revised. `scripts/build.py` skips these maps if the first command has not been run.
+
 Set the period at the top of `scripts/fetch.py` first. Raw downloads (about 140 MB) stay in
-`.cache/`, which git ignores. The finished files in `data/` total about 6 MB. Numbers in the
+`.cache/`, which git ignores. The finished files in `data/` total about 7 MB. Numbers in the
 site's text are computed from the same files, so they update too. Re-read the "Places to
 look" notes after a refresh, because those are written by hand.
 
@@ -63,7 +90,7 @@ look" notes after a refresh, because those are written by hand.
 ./tests/run.sh
 ```
 
-That covers the data and the logic. Two more suites drive the real app. Open the site
+That covers the data, the logic, and every Streets Plan map in every setting, without a browser. Two more suites drive the real app. Open the site
 (the tab must stay visible) and run these in the browser console:
 
 ```js

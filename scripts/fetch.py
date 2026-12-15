@@ -49,6 +49,8 @@ def main():
     for fips in COUNTIES:
         get(f"acs_{fips}.json", "https://api.censusreporter.org/1.0/data/show/latest",
             table_ids=ACS_TABLES, geo_ids=f"140|05000US36{fips}")
+        get(f"pov_{fips}.json", "https://api.censusreporter.org/1.0/data/show/latest",
+            table_ids="C17002", geo_ids=f"140|05000US36{fips}")
     get("acs_city.json", "https://api.censusreporter.org/1.0/data/show/latest",
         table_ids=ACS_TABLES, geo_ids="16000US3651000")
     day, end = (dt.date.fromisoformat(d) for d in (RIDE_START, RIDE_END))
@@ -74,6 +76,12 @@ def main():
     get("od.csv", NYS + OD_DATASET + ".csv", limit=500000,
         select="origin_station_complex_id as o,destination_station_complex_id as d,sum(estimated_average_ridership) as n",
         where=f"month={OD_MONTH} and day_of_week='{OD_DAY}'", group="o,d")
+    # for the 2027-2031 Streets Plan maps (see scripts/streets_plan.py)
+    get("centerline.geojson", NYC + "inkn-q76z.geojson", limit=200000,
+        select="the_geom,physicalid,full_street_name,rw_type,truck_route_type,boroughcode")
+    get("walkpark.geojson", NYC + "99ii-hwh9.geojson", limit=10)
+    get("nycha.geojson", NYC + "phvi-damg.geojson", limit=1000)
+    get("trucks.geojson", NYC + "jjja-shxy.geojson", limit=50000, select="the_geom,street,routetype")
     (CACHE / "periods.json").write_text(json.dumps(dict(
         year=[YEAR_START, YEAR_END], ride=[RIDE_START, RIDE_END], od=[OD_MONTH, OD_DAY, "2026"])))
 

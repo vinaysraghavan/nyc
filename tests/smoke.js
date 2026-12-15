@@ -8,6 +8,7 @@ export async function run(only) {
   const a = window.atlas, out = [], errors = [];
   const orig = console.error; console.error = (...x) => { errors.push(x.map(e => e?.message || String(e)).join(' ')); orig(...x); };
   const onErr = e => errors.push(e.error?.message || 'map error'); a.map.on('error', onErr);
+  await a.activate(null);   // start clean, or an open map's layers would count as background
   const base = new Set(a.map.getStyle().layers.map(l => l.id));
   for (const l of a.layers.filter(l => !only || only.includes(l.id))) {
     const t0 = performance.now(); errors.length = 0;

@@ -1,11 +1,12 @@
 """Turn the raw downloads in .cache/ into the small JSON files the site loads.
 
-    .venv/bin/python scripts/build.py
+    .venv/bin/python scripts/build.py         # everything
+    .venv/bin/python scripts/build.py plan    # only the Streets Plan maps
 
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
 """
-import csv, datetime as dt, io, json, math, pathlib, re, zipfile
+import csv, datetime as dt, io, json, math, pathlib, re, sys, zipfile
 from collections import Counter, defaultdict
 
 import h3
@@ -160,8 +161,98 @@ def dorling(x, y, r, steps=900):
     return px, py
 
 
+# ---------- the 2027-2031 Streets Plan ----------
+
+def streets_plan():
+    """Package what scripts/streets_plan.py read from the plan, plus the City layers shown beside it."""
+    src = CACHE / "plan"
+    if not (src / "layers.json").exists():
+        print("skipping the Streets Plan maps: run scripts/streets_plan.py first")
+        return None
+    L, area, report = (json.loads((src / f"{n}.json").read_text()) for n in ("layers", "areas", "report"))
+    m = 1 / KX     # one metre, in degrees
+
+    def fc(name, tol=2, props=lambda p: p, digits=5):
+        return {"type": "FeatureCollection", "features": [
+            {"type": "Feature", "id": i, "properties": props(f["properties"]), "geometry": geo(shapely.simplify(shape(f["geometry"]), tol * m), digits)}
+            for i, f in enumerate(L[name]["features"])]}
+
+    def street(s):
+        """City street names are stored short and in capitals. Spell them out."""
+        if re.search(r"\b(ET|EN|EXIT|RAMP|CONNECTOR|ACCESS)\b", s) or s == "UNNAMED ST":
+            return "Highway ramp" if s != "UNNAMED ST" else "Unnamed street"
+        long = {"AVE": "Avenue", "BLVD": "Boulevard", "RD": "Road", "PKWY": "Parkway", "EXPY": "Expressway", "EXPWY": "Expressway", "PL": "Place", "PLZ": "Plaza",
+                "HWY": "Highway", "FWY": "Freeway", "DR": "Drive", "LN": "Lane", "TER": "Terrace", "CONC": "Concourse", "BR": "Bridge", "BRG": "Bridge", "TUNL": "Tunnel",
+                "BCH": "Beach", "PED": "Pedestrian", "NY": "NY", "FDR": "FDR", "RFK": "RFK", "OF": "of", "THE": "the", "AND": "and", "EXPRESSWAY": "Expressway"}
+        w = s.split()
+        out = [long.get(x, x.title()) for x in w]
+        for k, x in enumerate(w):
+            if x == "ST" and (k or 0):
+                out[k] = "Street"
+            elif x == "ST":
+                out[k] = "St."
+            elif x == "DR" and k == 0:
+                out[k] = "Dr."
+            elif x in ("E", "W") and k == 0:
+                out[k] = {"E": "East", "W": "West"}[x]
+        return " ".join(out)
+
+    def title(p):
+        return p | ({"name": " and ".join(street(x) for x in p["name"].split(" and "))} if p.get("name") else {})
+
+    ntas = load("nta.geojson")["features"]
+    shapes = shapely.make_valid(np.array([shape(f["geometry"]) for f in ntas]))
+    lived = np.array([f["properties"]["ntatype"] == "0" for f in ntas])
+
+    corridors = fc("vz_corridors", 4, title)
+    mid = np.array([shapely.line_interpolate_point(max(shapely.get_parts(shape(f["geometry"])), key=lambda g: g.length), .5, normalized=True) for f in corridors["features"]])
+    for f, n in zip(corridors["features"], shapely.STRtree(shapes).nearest(mid)):
+        f["properties"]["boro"] = ntas[n]["properties"]["boroname"]
+    write("plan_vz.json", {"corridors": corridors, "spots": fc("vz_spots", 0, title), "areas": fc("vz_areas", 15)})
+    write("plan_bus.json", fc("bus", 3))
+    write("plan_bike.json", fc("bike", 5))
+    write("plan_overlap.json", fc("overlap_lines", 4))
+
+    tr = [shape(f["geometry"]) for f in load("trucks.geojson")["features"] if f["geometry"]]
+    routes = shapely.simplify(shapely.line_merge(shapely.union_all(shapely.set_precision(np.array(tr), 1e-6))), 6 * m)
+    write("plan_freight.json", {"routes": {"type": "Feature", "properties": {}, "geometry": geo(routes)},
+                                "added": fc("truck_added", 3), "offhour": fc("offhour", 10), "industrial": fc("industrial", 10), "landings": fc("landings", 0)})
+
+    # Where people live farther than a walk from a park: the neighborhoods minus the Parks Department's walksheds.
+    walk = shapely.union_all(shapely.make_valid(np.array([shape(f["geometry"]) for f in load("walkpark.geojson")["features"]])))
+    far = shapely.difference(shapely.union_all(shapes[lived]), walk)
+    far = shapely.simplify(shapely.buffer(shapely.buffer(far, -20 * m), 20 * m), 12 * m)
+    far = shapely.MultiPolygon([p for p in shapely.get_parts(far) if p.geom_type == "Polygon" and metric_area(p) > 15_000])
+    nycha = np.array([shape(f["geometry"]) for f in load("nycha.geojson")["features"]])
+    nycha = shapely.make_valid(shapely.simplify(nycha, 4 * m))
+
+    tract = {f["properties"]["geoid"]: f["properties"]["nta2020"] for f in load("tracts.geojson")["features"]}
+    poor = defaultdict(lambda: [0, 0])
+    for f in CACHE.glob("pov_*.json"):
+        for gid, t in json.loads(f.read_text())["data"].items():
+            e = t["C17002"]["estimate"]
+            if gid[-11:] in tract:
+                n = poor[tract[gid[-11:]]]
+                n[0] += e["C17002001"]; n[1] += e["C17002002"] + e["C17002003"]
+    classes = {k: {name: v[k] for name, v in area.items()} | {"poverty": round(100 * poor[k][1] / poor[k][0], 1)} for k in area["tier"]}
+    write("plan_areas.json", {"areas": classes, "far": {"type": "Feature", "properties": {}, "geometry": geo(far)},
+                              "nycha": {"type": "Feature", "properties": {}, "geometry": geo(shapely.union_all(nycha))}})
+
+    # One figure for corridor length: widen the lines so the two sides of a divided road merge, then divide by the width.
+    merged = shapely.union_all([shapely.transform(shape(f["geometry"]), lambda c: c * [KX, KY]) for f in L["vz_corridors"]["features"]])
+    miles = merged.buffer(40, cap_style="flat").area / 80 / 1609.34
+    return {"vz_miles": int(round(miles, -1)), "vz_spots": len(L["vz_spots"]["features"]), "bus": len(L["bus"]["features"]),
+            "fit": report["lines"], "bike_miles": {f["properties"]["kind"]: int(round(f["properties"]["miles"], -1)) for f in L["bike"]["features"]},
+            "landings": len(L["landings"]["features"])}
+
+
 def main():
     OUT.mkdir(exist_ok=True)
+    if "plan" in sys.argv[1:]:
+        summary = json.loads((OUT / "summary.json").read_text())
+        summary["plan"] = streets_plan()
+        print(json.dumps(summary["plan"], indent=1))
+        return write("summary.json", summary)
     periods = load("periods.json")
     summary = {"built": dt.date.today().isoformat(), "periods": periods}
 
@@ -382,6 +473,7 @@ def main():
             C[k].append(v)
     summary["crash"] = dict(tally) | {"unlocated": lost, "mapped": len(C["lon"])}
     write("crashes.json", C)
+    summary["plan"] = streets_plan()
     write("summary.json", summary)
     print(json.dumps(summary, indent=1))
 

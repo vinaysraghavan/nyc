@@ -1,7 +1,8 @@
 // Logic tests that need no browser. Run with ./tests/run.sh
 import * as U from '../js/core/util.js';
 import { categories, ramps, diverging } from '../js/core/colors.js';
-import { layers, topics } from '../js/layers/index.js';
+import { collections, layers, topics } from '../js/layers/index.js';
+import { nearest, far } from '../js/layers/streets-plan/shared.js';
 import { radiusAt } from '../js/layers/pulse.js';
 
 let failed = 0, n = 0;
@@ -29,11 +30,17 @@ for (const k of ['id', 'bullet']) t(`unique ${k}`, new Set(layers.map(l => l[k])
 for (const l of layers) {
   for (const k of ['question', 'form', 'read']) t(`${l.id} has ${k}`, typeof l[k] === 'string' && l[k].length > 5);
   for (const k of ['load', 'mount', 'finding', 'legend', 'sources']) t(`${l.id} has ${k}()`, typeof l[k] === 'function');
-  t(`${l.id} topic exists`, topics.some(x => x.id === l.topic));
+  t(`${l.id} topic exists`, [...topics, ...collections].some(x => x.id === l.topic));
   t(`${l.id} says what it cannot show`, l.caveats?.length >= 2);
   t(`${l.id} control ids do not clash with link fields`, (l.controls || []).every(c => !['map', 'at', 'vs', 'view'].includes(c.id)));
   for (const c of l.controls || []) if (c.options?.length) t(`${l.id}.${c.id} default is an option`, c.options.some(o => o.value === c.default));
 }
+
+t('map and collection ids do not clash', new Set([...layers, ...collections].map(l => l.id)).size === layers.length + collections.length);
+const street = { geometry: { type: 'LineString', coordinates: [[-74, 40.7], [-73.9, 40.7]] } }, off = nearest([street], [-73.95, 40.701]);
+t('nearest measures to the middle of a line', Math.abs(off.m - 111.2) < 1 && off.f === street, off.m);
+t('nearest stops at the end of a line', Math.abs(nearest([street], [-73.89, 40.7]).m - 843) < 5, nearest([street], [-73.89, 40.7]).m);
+eq('distances are worded loosely', [30, 200, 1000].map(far), ['less than a block', 'about 700 feet', 'about 0.6 miles']);
 
 // Category colors must stay distinct for everyone, including with red-green color blindness (Machado et al. 2009).
 const lin = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);

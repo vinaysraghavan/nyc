@@ -1,0 +1,82 @@
+{
+ "goals": [
+  {"title": "Walk, bike, or take transit", "from": 61, "to": 70, "unit": "% of trips", "by": 2036, "note": "That means 2.4 million more of these trips each day.", "page": 10, "find": ["61% to 70%", "2.4 million"]},
+  {"title": "Faster buses", "from": 8.3, "to": 10, "unit": "mph", "by": 2036, "note": "20% faster. Page 11 also lists this as an action for 2027 to 2031.", "page": 10, "find": ["8.3 mph", "10 mph"]},
+  {"title": "Bike trips each day", "from": 660000, "to": 1000000, "unit": "", "by": 2031, "note": "Personal trips only. About 300,000 delivery trips are counted apart.", "page": 47, "find": ["660,000", "300,000", "One million"]},
+  {"title": "Fewer trucks on local streets", "text": "50,000 fewer miles a day", "by": 2036, "note": "Driven in daytime on residential streets, or about 9,000 truck trips. The plan gives no figure for today.", "page": 10, "find": ["50,000 miles a day", "9,000"]}
+ ],
+ "promises": [
+  {"group": "Safer streets", "items": [
+   {"n": "100%", "t": "of the most dangerous streets get safety treatments within three years", "page": 34, "find": ["100%", "next three years"]},
+   {"n": "1,000", "t": "intersections a year get hardened daylighting (corners kept clear by planters or posts) or better", "page": 36, "find": ["1,000 intersections"]},
+   {"n": "2,000", "t": "intersections redesigned over five years, at least 400 a year", "page": 14, "find": ["2,000 intersections", "400"]},
+   {"n": "15 mph", "t": "limit at every eligible school within four years", "page": 37, "find": ["15 mph at every eligible school", "four years"]}]},
+  {"group": "Buses", "items": [
+   {"n": "5", "t": "Bus Rapid Transit corridors planned, with Flatbush Avenue built by 2030", "page": 38, "find": ["five Bus Rapid Transit", "2030"]},
+   {"n": "175", "t": "bus routes sped up by 20%, saving riders six minutes on average", "page": 40, "find": ["175 bus routes", "six minutes"]},
+   {"n": "875", "t": "bus stops a year get a seat, until every feasible stop has one by 2035", "page": 44, "find": ["875", "2035"]},
+   {"n": "300", "t": "new bus shelters by 2028", "page": 44, "find": ["300 new locations", "2028"]},
+   {"n": "2,900", "t": "stops with live arrival displays by 2030", "page": 44, "find": ["2,900", "2030"]},
+   {"n": "65", "t": "bus stops a year made accessible by 2030. About 10% of stops lack room for a wheelchair ramp today", "page": 44, "find": ["65 stops per year", "10 percent"]}]},
+  {"group": "Cycling", "items": [
+   {"n": "75%", "t": "of residents within a 90-second ride of a high-comfort route by 2031, up from 52%", "page": 48, "find": ["75 percent", "52 percent"]},
+   {"n": "500", "t": "secure bike parking facilities over five years", "page": 54, "find": ["500 secure bike parking"]},
+   {"n": "2,000", "t": "free public bike racks each year", "page": 54, "find": ["2,000 free"]},
+   {"n": "60+", "t": "miles of new greenways in planning, added to more than 500 today", "page": 52, "find": ["more than 60 miles", "over 500 miles"]}]},
+  {"group": "Calmer streets and public space", "items": [
+   {"n": "25", "t": "Low Traffic Neighborhoods by 2031, five a year", "page": 59, "find": ["25 neighborhoods by 2031"]},
+   {"n": "2027", "t": "The first Pedestrian Priority District is announced", "page": 60, "find": ["in 2027", "first Pedestrian Priority District"]},
+   {"n": "250", "t": "new School Streets, for a total of 320", "page": 66, "find": ["250 schools", "70 schools today to 320"]},
+   {"n": "30%", "t": "tree canopy by 2040, up from about 23%. Some neighborhoods have under 10%", "page": 63, "find": ["30 percent", "23 percent", "below ten percent"]},
+   {"n": "2×", "t": "the green space NYC DOT manages, by 2031", "page": 29, "find": ["double the amount of green space", "2031"]}]},
+  {"group": "Access for people with disabilities", "items": [
+   {"n": "2,500", "t": "intersections get accessible pedestrian signals over five years, at least 500 a year", "page": 14, "find": ["2,500 intersections", "500 installed each year"]},
+   {"n": "3,000", "t": "corners get new or upgraded pedestrian ramps", "page": 14, "find": ["3,000 intersection corners"]}]},
+  {"group": "How the work gets done", "items": [
+   {"n": "80%", "t": "of street project miles go to the neighborhoods with the most need (Tiers 1 and 2)", "page": 83, "find": ["At least 80%"]},
+   {"n": "+20%", "t": "capacity to deliver street redesigns", "page": 23, "find": ["Expand capacity by 20%"]},
+   {"n": "2027", "t": "Community talks begin for the first Low-Emission Delivery Zone", "page": 72, "find": ["first neighborhood in 2027"]}]}
+ ],
+ "built": [
+  {"n": "600+", "t": "street redesign projects", "page": 18, "find": ["more than 600"]},
+  {"n": "180", "t": "miles of new and upgraded bike lanes", "page": 18, "find": ["180 miles"]},
+  {"n": "70", "t": "miles of new and upgraded bus lanes", "page": 18, "find": ["70 miles"]},
+  {"n": "8,400", "t": "improved intersections", "page": 18, "find": ["8,400"]},
+  {"n": "3,200", "t": "new accessible pedestrian signals", "page": 18, "find": ["3,200"]},
+  {"n": "3,500", "t": "intersections where signals favor buses", "page": 18, "find": ["3,500"]},
+  {"n": "32,000", "t": "bike parking spaces", "page": 18, "find": ["32,000"]},
+  {"n": "4,400", "t": "loading zones", "page": 18, "find": ["4,400"]}
+ ],
+ "today": [
+  {"n": "6,300", "t": "miles of streets and highways", "page": 7, "find": ["6,300 miles"]},
+  {"n": "47,000", "t": "intersections, nearly", "page": 32, "find": ["nearly 47,000"]},
+  {"n": "25%", "t": "of the city’s land is managed by NYC DOT, roughly", "page": 61, "find": ["Roughly 25%"]},
+  {"n": "2.75M", "t": "bus trips on a typical day", "page": 38, "find": ["2.75 million"]},
+  {"n": "75%", "t": "of bus riders are people of color, 55% are women, and 76% have household incomes under $100,000", "page": 38, "find": ["75 percent", "55 percent", "76 percent", "$100,000"]},
+  {"n": "1.6M", "t": "children, more than one million of them in public and charter schools", "page": 64, "find": ["1.6 million", "over one million"]},
+  {"n": "200M", "t": "tons of freight move each year, close to", "page": 70, "find": ["200 million tons"]},
+  {"n": "90%", "t": "of the region’s goods travel by truck, roughly", "page": 71, "find": ["roughly 90 percent"]},
+  {"n": "1.4%", "t": "of homes are vacant, a historic low", "page": 89, "find": ["1.4 percent"]}
+ ],
+ "cities": [
+  {"id": "modes", "label": "Commute by walking, biking, or transit", "unit": "%", "better": "Higher is better.", "page": 15, "values": {"New York": 72.7, "Los Angeles": 15, "Chicago": 37.3, "Washington, DC": 57.5, "London": 75, "Atlanta": 16.4, "Toronto": 39, "Mexico City": 74.4, "Tokyo": 91.2}},
+  {"id": "deaths", "label": "Traffic deaths per 100,000 residents", "unit": "", "better": "Lower is better.", "page": 16, "values": {"New York": 2.4, "Tokyo": 0.9, "Toronto": 1.4, "Chicago": 3.7, "Los Angeles": 7.5, "London": 1.1, "Washington, DC": 3.6, "Mexico City": 4.6, "Atlanta": 10.4}},
+  {"id": "bike", "label": "Commute by bike", "unit": "%", "better": "Leaves out people who work from home.", "page": 16, "values": {"New York": 1.9, "Los Angeles": 0.7, "Atlanta": 1.8, "Mexico City": 3, "London": 7, "Chicago": 1.6, "Toronto": 2, "Washington, DC": 5.4, "Tokyo": 12.9}},
+  {"id": "lanes", "label": "Miles of bus lanes", "unit": " mi", "better": "Not adjusted for the size of each city.", "page": 17, "values": {"New York": 206, "Atlanta": 8.5, "Washington, DC": 13.9, "Tokyo": 68.6, "London": 178, "Chicago": 13, "Toronto": 20.5, "Los Angeles": 107.3, "Mexico City": 206.3}},
+  {"id": "speed", "label": "Average bus speed", "unit": " mph", "better": "Higher is better.", "page": 17, "values": {"New York": 8.3, "Tokyo": 6.5, "Chicago": 9.2, "Los Angeles": 9.6, "Atlanta": 12.7, "London": 9.1, "Washington, DC": 9.3, "Toronto": 10.6, "Mexico City": 12.8}}
+ ],
+ "treatments": {"page": 35, "rows": [["Pedestrian islands", -15.1, -35.5], ["Curb and sidewalk extensions", -10.4, -34.1], ["Road diets (fewer car lanes)", -16.6, -30.0], ["Walk signals that start early", -13.5, -29.6], ["Protected bike lanes", -14.8, -18.1], ["Turn calming", 0.3, -16.2], ["Painted bike lanes", 1.1, -15.3]]},
+ "tiers": {"page": 82, "rows": [["Residents", "3.35M", "2.70M", "2.46M"], ["Jobs", "871K", "1.78M", "1.41M"], ["People of color, average", "82%", "70%", "49%"], ["Low income, average", "25%", "15%", "9%"]]},
+ "ksi": {"page": 83, "years": [2019, 2020, 2021, 2022, 2023, 2024, 2025], "city": [0.37, 0.35, 0.3, 0.29, 0.3, 0.3, 0.31], "tier1": [0.41, 0.45, 0.37, 0.36, 0.36, 0.37, 0.34]},
+ "metrics": [
+  ["Overall", ["Share of trips by walking, biking, or transit *"]],
+  ["Project delivery", ["Projects installed *"]],
+  ["Safety", ["Intersections with hardened daylighting or better *", "Priority corridors and intersections with safety improvements", "People killed or seriously injured, number and rate", "Traffic calming devices in Senior Pedestrian Zones"]],
+  ["Buses", ["Bus stop upgrades †", "Average bus speeds *", "Miles of new, upgraded, and protected bus lanes", "New intersections with transit signal priority", "Yearly bus ridership", "Trees planted at bus stops", "Bus priority projects in progress and completed", "Queue jump signals installed", "New fixed enforcement cameras", "Bus stop accessibility upgrades"]],
+  ["Cycling", ["Bike lane network coverage index †", "Daily cycling trips *", "Share of residents within a 90-second ride of the high-comfort network *", "Miles of protected bike lanes installed", "Total bike lane miles installed", "New bike parking spaces", "Yearly Citi Bike trips", "Yearly e-scooter share trips"]],
+  ["Less traffic", ["Low Traffic Neighborhoods *", "Citywide vehicle miles traveled *"]],
+  ["Public space", ["Accessible pedestrian signals installed †", "Redesigned intersections †", "Pedestrian ramps installed and upgraded †", "Art installations *", "Green space planted *", "School Streets *", "Street furniture items installed", "Share of residents within a quarter mile of a park, plaza, or Open Street"]],
+  ["Freight", ["Daytime truck miles on local streets *", "Fatal crashes involving freight vehicles", "Locations in the off-hours delivery program"]],
+  ["Equity", ["Project miles by priority tier *"]]
+ ]
+}

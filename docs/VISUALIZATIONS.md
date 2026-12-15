@@ -22,6 +22,24 @@ today, under the letter shown.
 | **L** | When was my block built? | Hexagon grid + time slider + histogram | Equal-size cells remove the bias of uneven boundaries. |
 | **M** | What do neighbors complain about? | Diverging choropleth (vs. city average) | "Twice the city rate" is easier to grasp than "41.3 per 1,000". |
 
+### From the Streets Plan
+
+The report has 13 map pictures. They became seven maps, so each answers one question.
+
+| | Question | Form | Why this form |
+|---|---|---|---|
+| **1** | Which streets are the most dangerous? | Lines, dots, and shaded areas | The plan ranks streets, corners, and areas separately. One map with a switch keeps them comparable. |
+| **2** | Where will buses get faster? | Network map in three colors | Corridors with several projects are shown once, by the furthest along, to avoid striped lines. |
+| **3** | Where are the gaps in the bike network? | Network map | The gaps are the story, so first-in-line gaps are the thickest lines. |
+| **4** | Where do schools lack a place to play? | Choropleth with a dot pattern on top | A pattern lets two area measures overlap without mixing colors. |
+| **5** | Where do delivery trucks go? | Lines, areas, and points | A switch separates where trucks go from ways to shift trips. |
+| **6** | Which neighborhoods come first? | Choropleth with a menu | Seven of the report's maps share one shape, so they share one map. |
+| **7** | Where do all the priorities meet? | Choropleth with graded lines | Width, not color, shows how many street needs overlap. |
+
+How they were made: each picture was lined up with the City's shoreline, read by color, and matched to
+street centerlines. The match rates are in `data/summary.json` under `plan.fit`. The shading has no
+printed numbers, so classes are ranks, not amounts.
+
 Clicking any place also opens a **neighborhood profile**: strip plots that place
 that neighborhood among all the others, with a second neighborhood for comparison.
 

@@ -13,6 +13,7 @@ import bikes from './bikes.js';
 import skyline from './skyline.js';
 import age from './age.js';
 import complaints from './complaints.js';
+import streetsPlan, { maps as planMaps } from './streets-plan/index.js';
 
 export const topics = [
   { id: 'people', name: 'People and homes', color: '#1f6fcc' },
@@ -21,4 +22,6 @@ export const topics = [
   { id: 'buildings', name: 'Buildings', color: '#8a3fb0' },
   { id: 'services', name: 'City services', color: '#5c6066' },
 ];
-export const layers = [neighborhoods, people, cartogram, trees, evacuation, pulse, trips, access, crashes, bikes, skyline, age, complaints];
+/** Groups of maps from one source. Each is a single card on the home page with a page of its own. */
+export const collections = [streetsPlan];
+export const layers = [neighborhoods, people, cartogram, trees, evacuation, pulse, trips, access, crashes, bikes, skyline, age, complaints, ...planMaps];

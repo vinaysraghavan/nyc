@@ -2,7 +2,7 @@
 
 /** Build an element. Strings become text nodes, so data can never inject markup. */
 export function h(tag, props = {}, ...kids) {
-  const svg = ['svg', 'g', 'path', 'rect', 'circle', 'line', 'text', 'title'].includes(tag);
+  const svg = ['svg', 'g', 'path', 'rect', 'circle', 'line', 'polyline', 'text', 'title'].includes(tag);
   const el = svg ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
     if (v == null || v === false) continue;

@@ -1,12 +1,15 @@
-import { layers, topics } from './layers/index.js';
+import { collections, layers, topics } from './layers/index.js';
 import { createMap, loadStyle, LayerContext, HOME, pin } from './core/map.js';
 import { h, contains, parseHash, toHash, toCSV, fmt } from './core/util.js';
 import { data } from './core/data.js';
 import { tip } from './core/tip.js';
 import { renderProfile } from './core/profile.js';
+import { renderCollection } from './core/collection.js';
 
 const $ = id => document.getElementById(id);
 const byId = Object.fromEntries(layers.map(l => [l.id, l]));
+const groups = Object.fromEntries(collections.map(c => [c.id, c]));
+let page = null;                   // the open collection page, if any
 const guesses = {};                // answers given this visit, by layer id
 let map, ntas, summary, ctx = null, current = null, loaded = null, playing = 0, token = 0;
 let homeZoom = 10, place = null, compare = null, comparing = false, marker = null;
@@ -20,7 +23,7 @@ const ntaAt = ll => ntas.features.find(f => contains(f.geometry, ll)) || null;
 let ready = false;                 // until the incoming link is read, never overwrite it
 function saveHash() {
   if (!ready) return;
-  const s = { map: current?.id };
+  const s = { map: current?.id || page?.id };
   if (ctx?.def) for (const c of ctx.def.controls || []) if (String(ctx.state[c.id]) !== String(c.default)) s[c.id] = ctx.state[c.id];
   if (place) s.at = place.ll.map(v => v.toFixed(4)).join(',');
   if (compare) s.vs = compare.properties.nta;
@@ -33,10 +36,10 @@ const flyTo = v => map.flyTo({ ...v, duration: matchMedia('(prefers-reduced-moti
 // ---------- switching maps ----------
 async function activate(id, given = {}, { keepView = false } = {}) {
   const mine = ++token, layer = byId[id], closeUp = current?.camera?.zoom > 12;
-  stopPlaying(); ctx?.dispose(); ctx = null; loaded = null; current = layer || null;
+  stopPlaying(); ctx?.dispose(); ctx = null; loaded = null; current = layer || null; page = layer ? null : groups[id] || null;
   tip.hide(); status('');
   if (closeUp && !layer?.camera && !keepView && !place) flyTo({ center: [-73.977, 40.706], zoom: homeZoom, pitch: 0, bearing: 0 });
-  if (!layer) { renderIndex(); drawOutline(); renderPlace(); saveHash(); return; }
+  if (!layer) { if (page) renderPage(page, mine); else renderIndex(); drawOutline(); renderPlace(); saveHash(); return; }
   const state = Object.fromEntries((layer.controls || []).map(c => [c.id, c.id in given ? parse(c, given[c.id]) : c.default]));
   renderPanel(layer, null);
   const next = new LayerContext(map, { def: layer, state, summary, ntas, theme: theme(), data, status, set, refresh, flyTo });
@@ -79,22 +82,36 @@ function refresh(light) {
 
 // ---------- panel ----------
 function renderSign(kids) { $('sign').replaceChildren(...kids); }
+const go = id => ({ href: `#map=${id}`, onclick: e => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); activate(id); } });
+const mapList = (topic, color) => h('ul', { class: 'index' }, layers.filter(l => l.topic === topic).map(l =>
+  h('li', {}, h('a', go(l.id), h('span', { class: 'bullet s', c: color, 'aria-hidden': true }, l.bullet), h('span', {}, l.question, h('small', {}, l.form))))));
+async function renderPage(c, mine) {
+  document.title = `${c.name} · Legible City`;
+  $('timebar').hidden = true;
+  renderSign([h('button', { class: 'back', onclick: () => activate(null) }, '← All maps'), h('h1', {}, c.title)]);
+  $('body').replaceChildren(h('p', { class: 'finding dim' }, 'Loading…')); $('body').scrollTop = 0;
+  try {
+    const facts = await data(c.facts);
+    if (mine === token) $('body').replaceChildren(...renderCollection(c, facts, mapList(c.id, c.color)));
+  } catch (e) {
+    if (mine === token) $('body').replaceChildren(h('p', { class: 'finding' }, 'This page could not load its figures.'), h('button', { class: 'btn', onclick: () => activate(c.id) }, 'Try again'));
+  }
+}
 function renderIndex() {
   document.title = 'Legible City: an interactive atlas of New York';
   $('timebar').hidden = true;
   renderSign([h('h1', {}, 'Legible City'), h('p', {}, 'New York, explained in maps you can question.')]);
-  $('body').replaceChildren(...topics.flatMap(t => [h('h2', {}, t.name), h('ul', { class: 'index' }, layers.filter(l => l.topic === t.id).map(l =>
-    h('li', {}, h('a', { href: `#map=${l.id}`, onclick: e => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); activate(l.id); } },
-      h('span', { class: 'bullet s', c: t.color, 'aria-hidden': true }, l.bullet), h('span', {}, l.question, h('small', {}, l.form))))))]),
+  $('body').replaceChildren(...collections.map(c => h('a', { class: 'card', c: c.color, ...go(c.id) }, h('small', {}, 'New'), h('b', {}, c.title), h('span', {}, c.card))),
+    ...topics.flatMap(t => [h('h2', {}, t.name), mapList(t.id, t.color)]),
     h('h2', {}, 'About'), h('p', { class: 'dim' }, `Built from public data, last updated ${new Date(summary.built + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}. Not affiliated with the City of New York or the MTA. Addresses you search are sent to the city’s GeoSearch service and are not stored here.`));
   $('body').scrollTop = 0;
 }
 
 function renderPanel(layer, d) {
-  const topic = topics.find(t => t.id === layer.topic);
+  const group = groups[layer.topic], topic = group || topics.find(t => t.id === layer.topic);
   document.title = `${layer.question} · Legible City`;
   document.documentElement.style.setProperty('--topic', topic.color);
-  renderSign([h('button', { class: 'back', onclick: () => activate(null) }, '← All maps'),
+  renderSign([h('button', { class: 'back', onclick: () => activate(group?.id || null) }, group ? `← ${group.name}` : '← All maps'),
     h('div', { class: 'head' }, h('span', { class: 'bullet', c: topic.color, 'aria-hidden': true }, layer.bullet), h('h1', {}, layer.question))]);
   if (!d) { $('timebar').hidden = true; $('body').replaceChildren(h('p', { class: 'finding dim' }, 'Loading…')); return; }
   $('body').replaceChildren(
@@ -324,7 +341,7 @@ function locate() {
 }
 async function retheme() {
   document.documentElement.toggleAttribute('data-dark', theme() === 'dark');
-  const style = await loadStyle(theme() === 'dark'), id = current?.id, state = ctx ? { ...ctx.state } : {};
+  const style = await loadStyle(theme() === 'dark'), id = current?.id || page?.id, state = ctx ? { ...ctx.state } : {};
   ++token; stopPlaying(); ctx?.dispose(); ctx = null;
   map.setStyle(style, { diff: false });
   map.once('style.load', () => activate(id, state, { keepView: true }));

@@ -75,5 +75,59 @@ class DataTest(unittest.TestCase):
         self.assertEqual([f["properties"]["zone"] for f in load("evac")["features"]], [1, 2, 3, 4, 5, 6])
 
 
+class StreetsPlan(unittest.TestCase):
+    """What was read from the plan must agree with what the plan prints."""
+    @classmethod
+    def setUpClass(cls):
+        cls.a, cls.f, cls.s = load("plan_areas")["areas"], load("plan_facts"), load("summary")
+        cls.nta = {f["properties"]["nta"]: f["properties"] for f in load("nta")["features"]}
+
+    def test_tiers_match_printed_population(self):
+        printed = [float(v[:-1]) for v in self.f["tiers"]["rows"][0][1:]]
+        for tier, want in zip((2, 1, 0), printed):
+            got = sum(self.nta[k]["pop"] for k, v in self.a.items() if v["tier"] == tier) / 1e6
+            self.assertLess(abs(got / want - 1), 0.02, (3 - tier, got, want))
+            self.assertIn(sum(v["tier"] == tier for v in self.a.values()), (65, 66))
+
+    def test_census_shading_matches_census_figures(self):
+        real = {"density": lambda k, v: self.nta[k]["density"], "nonwhite": lambda k, v: 100 - self.nta[k]["race"][1], "lowincome": lambda k, v: v["poverty"]}
+        for m, get in real.items():
+            order = sorted(self.a, key=lambda k: get(k, self.a[k]))
+            miss = [abs(i * 5 // len(order) - self.a[k][m]) for i, k in enumerate(order)]
+            self.assertLess(max(miss), 2, m)
+            self.assertGreater(miss.count(0) / len(miss), 0.8, m)
+
+    def test_traced_lines_match_the_printed_maps(self):
+        for name, (kept, right) in self.s["plan"]["fit"].items():
+            self.assertGreater(kept, 0.95, name)
+            self.assertGreater(right, 0.85, name)
+
+    def test_bus_corridors(self):
+        b = [f["properties"] for f in load("plan_bus")["features"]]
+        self.assertEqual([x["n"] for x in b], list(range(1, 51)))
+        self.assertEqual(sum("r" in x["status"] for x in b), 5, "the plan names five rapid bus corridors")
+
+    def test_every_plan_feature_is_in_the_city(self):
+        def points(c):
+            if isinstance(c[0], float):
+                yield c
+            else:
+                for x in c:
+                    yield from points(x)
+        vz, fr = load("plan_vz"), load("plan_freight")
+        for fc in (vz["corridors"], vz["spots"], vz["areas"], load("plan_bus"), load("plan_bike"), load("plan_overlap"), fr["added"], fr["offhour"], fr["industrial"], fr["landings"]):
+            self.assertTrue(fc["features"])
+            for f in fc["features"]:
+                for x, y, *_ in points(f["geometry"]["coordinates"]):
+                    self.assertTrue(-74.27 < x < -73.69 and 40.48 < y < 40.93, (x, y))
+
+    def test_figures_cite_a_page(self):
+        f = self.f
+        for x in f["goals"] + f["built"] + f["today"] + [i for g in f["promises"] for i in g["items"]]:
+            self.assertTrue(1 <= x["page"] <= 97 and x["find"])
+        for c in f["cities"]:
+            self.assertEqual(len(c["values"]), 9, c["id"])
+
+
 if __name__ == "__main__":
     unittest.main()

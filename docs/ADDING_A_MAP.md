@@ -58,6 +58,12 @@ area fills beneath streets, the default puts marks beneath labels, and `'top'` g
 To add a neighborhood measure instead of a map, add one entry to `js/core/metrics.js` and
 compute it in `scripts/build.py`. Maps A and C pick it up.
 
+## Grouping maps from one source
+
+To keep the home page short, maps that share a source can form a collection: one card that opens its own page.
+See `js/layers/streets-plan/index.js`. Give the maps the collection's `id` as their `topic`, and add
+the collection to `collections` in `js/layers/index.js`.
+
 ## Before you ship it
 
 - Is it a rate, not a raw count, if it colors areas?

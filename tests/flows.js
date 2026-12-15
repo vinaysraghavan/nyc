@@ -7,7 +7,15 @@ const click = (sel, text) => { const b = $$(sel).find(e => !text || e.textConten
 export async function run() {
   const a = window.atlas, log = [], check = (name, ok, info) => log.push({ name, ok: !!ok, ...(info !== undefined && { info }) });
   await a.activate(null); a.clearPlace();
-  check('index lists every map', $$('.index a').length === a.layers.length);
+  const onPlan = a.layers.filter(l => l.topic === 'streets-plan').length;
+  check('index lists every map outside a collection', $$('.index a').length === a.layers.length - onPlan);
+  click('.card', 'streets'); await until(() => $('.goals'));
+  check('plan page lists goals, maps, and figures', $$('.goals li').length === 4 && $$('.index a').length === onPlan && $$('.figures dt').length > 30);
+  check('plan page has a link', location.hash.includes('map=streets-plan'));
+  const pick = $('#city-measure'); pick.value = 'speed'; pick.dispatchEvent(new Event('change')); check('city comparison changes', /mph/.test($('#city-measure').closest('details').textContent));
+  click('#tools button[aria-label^="Switch"]'); await wait(2500); check('theme switch stays on the plan page', await until(() => $('.goals') && a.map.isStyleLoaded())); click('#tools button[aria-label^="Switch"]'); await wait(2500); await until(() => $('.goals'));
+  click('.index a', 'buses'); await until(() => $('#guess .guess')); click('.back'); check('plan maps lead back to the plan', await until(() => $('.goals')));
+  await a.activate(null);
 
   click('.index a', 'compare'); await until(() => $('#guess .guess'));
   check('chart waits for the guess', !$('#dynamic .chart'));
