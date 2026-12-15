@@ -1,0 +1,58 @@
+// User journeys through the real interface. In the console:  (await import('/tests/flows.js')).run()
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (f, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = f(); if (v) return v; await wait(50); } return null; };
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const click = (sel, text) => { const b = $$(sel).find(e => !text || e.textContent.includes(text)); if (!b) throw new Error(`no ${sel} "${text}"`); b.click(); return b; };
+
+export async function run() {
+  const a = window.atlas, log = [], check = (name, ok, info) => log.push({ name, ok: !!ok, ...(info !== undefined && { info }) });
+  await a.activate(null); a.clearPlace();
+  check('index lists every map', $$('.index a').length === a.layers.length);
+
+  click('.index a', 'compare'); await until(() => $('#guess .guess'));
+  check('chart waits for the guess', !$('#dynamic .chart'));
+  click('#guess button', 'Check my guess');
+  check('guess reveals finding and chart', $('#guess .result b') && $('#dynamic .chart'), $('#guess .result b')?.textContent);
+  const sel = $('#c-m'); sel.value = 'nocar'; sel.dispatchEvent(new Event('change'));
+  check('measure changes legend and address', $('.legend .t').textContent.includes('no car') && location.hash.includes('m=nocar'));
+  click('.ramp button'); check('legend click isolates a class', $('.ramp.dimmed') && a.ctx.state.only === 0); click('.ramp button[aria-pressed=true]');
+
+  const f = $('#find'); f.value = 'Astoria'; f.dispatchEvent(new Event('input'));
+  await until(() => $('#find-list [role=option]')); check('search finds neighborhoods', $('#find-list [role=option]'));
+  f.value = '160 Convent Avenue'; f.dispatchEvent(new Event('input'));
+  const hit = await until(() => $$('#find-list [role=option]').find(e => /convent/i.test(e.textContent)));
+  check('search finds addresses', hit, hit?.textContent);
+  f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  check('choosing a result opens a profile', !$('#profile').hidden && $$('#profile .strip').length >= 6, $('#profile h2')?.textContent);
+
+  click('#profile .btn', 'Compare'); a.setPlace([-73.9442, 40.6782], null, false);
+  check('comparison adds a second neighborhood', $('#profile .vs'), $('#profile .vs')?.textContent);
+  check('comparison is in the link', /vs=/.test(location.hash));
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); check('Escape closes the profile', $('#profile').hidden);
+
+  click('#body .btn', 'See the numbers');
+  check('table opens with all rows', $('#table-dialog').open && $$('#table-dialog tbody tr').length === 197);
+  const first = () => $('#table-dialog tbody td').textContent, before = first(); click('#table-dialog th button', 'Neighborhood'); click('#table-dialog th button', 'Neighborhood');
+  check('table sorts', first() !== before); $('#table-dialog').close();
+
+  await a.activate('pulse'); click('.play'); const h0 = a.ctx.state.hour; await wait(2200);
+  check('time plays', a.ctx.state.hour !== h0, `${h0} to ${a.ctx.state.hour}`); click('.play'); const h1 = a.ctx.state.hour; await wait(1200); check('time pauses', a.ctx.state.hour === h1);
+
+  await a.activate('trips'); a.setPlace([-73.9442, 40.6782], null, false); check('trips follow the chosen place', a.ctx.state.from !== '611', $('#profile .answer b')?.textContent); a.clearPlace();
+
+  const t0 = document.documentElement.dataset.theme || ''; click('#tools button[aria-label^="Switch"]'); await until(() => a.ctx && a.map.getLayer('flow') && (document.documentElement.dataset.theme !== t0));
+  check('theme switch keeps the map and its data', await until(() => a.ctx && a.map.getLayer('flow'))); click('#tools button[aria-label^="Switch"]'); await wait(1500); await until(() => a.ctx);
+
+  await Promise.all([a.activate('age'), a.activate('trees'), a.activate('crashes')]);
+  check('fast switching ends on the last map', a.ctx?.def.id === 'crashes' && !a.map.getLayer('age') && !a.map.getLayer('areas'));
+  // A shared link must open exactly what was shared, in a fresh page.
+  const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;inset:0;width:1200px;height:800px;z-index:999';
+  fr.src = '/?frame#map=complaints&k=rodent&at=-73.9442,40.6782&vs=MN1001&view=-73.95,40.7,12'; document.body.append(fr);
+  const w = await until(() => fr.contentWindow.atlas?.place && fr.contentWindow.atlas, 12000), d = fr.contentDocument;
+  check('shared link restores map, setting, place, comparison, and view', w && w.ctx.def.id === 'complaints' && w.ctx.state.k === 'rodent' && d.querySelector('#profile .vs') && Math.abs(w.map.getZoom() - 12) < .05, w && `${w.ctx.def.id} ${w.ctx.state.k} z${w.map.getZoom().toFixed(1)} ${d.querySelector('#profile .vs')?.textContent}`);
+  fr.remove();
+  await a.activate(null);
+  const ids = $$('[id]').map(e => e.id); check('no duplicate ids', new Set(ids).size === ids.length);
+  check('every button has a name', $$('button').every(b => b.textContent.trim() || b.getAttribute('aria-label')));
+  return { ok: log.every(l => l.ok), failed: log.filter(l => !l.ok), log };
+}

@@ -1,0 +1,67 @@
+# Adding a map
+
+1. Create `js/layers/yourmap.js` exporting the object below.
+2. Import it in `js/layers/index.js` and add it to `layers`.
+3. If it needs data, add a download to `scripts/fetch.py` and an output to `scripts/build.py`.
+4. Run `./tests/run.sh`, then the browser suites described in the README.
+
+```js
+import { keys } from '../core/legend.js';
+
+export default {
+  id: 'fountains', bullet: 'N', topic: 'services',       // topic ids are in index.js
+  question: 'Where can I fill a water bottle?',           // what a person would ask
+  form: 'Every public drinking fountain',                 // one line for the index
+  controls: [{ id: 'open', type: 'toggle', label: 'Only fountains open today', default: true }],
+
+  load: ctx => ctx.data('fountains'),                     // reads data/fountains.json, cached
+  finding: (data, summary) => `There are ${data.features.length} public fountains.`,
+
+  mount(ctx, data) {                                      // once: add sources and layers
+    ctx.geojson('fountains', data);
+    ctx.layer({ id: 'fountains', type: 'circle', source: 'fountains', paint: { 'circle-color': '#257de0' } });
+    ctx.hover(['fountains'], f => ({ title: f.properties.name, sub: 'Drinking fountain' }));
+  },
+  update(ctx, data, state) {                              // after mount and on every change
+    ctx.map.setFilter('fountains', state.open ? ['==', ['get', 'open'], true] : null);
+  },
+  legend: () => keys(null, [{ label: 'Fountain', color: '#257de0', shape: 'dot' }]),
+
+  read: 'Each dot is one fountain.',
+  caveats: ['Winter closures may not be recorded.', 'A listed fountain may be broken.'],
+  sources: summary => [{ name: 'Source name', url: 'https://…', when: 'Period covered' }],
+};
+```
+
+## Optional parts
+
+| Key | What it does |
+|---|---|
+| `guess(data, summary)` | Quiz shown first. Return `{prompt, options, answer}` or `{prompt, min, max, step, start, answer, close, fmt}`. Compute `answer` from data. Charts and legend counts wait until the visitor answers or skips. |
+| `chart(ctx, data, state, place)` | A chart from `core/charts.js`: `bars`, `columns`, `scatter`. |
+| `table(ctx, data, state)` | `{title, columns, rows}` for the sortable table and CSV. Columns with `fmt` are numeric. |
+| `answer(ctx, data, place, state)` | `{headline, text}` about the place someone clicked or searched for. This is what makes a map personal. |
+| `onPlace(ctx, data, place)` | React when a place is chosen or cleared. |
+| `onClick(ctx, data, event)` | Handle a map click yourself. Return `true` to stop the profile opening. |
+| `views` | "Places to look": `{label, text, camera, state}`. |
+| `camera` | Starting view. Leave it out to keep the visitor's current view. |
+| `placeZoom` | How far to zoom in after a search. |
+
+Control types: `select`, `segmented`, `toggle`, `range`, `time` (the play bar over the map),
+and `hidden` (state with no widget, such as a legend filter). State is saved in the address
+bar automatically. Don't use `map`, `at`, `vs`, or `view` as control ids.
+
+Anything added with `ctx.source`, `ctx.geojson`, `ctx.layer`, or `ctx.on` is removed for you.
+Register timers and animation frames with `ctx.onDispose`. `ctx.layer(spec, 'roads')` puts
+area fills beneath streets, the default puts marks beneath labels, and `'top'` goes over everything.
+
+To add a neighborhood measure instead of a map, add one entry to `js/core/metrics.js` and
+compute it in `scripts/build.py`. Maps A and C pick it up.
+
+## Before you ship it
+
+- Is it a rate, not a raw count, if it colors areas?
+- Does the headline make sense to someone who has never read a map legend?
+- Do the caveats name the real weakness of the data?
+- Does it work in light and dark, on a phone, and from the keyboard?
+- Did you look at every place named in `views` and confirm the text is true?

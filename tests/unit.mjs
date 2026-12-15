@@ -1,0 +1,52 @@
+// Logic tests that need no browser. Run with ./tests/run.sh
+import * as U from '../js/core/util.js';
+import { categories, ramps, diverging } from '../js/core/colors.js';
+import { layers, topics } from '../js/layers/index.js';
+import { radiusAt } from '../js/layers/pulse.js';
+
+let failed = 0, n = 0;
+const out = globalThis.print || console.log;
+const t = (name, ok, info = '') => { n++; if (!ok) { failed++; out(`FAIL ${name} ${info}`); } };
+const eq = (name, a, b) => t(name, JSON.stringify(a) === JSON.stringify(b), `got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`);
+
+eq('nice rounds to two digits', [U.nice(52843), U.nice(0.0347), U.nice(0)], [53000, 0.035, 0]);
+eq('classOf puts a break in the upper class', [4, 5, 9, 10].map(v => U.classOf(v, [5, 10])), [0, 1, 1, 2]);
+const b = U.breaks(Array.from({ length: 100 }, (_, i) => i * 10), 5); t('breaks increase', b.length === 4 && b.every((v, i) => !i || v > b[i - 1]), b);
+t('breaks survive identical values', U.breaks([3, 3, 3, 3], 6).length === 0);
+const sq = [[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]], hole = [[1, 1], [2, 1], [2, 2], [1, 2], [1, 1]];
+eq('contains respects holes', [[3, 3], [1.5, 1.5], [5, 5]].map(p => U.contains({ type: 'Polygon', coordinates: [sq, hole] }, p)), [true, false, false]);
+t('contains handles multipolygons', U.contains({ type: 'MultiPolygon', coordinates: [[hole], [sq]] }, [3, 3]));
+const d = U.metres([-73.9857, 40.7484], [-73.9772, 40.7527]); t('metres: Empire State to Grand Central', d > 830 && d < 890, d);
+const arc = U.arc([-74, 40.7], [-73.9, 40.8]); eq('arc keeps its endpoints', [arc[0], arc.at(-1)], [[-74, 40.7], [-73.9, 40.8]]);
+eq('hour labels', [0, 11, 12, 23, 24].map(U.fmt.hour), ['12 am', '11 am', '12 pm', '11 pm', '12 am']);
+eq('income top code', U.fmt.usd(200000), '$200,000+');
+eq('csv quoting', U.toCSV([{ key: 'a', label: 'A' }], [{ a: 'x, "y"' }]), 'A\n"x, ""y"""');
+if (globalThis.URLSearchParams) eq('hash round trip', U.parseHash(U.toHash({ map: 'age', at: '-73.9,40.7', no: null })), { map: 'age', at: '-73.9,40.7' });
+eq('size key matches map scale', [9, 11, 14, 18].map(z => +radiusAt(z).toFixed(4)), [.22, .42, 1, 1]);
+
+// Every layer keeps the contract in docs/ADDING_A_MAP.md
+for (const k of ['id', 'bullet']) t(`unique ${k}`, new Set(layers.map(l => l[k])).size === layers.length);
+for (const l of layers) {
+  for (const k of ['question', 'form', 'read']) t(`${l.id} has ${k}`, typeof l[k] === 'string' && l[k].length > 5);
+  for (const k of ['load', 'mount', 'finding', 'legend', 'sources']) t(`${l.id} has ${k}()`, typeof l[k] === 'function');
+  t(`${l.id} topic exists`, topics.some(x => x.id === l.topic));
+  t(`${l.id} says what it cannot show`, l.caveats?.length >= 2);
+  t(`${l.id} control ids do not clash with link fields`, (l.controls || []).every(c => !['map', 'at', 'vs', 'view'].includes(c.id)));
+  for (const c of l.controls || []) if (c.options?.length) t(`${l.id}.${c.id} default is an option`, c.options.some(o => o.value === c.default));
+}
+
+// Category colors must stay distinct for everyone, including with red-green color blindness (Machado et al. 2009).
+const lin = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+const mul = (m, v) => m.map(r => r.reduce((s, x, i) => s + x * v[i], 0));
+const lab = v => { const [l, m, s] = mul([[.4122214708, .5363325363, .0514459929], [.2119034982, .6806995451, .1073969566], [.0883024619, .2817188376, .6299787005]], v.map(x => Math.max(0, x))).map(Math.cbrt); return [.2104542553 * l + .793617785 * m - .0040720468 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .808675766 * s]; };
+const gap = (a, b, m) => { const f = h => lab(m ? mul(m, lin(h)) : lin(h)), x = f(a), y = f(b); return 100 * Math.hypot(...x.map((v, i) => v - y[i])); };
+const protan = [[.152286, 1.052583, -.204868], [.114503, .786281, .099216], [-.003882, -.048116, 1.051998]], deutan = [[.367322, .860646, -.227968], [.280085, .672501, .047413], [-.01182, .04294, .968881]];
+for (const [mode, set] of Object.entries(categories)) for (let i = 0; i < set.length; i++) for (let j = 0; j < i; j++) {
+  t(`${mode} ${set[i]}/${set[j]} distinct`, gap(set[i], set[j]) >= 15, gap(set[i], set[j]));
+  for (const m of [protan, deutan]) t(`${mode} ${set[i]}/${set[j]} distinct when color-blind`, gap(set[i], set[j], m) >= 8, gap(set[i], set[j], m));
+}
+for (const [name, r] of Object.entries(ramps)) for (const mode of ['light', 'dark']) { const L = r[mode].map(c => lab(lin(c))[0]), s = mode === 'light' ? -1 : 1; t(`${name} ${mode} ramp is ordered by lightness`, L.every((v, i) => !i || s * (v - L[i - 1]) > .03), L.map(x => x.toFixed(2))); }
+t('diverging scales have five steps', diverging.light.length === 5 && diverging.dark.length === 5);
+
+out(`${n - failed} of ${n} logic checks passed`);
+if (failed) throw new Error(`${failed} failed`);

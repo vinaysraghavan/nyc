@@ -1,0 +1,390 @@
+"""Turn the raw downloads in .cache/ into the small JSON files the site loads.
+
+    .venv/bin/python scripts/build.py
+
+Every derived number the site states in prose also comes from here (summary.json),
+so text and maps cannot drift apart.
+"""
+import csv, datetime as dt, io, json, math, pathlib, re, zipfile
+from collections import Counter, defaultdict
+
+import h3
+import numpy as np
+import shapely
+from shapely.geometry import shape, mapping
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+CACHE, OUT = ROOT / ".cache", ROOT / "data"
+SQM_PER_SQMI = 2_589_988
+LAT0 = 40.72
+KX, KY = 111_320 * math.cos(math.radians(LAT0)), 110_950   # metres per degree near NYC
+MIN_POP = 1000            # below this, survey rates are too shaky to color
+PEOPLE_PER_DOT = 100
+rng = np.random.default_rng(2026)
+
+INCOME_EDGES = [0, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 75, 100, 125, 150, 200]   # $ thousands
+GROUPS = ["Hispanic", "White", "Black", "Asian", "Other or multiracial"]
+C311 = {"Noise - Residential": "noise", "HEAT/HOT WATER": "heat", "Illegal Parking": "parking",
+        "Rodent": "rodent", "Street Condition": "street", "Dirty Condition": "dirty", "Illegal Dumping": "dirty"}
+DECADES = ["Before 1900"] + [f"{y}s" for y in range(1900, 2030, 10)]
+
+
+def load(name):
+    return json.loads((CACHE / name).read_text())
+
+
+def rows(name):
+    with (CACHE / name).open(newline="") as f:
+        yield from csv.DictReader(f)
+
+
+def write(name, obj):
+    p = OUT / name
+    p.write_text(json.dumps(obj, separators=(",", ":"), allow_nan=False))
+    print(f"{name:16} {p.stat().st_size / 1e6:6.2f} MB")
+
+
+def num(s):
+    try:
+        return float(s)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def metric_area(geoms):
+    """Planar area in m2 using a local equirectangular scale (fine at city size)."""
+    return shapely.area(shapely.transform(geoms, lambda c: c * [KX, KY]))
+
+
+def locate(geoms, lon, lat):
+    """Index of the polygon holding each point, or -1."""
+    out = np.full(len(lon), -1)
+    pt, poly = shapely.STRtree(geoms).query(shapely.points(lon, lat), predicate="within")
+    out[pt] = poly
+    return out
+
+
+def coverage(geoms, metres):
+    """Simplify polygons that share borders without opening gaps between them."""
+    return shapely.make_valid(shapely.coverage_simplify(geoms, metres / KX))
+
+
+def geo(g, digits=5):
+    def r(c):
+        return [round(c[0], digits), round(c[1], digits)] if isinstance(c[0], float) else [r(x) for x in c]
+    g = shapely.force_2d(g)
+    if g.geom_type == "GeometryCollection":
+        g = shapely.unary_union([p for p in g.geoms if "Polygon" in p.geom_type])
+    m = json.loads(json.dumps(mapping(g)))
+    return {"type": m["type"], "coordinates": r(m["coordinates"])}
+
+
+# ---------- neighborhoods and survey data ----------
+
+def median_income(b):
+    """Median from summed income brackets; medians of tracts cannot be averaged."""
+    total, half, run = b.sum(), b.sum() / 2, 0
+    if total <= 0:
+        return None
+    for i, n in enumerate(b):
+        if run + n >= half and n > 0:
+            if i == len(INCOME_EDGES) - 1:
+                return 200_000.0
+            lo, hi = INCOME_EDGES[i], INCOME_EDGES[i + 1]
+            return 1000 * (lo + (hi - lo) * (half - run) / n)
+        run += n
+    return None
+
+
+def ratio(est, moe, nums, den, minus=()):
+    """Percent and its 90% margin of error (Census Bureau formula for proportions)."""
+    d = est[den] - sum(est[m] for m in minus)
+    n = sum(est[x] for x in nums)
+    if d <= 0:
+        return None, None
+    md = math.sqrt(moe[den] ** 2 + sum(moe[m] ** 2 for m in minus))
+    mn = math.sqrt(sum(moe[x] ** 2 for x in nums))
+    p = n / d
+    inner = mn ** 2 - (p * md) ** 2
+    if inner < 0:
+        inner = mn ** 2 + (p * md) ** 2
+    return round(100 * p, 1), round(100 * math.sqrt(inner) / d, 1)
+
+
+def survey(est, moe):
+    v = {}
+    b = np.array([est[f"B19001{i:03}"] for i in range(2, 18)])
+    se = np.array([moe[f"B19001{i:03}"] for i in range(2, 18)]) / 1.645
+    v["income"] = median_income(b)
+    if v["income"]:
+        sims = [median_income(np.clip(rng.normal(b, se), 0, None)) or 0 for _ in range(300)]
+        v["income"], v["income_moe"] = round(v["income"], -2), round(1.645 * float(np.std(sims)), -2)
+    t = lambda table, *ids: [f"{table}{i:03}" for i in ids]
+    v["burden"], v["burden_moe"] = ratio(est, moe, t("B25070", 7, 8, 9, 10), "B25070001", t("B25070", 11))
+    v["nocar"], v["nocar_moe"] = ratio(est, moe, t("B25044", 3, 10), "B25044001")
+    v["transit"], v["transit_moe"] = ratio(est, moe, t("B08301", 10), "B08301001")
+    v["college"], v["college_moe"] = ratio(est, moe, t("B15003", 22, 23, 24, 25), "B15003001")
+    return v
+
+
+def race(est):
+    h, w, b, a = (est[f"B03002{i:03}"] for i in (12, 3, 4, 6))
+    return [h, w, b, a, max(0, est["B03002001"] - h - w - b - a)]
+
+
+def acs():
+    tracts, release = {}, None
+    for f in sorted(CACHE.glob("acs_0*.json")):
+        d = load(f.name)
+        release = d["release"]
+        for gid, tables in d["data"].items():
+            est, moe = {}, {}
+            for t in tables.values():
+                est |= {k: v or 0 for k, v in t["estimate"].items()}
+                moe |= {k: v or 0 for k, v in t["error"].items()}
+            tracts[gid[-11:]] = est, moe
+    return tracts, release
+
+
+def dorling(x, y, r, steps=900):
+    """Push circles apart until none overlap, each tethered to its real location."""
+    px, py = x.copy(), y.copy()
+    for s in range(steps):
+        pull = 0.02 * (1 - s / steps)
+        dx, dy = px[:, None] - px, py[:, None] - py
+        dist = np.hypot(dx, dy) + 1e-9
+        over = np.clip(r[:, None] + r + 30 - dist, 0, None)
+        np.fill_diagonal(over, 0)
+        px += (dx / dist * over).sum(1) * 0.3 + (x - px) * pull
+        py += (dy / dist * over).sum(1) * 0.3 + (y - py) * pull
+    return px, py
+
+
+def main():
+    OUT.mkdir(exist_ok=True)
+    periods = load("periods.json")
+    summary = {"built": dt.date.today().isoformat(), "periods": periods}
+
+    nta = sorted(load("nta.geojson")["features"], key=lambda f: f["properties"]["nta2020"])
+    geoms = shapely.make_valid(np.array([shape(f["geometry"]) for f in nta]))
+    index = {f["properties"]["nta2020"]: i for i, f in enumerate(nta)}
+    area = metric_area(geoms)
+
+    tr = load("tracts.geojson")["features"]
+    tract_nta = {f["properties"]["geoid"]: index[f["properties"]["nta2020"]] for f in tr}
+    tract_geom = shapely.make_valid(np.array([shape(f["geometry"]) for f in tr]))
+    tract_ids = [f["properties"]["geoid"] for f in tr]
+
+    data, release = acs()
+    summary["acs"] = release["name"]
+    est = [defaultdict(float) for _ in nta]
+    moe2 = [defaultdict(float) for _ in nta]
+    missing = [g for g in data if g not in tract_nta]
+    for gid, (e, m) in data.items():
+        i = tract_nta.get(gid)
+        if i is None:
+            continue
+        for k, v in e.items():
+            est[i][k] += v
+            moe2[i][k] += m[k] ** 2
+    assert len(missing) < 5, missing
+    values = [survey(e, {k: math.sqrt(v) for k, v in m.items()}) for e, m in zip(est, moe2)]
+    pop = np.array([e["B01003001"] for e in est])
+
+    city = load("acs_city.json")["data"]["16000US3651000"]
+    ce, cm = {}, {}
+    for t in city.values():
+        ce |= t["estimate"]; cm |= t["error"]
+    city_vals = survey(ce, cm)
+    city_vals["income_published"] = ce["B19013001"]
+    city_vals["race"] = [round(100 * v / ce["B03002001"], 1) for v in race(ce)]
+    cpop = ce["B01003001"]
+
+    # trees and 311, counted by location
+    lon, lat = [], []
+    for r in rows("trees.csv"):
+        m = re.match(r"POINT \(?(-?[\d.]+) ([\d.]+)", r["geometry"].replace("POINT(", "POINT ("))
+        if m:
+            lon.append(float(m[1])); lat.append(float(m[2]))
+    where = locate(geoms, np.array(lon), np.array(lat))
+    trees = np.bincount(where[where >= 0], minlength=len(nta))
+    summary["trees_total"] = len(lon)
+
+    kinds = sorted(set(C311.values()))
+    rr = [(C311[r["complaint_type"]], num(r["lon"]), num(r["lat"]), int(num(r["n"]))) for r in rows("c311.csv")]
+    k311 = np.array([kinds.index(r[0]) for r in rr]); n311 = np.array([r[3] for r in rr])
+    where = locate(geoms, np.array([r[1] for r in rr]), np.array([r[2] for r in rr]))
+    calls = np.zeros((len(nta), len(kinds)))
+    ok = where >= 0
+    np.add.at(calls, (where[ok], k311[ok]), n311[ok])
+    summary["c311_unlocated_pct"] = round(100 * n311[~ok].sum() / n311.sum(), 1)
+
+    for j, k in enumerate(kinds):
+        city_vals["c_" + k] = round(1000 * calls[:, j].sum() / cpop, 1)
+    city_vals["density"] = round(cpop / (area.sum() / SQM_PER_SQMI))
+    city_vals["trees"] = round(trees.sum() / (area.sum() / SQM_PER_SQMI))
+    summary["city"] = city_vals | {"pop": cpop}
+
+    cent = np.array([[p.x, p.y] for p in shapely.point_on_surface(geoms)])
+    res = np.array([f["properties"]["ntatype"] == "0" for f in nta]) & (pop >= MIN_POP)
+    x, y = cent[res, 0] * KX, cent[res, 1] * KY
+    radius = np.sqrt(pop[res]) * 4.4
+    dx, dy = dorling(x, y, radius)
+    dor = {int(i): (dx[j] / KX, dy[j] / KY, radius[j]) for j, i in enumerate(np.flatnonzero(res))}
+
+    feats = []
+    for i, (f, g) in enumerate(zip(nta, coverage(geoms, 18))):
+        p = f["properties"]
+        props = dict(nta=p["nta2020"], name=p["ntaname"], boro=p["boroname"], pop=round(pop[i]),
+                     sqmi=round(area[i] / SQM_PER_SQMI, 2), ok=int(res[i]),
+                     x=round(cent[i, 0], 5), y=round(cent[i, 1], 5))
+        if res[i]:
+            props |= {k: v for k, v in values[i].items() if v is not None}
+            props["density"] = round(pop[i] / (area[i] / SQM_PER_SQMI))
+            props["trees"] = round(trees[i] / (area[i] / SQM_PER_SQMI))
+            props |= {"c_" + k: round(1000 * calls[i, j] / pop[i], 1) for j, k in enumerate(kinds)}
+            props["race"] = [round(100 * v / max(1, est[i]["B03002001"]), 1) for v in race(est[i])]
+            props["dx"], props["dy"], props["dr"] = round(dor[i][0], 5), round(dor[i][1], 5), round(dor[i][2])
+        feats.append({"type": "Feature", "id": i, "properties": props, "geometry": geo(g)})
+    write("nta.json", {"type": "FeatureCollection", "features": feats})
+
+    inc = np.array([f["properties"]["income"] for f in feats if f["properties"]["ok"]])
+    tre = np.array([f["properties"]["trees"] for f in feats if f["properties"]["ok"]])
+    rank = lambda a: np.argsort(np.argsort(a))
+    summary["tree_income_rho"] = round(float(np.corrcoef(rank(inc), rank(tre))[0, 1]), 2)
+
+    # ---------- lots: dot density and building age ----------
+    L = np.array([[num(r["longitude"]), num(r["latitude"]), num(r["yearbuilt"]), num(r["numbldgs"]), num(r["unitsres"])]
+                  for r in rows("pluto.csv")])
+    L = L[L[:, 1] > 40]
+    homes = L[L[:, 4] > 0]
+    tract_of = locate(tract_geom, homes[:, 0], homes[:, 1])
+    by_tract = defaultdict(list)
+    for j, t in enumerate(tract_of):
+        if t >= 0:
+            by_tract[t].append(j)
+    dots, carry = [[] for _ in GROUPS], [0.0] * len(GROUPS)
+    no_homes = 0
+    for t in sorted(range(len(tract_ids)), key=lambda t: tract_ids[t]):
+        if tract_ids[t] not in data:
+            continue
+        e = data[tract_ids[t]][0]
+        if t not in by_tract:
+            no_homes += e["B01003001"]
+            continue
+        lots = homes[by_tract[t]]
+        weight = lots[:, 4] / lots[:, 4].sum()
+        for g, people in enumerate(race(e)):
+            carry[g] += people / PEOPLE_PER_DOT      # carry remainders so totals stay right
+            k = int(carry[g]); carry[g] -= k
+            if k:
+                pick = lots[rng.choice(len(lots), k, p=weight)]
+                dots[g] += list(zip(pick[:, 0] + rng.normal(0, 14, k) / KX, pick[:, 1] + rng.normal(0, 14, k) / KY))
+    summary["dots"] = {"per": PEOPLE_PER_DOT, "n": sum(map(len, dots)), "unplaced": round(no_homes)}
+    write("dots.json", {"groups": GROUPS, "per": PEOPLE_PER_DOT, "scale": 1e5,
+                        "dots": [[c for p in rng.permutation(np.array(g)) for c in (round(p[0] * 1e5), round(p[1] * 1e5))] for g in dots]})
+
+    built = L[(L[:, 2] >= 1650) & (L[:, 2] <= dt.date.today().year)]
+    n = np.maximum(built[:, 3], 1).astype(int)
+    dec = np.clip((built[:, 2] // 10 - 189).astype(int), 0, len(DECADES) - 1)
+    cells, years = defaultdict(lambda: [0] * len(DECADES)), defaultdict(list)
+    for (lo, la, yr, *_), c, d in zip(built, n, dec):
+        h = h3.latlng_to_cell(la, lo, 9)
+        cells[h][d] += int(c)
+        years[h].append(yr)
+    hexes = []
+    for i, (h, c) in enumerate(sorted(cells.items())):
+        if sum(c) < 5:
+            continue
+        ring = [[round(b, 5), round(a, 5)] for a, b in h3.cell_to_boundary(h)]
+        hexes.append({"type": "Feature", "id": len(hexes), "geometry": {"type": "Polygon", "coordinates": [ring + ring[:1]]},
+                      "properties": {"n": sum(c), "med": int(np.median(years[h])), **{f"c{k}": int(v) for k, v in enumerate(np.cumsum(c))}}})
+    hist = np.bincount(dec, weights=n, minlength=len(DECADES)).astype(int).tolist()
+    write("age.json", {"decades": DECADES, "hist": hist, "hex": {"type": "FeatureCollection", "features": hexes}})
+    summary["age"] = {"total": sum(hist), "median": int(np.median(np.repeat(built[:, 2], n))),
+                      "undated_lots": int(((L[:, 3] > 0) & (L[:, 2] < 1650)).sum())}
+
+    # ---------- evacuation zones ----------
+    ev = sorted(load("evac.geojson")["features"], key=lambda f: f["properties"]["hurricane_"])
+    ev = [f for f in ev if f["properties"]["hurricane_"] in list("123456")]
+    eg = shapely.make_valid(np.array([shape(f["geometry"]) for f in ev]))
+    write("evac.json", {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "id": i, "properties": {"zone": int(f["properties"]["hurricane_"])}, "geometry": geo(g)}
+        for i, (f, g) in enumerate(zip(ev, shapely.make_valid(shapely.simplify(eg, 8 / KX))))]})
+    z = locate(eg, homes[:, 0], homes[:, 1])
+    units = [float(homes[z == i, 4].sum()) for i in range(len(ev))]
+    summary["evac_home_pct"] = [round(100 * u / homes[:, 4].sum(), 1) for u in units]
+
+    # ---------- subway ----------
+    st = load("stations.json")
+    comp = {}
+    for s in st:
+        c = comp.setdefault(s["complex_id"], {"id": s["complex_id"], "name": s["stop_name"], "boro": s["borough"], "lon": [], "lat": [], "routes": []})
+        c["lon"].append(float(s["gtfs_longitude"])); c["lat"].append(float(s["gtfs_latitude"]))
+        c["routes"] += [q for q in s["daytime_routes"].split() if q not in c["routes"]]
+    start, end = (dt.date.fromisoformat(d) for d in periods["ride"])
+    days = [start + dt.timedelta(k) for k in range((end - start).days)]
+    nwk = sum(d.weekday() < 5 for d in days); nwe = len(days) - nwk
+    ride = defaultdict(lambda: [[0.0] * 24, [0.0] * 24])
+    for d in days:
+        wk = d.weekday() < 5
+        for r in rows(f"hourly_{d}.csv"):
+            ride[r["station_complex_id"]][0 if wk else 1][int(r["hour"])] += num(r["rides"]) / (nwk if wk else nwe)
+    stations = []
+    for cid, c in comp.items():
+        stations.append({"id": cid, "name": c["name"], "lon": round(float(np.mean(c["lon"])), 5), "lat": round(float(np.mean(c["lat"])), 5),
+                         "routes": c["routes"], "wk": [round(v) for v in ride[cid][0]], "we": [round(v) for v in ride[cid][1]]})
+    sidx = {s["id"]: i for i, s in enumerate(stations)}
+    flows, totals = defaultdict(list), Counter()
+    for r in rows("od.csv"):
+        if r["o"] in sidx and r["d"] in sidx and r["o"] != r["d"]:
+            flows[sidx[r["o"]]].append((sidx[r["d"]], num(r["n"]))); totals[sidx[r["o"]]] += num(r["n"])
+    od = {o: {"total": round(totals[o]), "top": [[d, round(n)] for d, n in sorted(v, key=lambda t: -t[1])[:40] if n >= 1]} for o, v in flows.items()}
+
+    lines = []
+    with zipfile.ZipFile(CACHE / "gtfs_subway.zip") as zf:
+        rd = lambda n: csv.DictReader(io.TextIOWrapper(zf.open(n), "utf-8-sig"))
+        routes = {r["route_id"]: r for r in rd("routes.txt")}
+        used = Counter((t["route_id"], t["shape_id"]) for t in rd("trips.txt") if t["shape_id"])
+        pts = defaultdict(list)
+        for p in rd("shapes.txt"):
+            pts[p["shape_id"]].append((int(p["shape_pt_sequence"]), float(p["shape_pt_lon"]), float(p["shape_pt_lat"])))
+    by_color = defaultdict(list)
+    for (rid, sid), _ in used.items():
+        if sid in pts and len(pts[sid]) > 1:
+            by_color["#" + (routes[rid]["route_color"] or "808183").upper()].append((rid, shapely.LineString([q[1:] for q in sorted(pts[sid])])))
+    for color, ls in by_color.items():
+        # dissolve repeated and opposite-direction shapes that run on the same track
+        merged = shapely.line_merge(shapely.unary_union(shapely.set_precision([l for _, l in ls], 1e-5)))
+        lines.append({"type": "Feature", "properties": {"color": color, "routes": " ".join(sorted({r for r, _ in ls}))},
+                      "geometry": geo(shapely.simplify(merged, 4 / KX))})
+    ada = [{"name": s["stop_name"], "lon": float(s["gtfs_longitude"]), "lat": float(s["gtfs_latitude"]), "routes": s["daytime_routes"].split(),
+            "ada": int(s["ada"]), "note": "" if s.get("ada_notes") in (None, "NaN") else s["ada_notes"]} for s in st]
+    write("subway.json", {"stations": stations, "ada": ada, "lines": {"type": "FeatureCollection", "features": lines}})
+    write("od.json", od)
+    tot = np.array([s["wk"] for s in stations]).sum(0)
+    summary["subway"] = {"weekday_total": int(tot.sum()), "peak_hour": int(tot.argmax()), "weekdays": nwk,
+                         "weekend_total": int(np.array([s["we"] for s in stations]).sum()),
+                         "ada": Counter(str(a["ada"]) for a in ada), "n": len(ada)}
+
+    # ---------- crashes ----------
+    C = {k: [] for k in ("lon", "lat", "mode", "killed", "hour")}
+    tally, lost = Counter(), 0
+    for r in rows("crashes.csv"):
+        mode = 1 if num(r["ped_i"]) + num(r["ped_k"]) else 2 if num(r["cyc_i"]) + num(r["cyc_k"]) else 0
+        killed = int(num(r["killed"]))
+        tally.update(crashes=1, injured=int(num(r["inj"])), killed=killed, ped_killed=int(num(r["ped_k"])), cyc_killed=int(num(r["cyc_k"])))
+        lo, la = num(r["longitude"]), num(r["latitude"])
+        if not (-74.3 < lo < -73.6 and 40.4 < la < 41):
+            lost += 1
+            continue
+        for k, v in zip(C, (round(lo * 1e5), round(la * 1e5), mode, killed, int(r["crash_time"].split(":")[0]))):
+            C[k].append(v)
+    summary["crash"] = dict(tally) | {"unlocated": lost, "mapped": len(C["lon"])}
+    write("crashes.json", C)
+    write("summary.json", summary)
+    print(json.dumps(summary, indent=1))
+
+
+if __name__ == "__main__":
+    main()

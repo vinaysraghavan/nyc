@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Legible City: an interactive atlas of New York</title>
+<meta name="description" content="Thirteen interactive maps that answer everyday questions about New York City, built from public data.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='16' fill='%23111'/><path d='M11 7h4v14h7v4H11z' fill='%23fff'/></svg>">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/style.css">
+<script>try{const t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
+</head>
+<body>
+<a class="skip" href="#panel">Skip to the list of maps</a>
+<main id="app">
+  <section id="panel" aria-label="Maps and explanations" tabindex="-1">
+    <button id="sheet-handle" aria-label="Expand or shrink the panel" aria-expanded="false"><span></span></button>
+    <header id="sign"></header>
+    <div id="finder" role="search">
+      <label for="find" class="sr">Find an address or place</label>
+      <input id="find" type="search" placeholder="Find your address or neighborhood" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="find-list" aria-autocomplete="list">
+      <ul id="find-list" role="listbox" hidden></ul>
+    </div>
+    <div id="body"></div>
+  </section>
+  <section id="stage" aria-label="Map of New York City">
+    <div id="map"></div>
+    <div id="tools"></div>
+    <div id="timebar" hidden></div>
+    <div id="status" role="status" aria-live="polite"></div>
+    <aside id="profile" aria-label="Neighborhood profile" hidden></aside>
+  </section>
+</main>
+<div id="tip" role="tooltip" hidden></div>
+<dialog id="table-dialog" aria-labelledby="table-title"></dialog>
+<noscript>This map needs JavaScript. The data behind it is in the <code>data/</code> folder.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

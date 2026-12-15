@@ -1,0 +1,374 @@
+import { layers, topics } from './layers/index.js';
+import { createMap, loadStyle, LayerContext, HOME, pin } from './core/map.js';
+import { h, contains, parseHash, toHash, toCSV, fmt } from './core/util.js';
+import { data } from './core/data.js';
+import { tip } from './core/tip.js';
+import { renderProfile } from './core/profile.js';
+
+const $ = id => document.getElementById(id);
+const byId = Object.fromEntries(layers.map(l => [l.id, l]));
+const guesses = {};                // answers given this visit, by layer id
+let map, ntas, summary, ctx = null, current = null, loaded = null, playing = 0, token = 0;
+let homeZoom = 10, place = null, compare = null, comparing = false, marker = null;
+
+const dark = matchMedia('(prefers-color-scheme: dark)');
+const theme = () => document.documentElement.dataset.theme || (dark.matches ? 'dark' : 'light');
+const status = msg => { $('status').textContent = msg || ''; };
+const ntaAt = ll => ntas.features.find(f => contains(f.geometry, ll)) || null;
+
+// ---------- address bar: every view is a link ----------
+let ready = false;                 // until the incoming link is read, never overwrite it
+function saveHash() {
+  if (!ready) return;
+  const s = { map: current?.id };
+  if (ctx?.def) for (const c of ctx.def.controls || []) if (String(ctx.state[c.id]) !== String(c.default)) s[c.id] = ctx.state[c.id];
+  if (place) s.at = place.ll.map(v => v.toFixed(4)).join(',');
+  if (compare) s.vs = compare.properties.nta;
+  const c = map.getCenter();
+  s.view = [c.lng.toFixed(4), c.lat.toFixed(4), map.getZoom().toFixed(2), Math.round(map.getPitch()), Math.round(map.getBearing())].join(',');
+  history.replaceState(null, '', toHash(s));
+}
+const flyTo = v => map.flyTo({ ...v, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1400 });
+
+// ---------- switching maps ----------
+async function activate(id, given = {}, { keepView = false } = {}) {
+  const mine = ++token, layer = byId[id], closeUp = current?.camera?.zoom > 12;
+  stopPlaying(); ctx?.dispose(); ctx = null; loaded = null; current = layer || null;
+  tip.hide(); status('');
+  if (closeUp && !layer?.camera && !keepView && !place) flyTo({ center: [-73.977, 40.706], zoom: homeZoom, pitch: 0, bearing: 0 });
+  if (!layer) { renderIndex(); drawOutline(); renderPlace(); saveHash(); return; }
+  const state = Object.fromEntries((layer.controls || []).map(c => [c.id, c.id in given ? parse(c, given[c.id]) : c.default]));
+  renderPanel(layer, null);
+  const next = new LayerContext(map, { def: layer, state, summary, ntas, theme: theme(), data, status, set, refresh, flyTo });
+  try {
+    const d = await layer.load(next);
+    if (mine !== token) return;
+    ctx = next; loaded = d;
+    layer.mount(ctx, d); layer.update?.(ctx, d, state);
+  } catch (e) {
+    if (mine !== token) return;
+    console.error(e); next.dispose(); ctx = null;
+    $('body').replaceChildren(h('p', { class: 'finding' }, 'This map could not load its data.'), h('p', { class: 'dim' }, String(e.message || e)),
+      h('button', { class: 'btn', onclick: () => activate(id, given) }, 'Try again'));
+    return;
+  }
+  if (!keepView && layer.camera) flyTo(layer.camera);
+  drawOutline(); renderPanel(layer, d_()); renderTime(); renderPlace(); saveHash();
+}
+const d_ = () => loaded;
+function parse(c, v) {
+  if (c.type === 'toggle') return v === true || v === 'true';
+  if (c.type === 'range' || c.type === 'time') return Math.min(c.max, Math.max(c.min, +v || 0));
+  const opts = typeof c.options === 'function' ? null : c.options.map(o => o.value);
+  return !opts || opts.includes(v) ? v : c.default;
+}
+
+/** Change layer state. Layers and controls both come through here. */
+function set(patch, { light = false } = {}) {
+  if (!ctx) return;
+  Object.assign(ctx.state, patch);
+  ctx.def.update?.(ctx, loaded, ctx.state, patch);
+  refresh(light);
+}
+function refresh(light) {
+  if (!ctx) return;
+  renderDynamic(ctx.def, loaded);
+  if (!light) { renderTime(); saveHash(); }
+  if (place) renderPlace();
+}
+
+// ---------- panel ----------
+function renderSign(kids) { $('sign').replaceChildren(...kids); }
+function renderIndex() {
+  document.title = 'Legible City: an interactive atlas of New York';
+  $('timebar').hidden = true;
+  renderSign([h('h1', {}, 'Legible City'), h('p', {}, 'New York, explained in maps you can question.')]);
+  $('body').replaceChildren(...topics.flatMap(t => [h('h2', {}, t.name), h('ul', { class: 'index' }, layers.filter(l => l.topic === t.id).map(l =>
+    h('li', {}, h('a', { href: `#map=${l.id}`, onclick: e => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); activate(l.id); } },
+      h('span', { class: 'bullet s', c: t.color, 'aria-hidden': true }, l.bullet), h('span', {}, l.question, h('small', {}, l.form))))))]),
+    h('h2', {}, 'About'), h('p', { class: 'dim' }, `Built from public data, last updated ${new Date(summary.built + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}. Not affiliated with the City of New York or the MTA. Addresses you search are sent to the city’s GeoSearch service and are not stored here.`));
+  $('body').scrollTop = 0;
+}
+
+function renderPanel(layer, d) {
+  const topic = topics.find(t => t.id === layer.topic);
+  document.title = `${layer.question} · Legible City`;
+  document.documentElement.style.setProperty('--topic', topic.color);
+  renderSign([h('button', { class: 'back', onclick: () => activate(null) }, '← All maps'),
+    h('div', { class: 'head' }, h('span', { class: 'bullet', c: topic.color, 'aria-hidden': true }, layer.bullet), h('h1', {}, layer.question))]);
+  if (!d) { $('timebar').hidden = true; $('body').replaceChildren(h('p', { class: 'finding dim' }, 'Loading…')); return; }
+  $('body').replaceChildren(
+    h('div', { id: 'guess' }), h('div', { id: 'answer' }), h('div', { id: 'controls' }), h('div', { id: 'dynamic' }),
+    layer.views ? h('div', {}, h('h2', {}, 'Places to look'), h('div', { class: 'views' }, layer.views.map(v =>
+      h('button', { c: topic.color, onclick: () => { if (v.state) { set(v.state); renderControls(layer); } flyTo(v.camera); } }, h('b', {}, v.label), v.text)))) : '',
+    h('div', { class: 'actions' },
+      layer.table && h('button', { class: 'btn', onclick: () => openTable(layer) }, 'See the numbers'),
+      h('button', { class: 'btn', onclick: copyLink }, 'Copy link to this view')),
+    h('details', { open: true }, h('summary', {}, 'How to read this map'), h('p', {}, layer.read)),
+    h('details', {}, h('summary', {}, 'What this map can’t tell you'), h('ul', {}, layer.caveats.map(c => h('li', {}, c)))),
+    h('details', {}, h('summary', {}, 'Where the data comes from'), h('ul', {}, layer.sources(summary).map(s => h('li', {}, h('a', { href: s.url, target: '_blank', rel: 'noopener' }, s.name), s.when && h('div', { class: 'dim' }, s.when))))));
+  $('body').scrollTop = 0;
+  renderGuess(layer, d); renderControls(layer); renderDynamic(layer, d);
+}
+
+function renderGuess(layer, d) {
+  const g = layer.guess?.(d, summary), box = $('guess');
+  const reveal = () => { const p = h('p', { class: 'finding' }, layer.finding(d, summary)); box.replaceChildren(p); };
+  if (!g) return reveal();
+  const done = picked => {
+    guesses[layer.id] = { picked }; renderDynamic(layer, d); const right = g.options ? picked === g.answer : Math.abs(picked - g.answer) <= g.close;
+    box.replaceChildren(h('div', { class: 'guess' }, h('p', { class: 'result' }, h('b', {}, right ? (g.options ? 'That’s right.' : 'Very close.') : g.options ? `It’s ${g.options[g.answer]}.` : `It’s ${g.fmt(g.answer)}.`), g.options ? null : `You guessed ${g.fmt(picked)}. `, layer.finding(d, summary))));
+  };
+  const was = guesses[layer.id];
+  if (was) return was.picked == null ? reveal() : done(was.picked);
+  const skip = h('button', { class: 'btn quiet', onclick: () => { guesses[layer.id] = { picked: null }; reveal(); renderDynamic(layer, d); } }, 'Just show me');
+  if (g.options) box.replaceChildren(h('div', { class: 'guess' }, h('b', { class: 'q' }, g.prompt), h('div', { class: 'opts' }, g.options.map((o, i) => h('button', { class: 'btn', onclick: () => done(i) }, o))), h('div', { class: 'row' }, skip)));
+  else {
+    const out = h('div', { class: 'val' }, g.fmt(g.start));
+    const r = h('input', { type: 'range', min: g.min, max: g.max, step: g.step, 'aria-label': g.prompt, oninput: e => { out.textContent = g.fmt(+e.target.value); } });
+    r.value = g.start;
+    box.replaceChildren(h('div', { class: 'guess' }, h('b', { class: 'q' }, g.prompt), out, r, h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => done(+r.value) }, 'Check my guess'), skip)));
+  }
+}
+
+function renderControls(layer) {
+  $('controls').replaceChildren(...(layer.controls || []).filter(c => c.type !== 'time' && c.type !== 'hidden').map(c => {
+    const v = ctx.state[c.id];
+    if (c.type === 'select') return h('div', { class: 'control' }, h('label', { for: 'c-' + c.id }, c.label),
+      h('select', { id: 'c-' + c.id, onchange: e => set({ [c.id]: e.target.value }) }, c.options.map(o => h('option', { value: o.value, selected: o.value === v }, o.label))));
+    if (c.type === 'toggle') return h('div', { class: 'control' }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: v, onchange: e => set({ [c.id]: e.target.checked }) }), c.label));
+    if (c.type === 'range') {
+      const out = h('span', {}, c.fmt(v));
+      const r = h('input', { type: 'range', id: 'c-' + c.id, min: c.min, max: c.max, step: c.step, oninput: e => { out.textContent = c.fmt(+e.target.value); set({ [c.id]: +e.target.value }); } });
+      r.value = v;
+      return h('div', { class: 'control' }, h('label', { for: 'c-' + c.id }, c.label, ' ', out), r);
+    }
+    return h('div', { class: 'control' }, h('div', { class: 'lab', id: 'l-' + c.id }, c.label), h('div', { class: 'seg', role: 'radiogroup', 'aria-labelledby': 'l-' + c.id },
+      c.options.map(o => h('label', {}, h('input', { type: 'radio', name: c.id, checked: o.value === v, onchange: () => set({ [c.id]: o.value }) }), h('span', {}, o.label)))));
+  }));
+}
+
+function renderDynamic(layer, d) {
+  const box = $('dynamic'); if (!box) return;
+  // Legend buttons are rebuilt on every change; put keyboard focus back where it was.
+  // Charts and counts would give the quiz away, so they wait for a guess or a skip.
+  const pending = !!layer.guess && !guesses[layer.id];
+  box.classList.toggle('pending', pending);
+  const all = [...box.querySelectorAll('button')], focus = all.indexOf(document.activeElement);
+  box.replaceChildren(...[layer.legend?.(ctx, d, ctx.state), pending ? layer.chart && h('p', { class: 'dim' }, 'A chart appears here after you guess or skip the question.') : layer.chart?.(ctx, d, ctx.state, place)].flat().filter(Boolean));
+  if (focus >= 0) box.querySelectorAll('button')[focus]?.focus({ preventScroll: true });
+}
+
+// ---------- time control ----------
+const ICON = { play: 'M6 4l14 8-14 8z', pause: 'M6 4h4v16H6zM14 4h4v16h-4z' };
+const icon = d => { const s = h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); s.append(h('path', { d })); return s; };
+function renderTime() {
+  const c = ctx?.def.controls?.find(c => c.type === 'time'), bar = $('timebar');
+  if (!c || c.when && !c.when(ctx.state)) { bar.hidden = true; stopPlaying(); return; }
+  const v = ctx.state[c.id];
+  if (bar.dataset.for !== ctx.def.id || bar.hidden) {
+    bar.dataset.for = ctx.def.id;
+    const r = h('input', { type: 'range', min: c.min, max: c.max, step: 1, 'aria-label': c.label, oninput: e => { stopPlaying(); step(c, +e.target.value); }, onchange: saveHash });
+    bar.replaceChildren(h('button', { class: 'play', onclick: () => playing ? stopPlaying() : play(c) }), h('output', {}), r);
+  }
+  bar.hidden = false;
+  bar.querySelector('input').value = v;
+  bar.querySelector('input').setAttribute('aria-valuetext', c.fmt(v));
+  bar.querySelector('output').textContent = c.fmt(v);
+  const b = bar.querySelector('button');
+  b.replaceChildren(icon(playing ? ICON.pause : ICON.play)); b.setAttribute('aria-label', playing ? 'Pause' : `Play ${c.label.toLowerCase()}`);
+}
+function step(c, v) { set({ [c.id]: v }, { light: true }); renderTime(); }
+function play(c) {
+  if (!c.loop && ctx.state[c.id] >= c.max) step(c, c.min);
+  playing = setInterval(() => {
+    const v = ctx.state[c.id] + 1;
+    if (v > c.max && !c.loop) return stopPlaying();
+    step(c, v > c.max ? c.min : v);
+  }, c.speed || 900);
+  renderTime();
+}
+function stopPlaying() { if (!playing) return; clearInterval(playing); playing = 0; if (ctx) { renderTime(); saveHash(); } }
+
+// ---------- places: click or search ----------
+function setPlace(ll, label, fly) {
+  const nta = ntaAt(ll);
+  if (comparing && nta?.properties.ok) { compare = nta; comparing = false; return afterPlace(); }
+  place = { ll, label, nta }; comparing = false;
+  marker?.remove(); marker = pin(map, ll);
+  if (fly) flyTo({ center: ll, zoom: Math.max(map.getZoom(), current?.placeZoom || 13.5) });
+  afterPlace();
+  // Keep the chosen spot clear of the profile card.
+  if (!fly && !phone.matches) { const x = map.project(ll).x, edge = $('stage').clientWidth - 430; if (x > edge) map.panBy([x - edge, 0]); }
+}
+function clearPlace() { place = compare = null; comparing = false; marker?.remove(); marker = null; $('profile').hidden = true; afterPlace(); }
+function afterPlace() { renderPlace(); drawOutline(); if (ctx) { ctx.def.onPlace?.(ctx, loaded, place); renderDynamic(ctx.def, loaded); } saveHash(); }
+function renderPlace() {
+  if (!place) { if ($('answer')) $('answer').replaceChildren(); return; }
+  const answer = ctx?.def.answer?.(ctx, loaded, place, ctx.state);
+  renderProfile($('profile'), { nta: place.nta, compare, all: ntas.features.filter(f => f.properties.ok), city: summary.city, theme: theme(), answer, comparing,
+    onclose: clearPlace, oncompare: () => { if (compare) compare = null; else comparing = !comparing; afterPlace(); } });
+}
+function drawOutline() {
+  const id = 'picked', col = theme() === 'dark' ? '#fff' : '#17181a';
+  const sel = [[place?.nta, col], [compare, theme() === 'dark' ? '#e76624' : '#d9541a']].filter(a => a[0]).map(([f, color]) => ({ ...f, properties: { color } }));
+  const fc = { type: 'FeatureCollection', features: sel };
+  if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: fc }); else map.getSource(id).setData(fc);
+  if (!map.getLayer(id)) map.addLayer({ id, type: 'line', source: id, paint: { 'line-color': ['get', 'color'], 'line-width': 3 }, layout: { 'line-join': 'round' } });
+  else map.moveLayer(id);
+  // On the index page, show neighborhood borders so there is something to explore at once.
+  if (!map.getSource('home')) {
+    map.addSource('home', { type: 'geojson', data: ntas });
+    map.addLayer({ id: 'home-fill', type: 'fill', source: 'home', paint: { 'fill-color': theme() === 'dark' ? '#4a9cf0' : '#257de0', 'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], .3, 0.04] } }, id);
+    map.addLayer({ id: 'home-line', type: 'line', source: 'home', paint: { 'line-color': theme() === 'dark' ? '#6d747c' : '#8f959c', 'line-width': .8 } }, id);
+  }
+  for (const l of ['home-fill', 'home-line']) map.setLayoutProperty(l, 'visibility', current ? 'none' : 'visible');
+}
+
+// ---------- pointer on the map ----------
+let hovered = null;
+function bindPointer() {
+  map.on('mousemove', e => {
+    if (!current) {
+      const f = map.queryRenderedFeatures(e.point, { layers: ['home-fill'] })[0];
+      if (hovered !== null && hovered !== f?.id) map.setFeatureState({ source: 'home', id: hovered }, { hover: false });
+      hovered = f?.id ?? null;
+      if (f) map.setFeatureState({ source: 'home', id: f.id }, { hover: true });
+      map.getCanvas().style.cursor = f ? 'pointer' : '';
+      return f ? tip.show(e.originalEvent, { title: f.properties.name, sub: f.properties.ok ? `${fmt.int(f.properties.pop)} residents` : f.properties.boro }) : tip.hide();
+    }
+    const s = ctx?.hoverSpec; if (!s) return tip.hide();
+    const f = ctx.pick(e.point, s.layers, s.slop), t = f && s.describe(f);
+    map.getCanvas().style.cursor = t ? 'pointer' : '';
+    t ? tip.show(e.originalEvent, t) : tip.hide();
+  });
+  map.getCanvas().addEventListener('pointerleave', tip.hide);
+  map.on('click', e => {
+    const ll = [e.lngLat.lng, e.lngLat.lat];
+    tip.hide();
+    if (ctx?.def.onClick?.(ctx, loaded, e)) return;
+    setPlace(ll, null, false);
+  });
+  map.on('moveend', saveHash);
+}
+
+// ---------- search ----------
+function bindSearch() {
+  const input = $('find'), list = $('find-list'); let items = [], at = -1, timer, ask = 0;
+  const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); at = -1; };
+  const choose = i => { const d = items[i]; if (!d) return; input.value = d.name; close(); input.blur(); setPlace(d.ll, d.name, true); };
+  const draw = note => {
+    list.replaceChildren(...(items.length ? items.map((d, i) => h('li', { role: 'option', id: `f${i}`, 'aria-selected': String(i === at), onpointerdown: e => { e.preventDefault(); choose(i); } }, d.name, h('small', {}, d.sub))) : [h('li', { class: 'none' }, note)]));
+    list.hidden = false; input.setAttribute('aria-expanded', 'true');
+    if (at >= 0) input.setAttribute('aria-activedescendant', `f${at}`);
+  };
+  input.addEventListener('input', () => {
+    clearTimeout(timer); const q = input.value.trim(), mine = ++ask;
+    if (q.length < 2) return close();
+    const local = ntas.features.filter(f => f.properties.name.toLowerCase().includes(q.toLowerCase())).slice(0, 4).map(f => ({ name: f.properties.name, sub: `Neighborhood in ${f.properties.boro}`, ll: [f.properties.x, f.properties.y] }));
+    items = local; at = -1; draw('Searching…');
+    timer = setTimeout(async () => {
+      let note = 'No match. Try a street address with the borough.';
+      try {
+        const r = await fetch(`https://geosearch.planninglabs.nyc/v2/autocomplete?size=5&text=${encodeURIComponent(q)}`).then(r => r.json());
+        if (mine !== ask) return;
+        items = [...local, ...r.features.map(f => ({ name: f.properties.name, sub: [f.properties.borough, f.properties.postalcode].filter(Boolean).join(' '), ll: f.geometry.coordinates }))];
+      } catch { note = 'Address search is unavailable right now. Neighborhood names still work.'; }
+      if (mine === ask) draw(note);
+    }, 220);
+  });
+  input.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (items.length) { at = (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; draw(); } }
+    else if (e.key === 'Enter') choose(Math.max(at, 0)); else if (e.key === 'Escape') close();
+  });
+  input.addEventListener('blur', () => setTimeout(close, 100));
+}
+
+// ---------- table view ----------
+function openTable(layer) {
+  const { title, columns, rows } = layer.table(ctx, loaded, ctx.state), dlg = $('table-dialog'); let key = columns[1].key, dir = -1;
+  const draw = () => {
+    const sorted = [...rows].sort((a, b) => (a[key] > b[key] ? 1 : a[key] < b[key] ? -1 : 0) * dir);
+    body.replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, columns.map(c => h('th', { class: c.fmt && 'num', 'aria-sort': c.key === key ? (dir > 0 ? 'ascending' : 'descending') : 'none' },
+      h('button', { onclick: () => { dir = c.key === key ? -dir : c.fmt ? -1 : 1; key = c.key; draw(); } }, c.label, c.key === key ? (dir > 0 ? ' ↑' : ' ↓') : ''))))),
+      h('tbody', {}, sorted.map(r => h('tr', {}, columns.map(c => h('td', { class: c.fmt && 'num' }, r[c.key] == null ? 'n/a' : c.fmt ? c.fmt(r[c.key]) : r[c.key])))))));
+  };
+  const body = h('div', { class: 'wrap' });
+  const save = () => { const a = h('a', { href: URL.createObjectURL(new Blob([toCSV(columns, rows)], { type: 'text/csv' })), download: `${layer.id}.csv` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+  dlg.replaceChildren(h('header', {}, h('h2', { id: 'table-title' }, title), h('button', { class: 'btn', onclick: save }, 'Download CSV'), h('button', { class: 'btn', onclick: () => dlg.close() }, 'Close')), body);
+  draw(); dlg.showModal();
+}
+async function copyLink(e) {
+  saveHash(); const b = e.target;
+  try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link copied'; } catch { b.textContent = 'Copy the link from the address bar'; }
+  setTimeout(() => { b.textContent = 'Copy link to this view'; }, 2500);
+}
+
+// ---------- map buttons ----------
+function bindTools() {
+  const svg = (...ds) => { const s = h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); s.append(...ds.map(d => h('path', { d }))); return s; };
+  const btn = (label, ic, onclick) => h('button', { 'aria-label': label, title: label, onclick }, ic);
+  const tilt = btn('Tilt the map', svg('M3 17l5-9h8l5 9z', 'M8 17l2-9', 'M16 17l-2-9'), () => map.easeTo({ pitch: map.getPitch() > 10 ? 0 : 55, bearing: map.getPitch() > 10 ? 0 : -18 }));
+  map.on('pitchend', () => tilt.setAttribute('aria-pressed', String(map.getPitch() > 10)));
+  $('tools').append(
+    h('div', { class: 'group' }, btn('Zoom in', svg('M12 5v14M5 12h14'), () => map.zoomIn()), btn('Zoom out', svg('M5 12h14'), () => map.zoomOut()), btn('See the whole city', svg('M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'), () => { map.fitBounds(HOME, { padding: 20, pitch: 0, bearing: 0 }); }), tilt),
+    h('div', { class: 'group' }, btn('Find my location', svg('M12 3v4M12 17v4M3 12h4M17 12h4', 'M12 8a4 4 0 100 8 4 4 0 000-8z'), locate),
+      btn('Switch light or dark', svg('M20 14.5A8.5 8.5 0 119.5 4a7 7 0 0010.5 10.5z'), () => { const t = theme() === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; try { localStorage.setItem('theme', t); } catch { /* private mode */ } retheme(); })));
+}
+function locate() {
+  status('Finding you…');
+  navigator.geolocation.getCurrentPosition(p => {
+    const ll = [p.coords.longitude, p.coords.latitude]; status('');
+    if (ntaAt(ll)) setPlace(ll, 'Your location', true); else { status('You appear to be outside New York City.'); setTimeout(status, 4000); }
+  }, () => { status('Location is off. You can search for an address instead.'); setTimeout(status, 4000); }, { timeout: 8000 });
+}
+async function retheme() {
+  document.documentElement.toggleAttribute('data-dark', theme() === 'dark');
+  const style = await loadStyle(theme() === 'dark'), id = current?.id, state = ctx ? { ...ctx.state } : {};
+  ++token; stopPlaying(); ctx?.dispose(); ctx = null;
+  map.setStyle(style, { diff: false });
+  map.once('style.load', () => activate(id, state, { keepView: true }));
+}
+
+// ---------- phone: the panel is a sheet ----------
+const phone = matchMedia('(max-width: 820px)');
+function bindSheet() {
+  // On phones the profile opens inside the sheet, so the map and the pin stay in view.
+  const place = () => {
+    (phone.matches ? $('panel') : $('stage')).append($('profile'));
+    map.setPadding({ top: 0, left: 0, right: 0, bottom: phone.matches ? Math.round(innerHeight * .46) : 0 });
+  };
+  place(); phone.addEventListener('change', place);
+  map.fitBounds(HOME, { padding: phone.matches ? 10 : 20, duration: 0 }); homeZoom = map.getZoom();
+  const p = $('panel'), b = $('sheet-handle'), sizes = ['peek', 'half', 'full']; let y0 = null, moved = false;
+  const to = s => { p.dataset.size = s; b.setAttribute('aria-expanded', String(s === 'full')); };
+  to('half');
+  b.addEventListener('click', () => { if (moved) { moved = false; return; } to(p.dataset.size === 'full' ? 'half' : p.dataset.size === 'half' ? 'full' : 'half'); });
+  b.addEventListener('pointerdown', e => { y0 = e.clientY; moved = false; b.setPointerCapture(e.pointerId); });
+  b.addEventListener('pointerup', e => { if (y0 == null) return; const d = e.clientY - y0; y0 = null; if (Math.abs(d) > 24) { moved = true; to(sizes[Math.min(2, Math.max(0, sizes.indexOf(p.dataset.size) + (d < 0 ? 1 : -1)))]); } });
+}
+
+async function start() {
+  document.documentElement.toggleAttribute('data-dark', theme() === 'dark');
+  let style;
+  [ntas, summary, style] = await Promise.all([data('nta'), data('summary'), loadStyle(theme() === 'dark')]);
+  map = createMap('map', style);
+  await new Promise(r => map.once('style.load', r));
+  bindPointer(); bindSearch(); bindTools(); bindSheet();
+  dark.addEventListener('change', () => { if (!document.documentElement.dataset.theme) retheme(); });
+  const open = async () => {
+    const s = parseHash(location.hash); ready = true;
+    const v = s.view?.split(',').map(Number);
+    const ok = v?.length >= 3 && v.every(Number.isFinite);
+    if (ok) map.jumpTo({ center: [v[0], v[1]], zoom: v[2], pitch: v[3] || 0, bearing: v[4] || 0 });
+    const at = s.at?.split(',').map(Number), vs = ntas.features.find(f => f.properties.nta === s.vs);
+    await activate(s.map, s, { keepView: ok });
+    if (at?.length === 2 && at.every(Number.isFinite)) { setPlace(at, null, false); if (vs) { compare = vs; afterPlace(); } }
+  };
+  addEventListener('hashchange', () => { open(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('table-dialog').open && document.activeElement !== $('find') && place) clearPlace(); });
+  await open();
+  // Small hook so tests and the console can drive the real app.
+  window.atlas = { map, layers, activate, set, setPlace, clearPlace, get ctx() { return ctx; }, get data() { return loaded; }, get place() { return place; } };
+}
+start().catch(e => { console.error(e); $('body').replaceChildren(h('p', { class: 'finding' }, 'The map could not start.'), h('p', { class: 'dim' }, e.message)); });
