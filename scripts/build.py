@@ -26,6 +26,7 @@ import numpy as np
 import shapely
 from shapely.geometry import shape, mapping
 
+from fetch import DEM_STEP
 from tiles import TileWriter, write_dots, write_points
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -638,12 +639,29 @@ def districts():
 
 # ---------- the land: height, surface, and bedrock ----------
 
-SURFACE = {"t": 0, "og": 1, "k": 1, "tm": 2, "bi": 3, "ls": 3, "ld": 3, "pm": 3, "af": 4, "r": 5}
-BEDROCK = {"Om": 0, "Oht": 0, "Ohr": 0, "f": 0, "y": 0, "Trb": 1, "Trs": 1, "Trp": 1, "OCi": 2, "Os": 3, "Km": 4, "Kr": 4, "Q": 5}
+SURFACE = ["t", "tm", "og", "k", "ls", "ld", "bi", "pm", "af", "r"]         # in the order the legend lists them, with related ones together
+BEDROCK = ["Om", "Oht", "Ohr", "f", "y", "OCi", "Os", "Trs", "Trb", "Trp", "Kr", "Km", "Q"]
+DEPTH_EDGES = [5, 15, 30, 45, 60]        # feet
+# Lakes with a depth in an official source: a spot inside each, the depth in feet used for its color, and the words shown.
+# State lake pages are at dec.ny.gov/places/, and the two Central Park figures are from the State's 2014 lake inventory.
+# Meadow and Willow share one outline; theirs is from the Gaia Institute's restoration study for Flushing Meadows.
+# Jerome Park is the gap between floor and highest water level in the City's Croton filter plant review (chapter 8.2).
+LAKES = {
+    "The Lake, Central Park": [(-73.97282, 40.77687), 6, "Up to 6 feet deep"],
+    "Harlem Meer": [(-73.95107, 40.7962), 5, "Up to 5 feet deep"],
+    "Prospect Park Lake": [(-73.96559, 40.65705), 7, "Up to about 7 feet deep"],
+    "Oakland Lake": [(-73.75975, 40.75863), 20, "Up to 20 feet deep"],
+    "Willowbrook Lake": [(-74.15804, 40.60553), 4.5, "Up to 4 or 5 feet deep"],
+    "Meadow Lake and Willow Lake": [(-73.83718, 40.72936), 4.5, "4 to 5 feet deep on average"],
+    "Kissena Lake": [(-73.80577, 40.74813), 4.5, "4 to 5 feet deep on average"],
+    "Van Cortlandt Lake": [(-73.8893, 40.89209), 6, "4 to 8 feet deep on average"],
+    "Golden Pond": [(-73.76478, 40.77116), 4, "About 4 feet deep"],
+    "Jerome Park Reservoir": [(-73.89704, 40.87641), (-73.89263, 40.88032), 25, "About 25 feet deep when full"],
+}
 CONTOUR_FEET, LAND_ZOOMS, WATER = 20, range(8, 13), -4
 
 
-def museum(name, groups, N):
+def museum(name, kinds, N):
     """One of the State Museum's geologic maps, cut to the city: an outline for each code, and its share of the land."""
     import shapefile
     from pyproj import CRS, Transformer
@@ -652,11 +670,12 @@ def museum(name, groups, N):
     to = Transformer.from_crs(CRS.from_wkt(part["prj"].read().decode()), 4326, always_xy=True)
     land, by = shapely.union_all(N), defaultdict(list)
     for s in shapefile.Reader(shp=part["shp"], dbf=part["dbf"], shx=part["shx"]).iterShapeRecords():
-        if s.record["MATERIAL"] in groups:
+        if s.record["MATERIAL"] in kinds:
             g = shapely.make_valid(shapely.transform(shape(s.shape.__geo_interface__), lambda c: np.column_stack(to.transform(c[:, 0], c[:, 1]))))
             if shapely.intersects(g, land):
                 by[s.record["MATERIAL"]].append(g)
-    codes = sorted(by)
+    codes = [c for c in kinds if c in by]
+    assert len(codes) == len(kinds), set(kinds) - set(codes)
     g = shapely.intersection(np.array([shapely.union_all(by[c]) for c in codes]), land)
     # The museum's shoreline is rougher than the City's, so some land falls in a gap. Give each piece to what it touches most.
     for gap in shapely.get_parts(land.difference(shapely.union_all(g))):
@@ -665,16 +684,111 @@ def museum(name, groups, N):
             i = int(np.argmax(np.where(near < 1e-9, shapely.area(shapely.intersection(g, gap.buffer(30 / KX))), -near)))
             g[i] = g[i].union(gap)
     area = metric_area(g)
-    feats = [{"type": "Feature", "id": i, "properties": {"c": c, "g": groups[c]}, "geometry": geo(shapely.simplify(s, 6 / KX))} for i, (c, s) in enumerate(zip(codes, g))]
-    share = [round(100 * float(sum(a for c, a in zip(codes, area) if groups[c] == k) / area.sum()), 1) for k in range(6)]
+    feats = [{"type": "Feature", "id": i, "properties": {"c": c, "g": i}, "geometry": geo(shapely.simplify(s, 6 / KX))} for i, (c, s) in enumerate(zip(codes, g))]
+    share = [round(100 * float(a / area.sum()), 2) for a in area]
     return {"type": "FeatureCollection", "features": feats}, share
 
 
-def land():
-    import contourpy, tifffile
+def height_tiles(folder, values, box, bounds, outside):
+    """Height pictures for the browser. Each color is a height in metres, as the 'terrarium' format has it."""
     from PIL import Image
     from scipy.ndimage import gaussian_filter, map_coordinates
-    from fetch import DEM_BLOCK, DEM_BOX, DEM_STEP
+    x0, y1 = box[0], box[3]
+    west, south, east, north = bounds
+    half, total, have = math.pi * 6378137, 0, {}
+    shutil.rmtree(folder, ignore_errors=True)
+    for z in LAND_ZOOMS:
+        px = 2 * half / 2 ** z / 512
+        src = gaussian_filter(values, px / DEM_STEP / 2.5) if px > 2 * DEM_STEP else values
+        (ax, ay), (bx, by) = [((lo + 180) / 360 * 2 ** z, (1 - math.asinh(math.tan(math.radians(la))) / math.pi) / 2 * 2 ** z) for lo, la in ((west, north), (east, south))]
+        have[z] = []
+        for tx in range(int(ax), int(bx) + 1):
+            for ty in range(int(ay), int(by) + 1):
+                mx, my = -half + (tx * 512 + np.arange(512) + .5) * px, half - (ty * 512 + np.arange(512) + .5) * px
+                r, c = np.meshgrid((y1 - my) / DEM_STEP - .5, (mx - x0) / DEM_STEP - .5, indexing="ij")
+                v = np.round((map_coordinates(src, [r, c], order=1, cval=outside) + 32768) * 4).astype(int)             # steps of a quarter metre
+                im = Image.fromarray(np.dstack([v >> 10, v >> 2 & 255, (v & 3) << 6]).astype("u1"))
+                p = folder / str(z) / str(tx) / f"{ty}.webp"
+                p.parent.mkdir(parents=True, exist_ok=True)
+                im.save(p, lossless=True, quality=100, method=6)
+                total += p.stat().st_size; have[z].append(f"{tx}/{ty}")
+    print(f"{folder.name}/".ljust(17) + f"{total / 1e6:6.2f} MB in {sum(map(len, have.values()))} tiles")
+
+
+def contour_lines(values, box, levels, least, clip=None):
+    """Lines of equal height (or depth), as one shape for each level. Pieces shorter than `least` metres are left out."""
+    import contourpy
+    H, W = values.shape
+    lon = lambda x: x / (math.pi * 6378137) * 180
+    lat = lambda y: np.degrees(2 * np.arctan(np.exp(y / 6378137)) - math.pi / 2)
+    lines, out = contourpy.contour_generator(box[0] + DEM_STEP * (np.arange(W) + .5), box[3] - DEM_STEP * (np.arange(H) + .5), values), []
+    for level in levels:
+        g = [shapely.LineString(np.column_stack([lon(c[:, 0]), lat(c[:, 1])])) for c in lines.lines(level) if len(c) > 25]
+        g = shapely.simplify(np.array(g), 7 / KX) if g else []
+        g = [q for s in (shapely.intersection(g, clip) if clip is not None and len(g) else g) for q in shapely.get_parts(s) if q.geom_type == "LineString" and q.length * KX > least]
+        if g:
+            out.append({"type": "Feature", "properties": {"ft": level}, "geometry": geo(shapely.MultiLineString(g))})
+    return {"type": "FeatureCollection", "features": out}
+
+
+def water(city):
+    """How deep the water is. The sea and tidal rivers come from NOAA's survey. Ponds and lakes have no survey, only a greatest depth for a few."""
+    import tifffile
+    from scipy.ndimage import gaussian_filter, label, median_filter
+    from fetch import DEM_BLOCK, SEA_BOX as box
+    side = DEM_BLOCK * DEM_STEP
+    sea = np.vstack([np.hstack([tifffile.imread(CACHE / f"sea_{r}_{c}.tif") for c in range((box[2] - box[0]) // side)]) for r in reversed(range((box[3] - box[1]) // side))]).astype("f4")
+    H, W = sea.shape
+    lon = np.degrees((box[0] + DEM_STEP * (np.arange(W) + .5)) / 6378137)
+    lat = np.degrees(2 * np.arctan(np.exp((box[3] - DEM_STEP * (np.arange(H) + .5)) / 6378137)) - math.pi / 2)
+
+    def cover(g):
+        g = shapely.union_all(g); shapely.prepare(g)
+        return np.vstack([shapely.contains_xy(g, lon, np.full(W, la)) for la in lat])
+
+    F = [(f["properties"]["feat_code"], " ".join((f["properties"]["name"] or "").split()), shapely.make_valid(shape(f["geometry"]))) for f in load("water.geojson")["features"] if f["geometry"]]
+    ours = cover([g for c, n, g in F if c in ("2620", "2630", "2660") or "CREEK" in n])
+    # Beyond the city, water is whatever lies below sea level and joins the sea. Streams well above sea level are not in the survey.
+    parts, _ = label((sea < -.3) & ~cover([city]))
+    joined = parts == np.argmax(np.bincount(parts.ravel())[1:]) + 1
+    wet = joined | (ours & (sea < 1))
+    depth = np.where(wet, np.minimum(sea, -.5), 0).astype("f4")           # the shallowest water still counts as water
+    bounds = [float(v) for v in (lon[0], lat[-1], lon[-1], lat[0])]
+    height_tiles(OUT / "depth", depth, box, bounds, 0)
+
+    known, ponds = {n: 0 for n in LAKES}, []
+    for code, name, g in F:
+        if code not in ("2600", "2610") or "CREEK" in name or float(metric_area(np.array([g]))[0]) < 400 or not shapely.intersects(g, city):
+            continue
+        at = shapely.point_on_surface(g)
+        hit = next((n for n, (*spots, _, _) in LAKES.items() if any(shapely.contains_xy(g, *q) for q in spots)), None)
+        p = {"n": hit or name_case(name)}
+        if hit:
+            known[hit] += 1
+            p |= {"d": LAKES[hit][-2], "s": LAKES[hit][-1]}
+        ponds.append({"type": "Feature", "properties": p, "geometry": geo(shapely.simplify(g, 2 / KX))})
+    assert all(known.values()), [n for n, k in known.items() if not k]
+
+    # A lone deep reading is more likely a bad sounding than a hole, so the deepest spot is judged after smoothing.
+    calm = median_filter(depth, 5)
+    k = int(np.argmin(np.where(ours, calm, 0)))
+    v = -sea[ours & wet] * 3.28084
+    feet = -gaussian_filter(depth, 2) * 3.28084
+    lines = contour_lines(feet, box, range(20, int(feet.max()), 20), 900)
+    return {"depth_bounds": [round(b, 4) for b in bounds], "depth_edges": DEPTH_EDGES, "depth_lines": lines, "ponds": {"type": "FeatureCollection", "features": ponds}}, {
+        "deep_ft": round(-float(calm.flat[k]) * 3.28084), "deep_at": [round(float(lon[k % W]), 4), round(float(lat[k // W]), 4)], "water_median_ft": round(float(np.median(v))),
+        "ponds": len(ponds), "ponds_known": len(LAKES)}
+
+
+def name_case(s):
+    s = s.title().replace("'S", "\u2019s")
+    return {"Reservoir": "Central Park Reservoir", "Ohrback Lake": "Ohrbach Lake"}.get(s, "" if s in ("Unset", "<Null>", "No Name", "Marsh", "Pond") else s)
+
+
+def land():
+    import tifffile
+    from scipy.ndimage import gaussian_filter
+    from fetch import DEM_BLOCK, DEM_BOX
     x0, y0, x1, y1 = DEM_BOX
     side = DEM_BLOCK * DEM_STEP
     dem = np.vstack([np.hstack([tifffile.imread(CACHE / f"dem_{r}_{c}.tif") for c in range((x1 - x0) // side)]) for r in reversed(range((y1 - y0) // side))]).astype("f4")
@@ -690,44 +804,20 @@ def land():
     dem = np.where((dem > -100) & (dem < 1000), dem, 0)
     feet = np.maximum(dem, 0) * 3.28084
 
-    # Height tiles. Each color is a height, as the 'terrarium' format has it. Water and New Jersey sit a little below zero, so they can be left clear.
-    flat, total, n = np.where(inside, np.maximum(dem, 0), WATER).astype("f4"), 0, 0
-    folder = OUT / "land"
-    shutil.rmtree(folder, ignore_errors=True)
-    west, south, east, north = city.bounds
-    for z in LAND_ZOOMS:
-        px = 2 * half / 2 ** z / 512
-        src = gaussian_filter(flat, px / DEM_STEP / 2.5) if px > 2 * DEM_STEP else flat
-        (ax, ay), (bx, by) = [((lo + 180) / 360 * 2 ** z, (1 - math.asinh(math.tan(math.radians(la))) / math.pi) / 2 * 2 ** z) for lo, la in ((west, north), (east, south))]
-        for tx in range(int(ax), int(bx) + 1):
-            for ty in range(int(ay), int(by) + 1):
-                mx, my = -half + (tx * 512 + np.arange(512) + .5) * px, half - (ty * 512 + np.arange(512) + .5) * px
-                r, c = np.meshgrid((y1 - my) / DEM_STEP - .5, (mx - x0) / DEM_STEP - .5, indexing="ij")
-                v = np.round((map_coordinates(src, [r, c], order=1, cval=WATER) + 32768) * 4).astype(int)             # steps of a quarter metre
-                im = Image.fromarray(np.dstack([v >> 10, v >> 2 & 255, (v & 3) << 6]).astype("u1"))
-                p = folder / str(z) / str(tx) / f"{ty}.webp"
-                p.parent.mkdir(parents=True, exist_ok=True)
-                im.save(p, lossless=True, quality=100, method=6)
-                total += p.stat().st_size; n += 1
-    print(f"land/            {total / 1e6:6.2f} MB in {n} tiles")
-
+    # Water and New Jersey sit a little below zero, so they can be left clear.
+    bounds = city.bounds
+    height_tiles(OUT / "land", np.where(inside, np.maximum(dem, 0), WATER).astype("f4"), DEM_BOX, bounds, WATER)
     smooth = gaussian_filter(feet, 2)
-    lines = contourpy.contour_generator(x0 + DEM_STEP * (np.arange(W) + .5), y1 - DEM_STEP * (np.arange(H) + .5), smooth)
-    contours = []
-    for level in range(CONTOUR_FEET, int(smooth[inside].max()) + 1, CONTOUR_FEET):
-        ls = [shapely.LineString(np.column_stack([lon_of(c[:, 0]), lat_of(c[:, 1])])) for c in lines.lines(level) if len(c) > 25]
-        g = shapely.intersection(shapely.simplify(np.array(ls), 7 / KX), city) if ls else []
-        g = [q for s in g for q in shapely.get_parts(s) if q.geom_type == "LineString" and q.length * KX > 250]
-        if g:
-            contours.append({"type": "Feature", "properties": {"ft": level}, "geometry": geo(shapely.MultiLineString(g))})
+    contours = contour_lines(smooth, DEM_BOX, range(CONTOUR_FEET, int(smooth[inside].max()) + 1, CONTOUR_FEET), 250, city)
+    sea, sea_facts = water(city)
     surface, s_share = museum("surficial", SURFACE, N)
     bedrock, b_share = museum("bedrock", BEDROCK, N)
     edges = [10, 25, 50, 100, 200]
     v = feet[inside]
     k = int(np.argmax(np.where(inside, feet, -1)))
-    write("land.json", {"zooms": [LAND_ZOOMS[0], LAND_ZOOMS[-1]], "bounds": [round(q, 4) for q in (west, south, east, north)], "edges": edges, "shares": [round(100 * float(np.mean(np.digitize(v, edges) == i)), 1) for i in range(6)],
-                        "contours": {"type": "FeatureCollection", "features": contours}, "surface": surface, "surface_pct": s_share, "bedrock": bedrock, "bedrock_pct": b_share})
-    return {"high_ft": round(float(feet.flat[k])), "high_at": [round(float(lon[k % W]), 4), round(float(lat[k // W]), 4)], "median_ft": round(float(np.median(v))), "low_pct": round(100 * float(np.mean(v < 10)), 1), "over200_pct": round(100 * float(np.mean(v >= 200)), 1)}
+    write("land.json", {"zooms": [LAND_ZOOMS[0], LAND_ZOOMS[-1]], "bounds": [round(q, 4) for q in bounds], "edges": edges, "shares": [round(100 * float(np.mean(np.digitize(v, edges) == i)), 1) for i in range(6)],
+                        "contours": contours, "surface": surface, "surface_pct": s_share, "bedrock": bedrock, "bedrock_pct": b_share} | sea)
+    return {"high_ft": round(float(feet.flat[k])), "high_at": [round(float(lon[k % W]), 4), round(float(lat[k // W]), 4)], "median_ft": round(float(np.median(v))), "low_pct": round(100 * float(np.mean(v < 10)), 1), "over200_pct": round(100 * float(np.mean(v >= 200)), 1)} | sea_facts
 
 
 # ---------- the 2027-2031 Streets Plan ----------

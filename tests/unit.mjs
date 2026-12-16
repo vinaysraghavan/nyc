@@ -4,6 +4,7 @@ import { categories, ramps, diverging } from '../js/core/colors.js';
 import { collections, layers, topics } from '../js/layers/index.js';
 import { nearest, far } from '../js/layers/streets-plan/shared.js';
 import { meaning } from '../js/layers/zoning.js';
+import { kinds } from '../js/layers/land.js';
 import { label, named } from '../js/layers/represent.js';
 import { radiusAt } from '../js/layers/pulse.js';
 
@@ -59,6 +60,8 @@ for (const [mode, set] of Object.entries(categories)) for (let i = 0; i < set.le
   t(`${mode} ${set[i]}/${set[j]} distinct`, gap(set[i], set[j]) >= 15, gap(set[i], set[j]));
   for (const m of [protan, deutan]) t(`${mode} ${set[i]}/${set[j]} distinct when color-blind`, gap(set[i], set[j], m) >= 8, gap(set[i], set[j], m));
 }
+// The geology map needs many colors at once, so its bar is a little lower. Lines between types and names on hover back the colors up.
+for (const [map, set] of Object.entries(kinds)) { const c = Object.entries(set); for (let i = 0; i < c.length; i++) for (let j = 0; j < i; j++) for (const [m, least] of [[null, 13], [protan, 8], [deutan, 8]]) { const g = gap(c[i][1][1], c[j][1][1], m); t(`${map} ${c[i][0]}/${c[j][0]} distinct`, g >= least, g); } }
 for (const [name, r] of Object.entries(ramps)) for (const mode of ['light', 'dark']) { const L = r[mode].map(c => lab(lin(c))[0]), s = mode === 'light' ? -1 : 1; t(`${name} ${mode} ramp is ordered by lightness`, L.every((v, i) => !i || s * (v - L[i - 1]) > .03), L.map(x => x.toFixed(2))); }
 t('diverging scales have five steps', diverging.light.length === 5 && diverging.dark.length === 5);
 

@@ -20,6 +20,7 @@ NYC, NYS = "https://data.cityofnewyork.us/resource/", "https://data.ny.gov/resou
 DCP = "https://services5.arcgis.com/GfwWNkhOj9bNBqoJ/arcgis/rest/services/"      # Department of City Planning
 CANOPY_TREES = "https://zenodo.org/api/records/14053441/files/Trees_Centroids_Crown_Objects_2021.gdb.zip/content"
 DEM_BOX, DEM_STEP, DEM_BLOCK = (-8268000, 4936000, -8204000, 5000000), 16, 1000      # web map metres; the step is about 12 metres on the ground
+SEA_BOX = (-8284000, 4920000, -8188000, 5016000)                                   # wider by one block, so the sea does not stop at the city line
 COUNTIES = {"005": "Bronx", "047": "Brooklyn", "061": "Manhattan", "081": "Queens", "085": "Staten Island"}
 ACS_TABLES = "B01003,B19001,B19013,B03002,B25070,B25044,B08301,B15003"
 COMPLAINTS = ["Noise - Residential", "HEAT/HOT WATER", "Illegal Parking", "Rodent", "Street Condition",
@@ -203,6 +204,14 @@ def main():
             get(f"dem_{row}_{col}.tif", "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage",
                 bbox=f"{x},{y},{x + side},{y + side}", bboxSR=3857, imageSR=3857, size=f"{DEM_BLOCK},{DEM_BLOCK}", format="tiff", pixelType="F32",
                 interpolation="RSP_BilinearInterpolation", f="image")
+    # the land under the water: NOAA's harbor and coast survey, on the same grid, and the City's outlines of its waters
+    x0, y0, x1, y1 = SEA_BOX
+    for row, y in enumerate(range(y0, y1, side)):
+        for col, x in enumerate(range(x0, x1, side)):
+            get(f"sea_{row}_{col}.tif", "https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_all/ImageServer/exportImage",
+                bbox=f"{x},{y},{x + side},{y + side}", bboxSR=3857, imageSR=3857, size=f"{DEM_BLOCK},{DEM_BLOCK}", format="tiff", pixelType="F32",
+                interpolation="RSP_BilinearInterpolation", f="image")
+    get("water.geojson", NYC + "pjs3-c3z5.geojson", limit=20000)
     get_museum("surficial.zip", "https://www.nysm.nysed.gov/sites/default/files/LowerHudson_Surficial_0.zip")
     get_museum("bedrock.zip", "https://www.nysm.nysed.gov/sites/default/files/LowerHudson_Bedrock.shp_.zip")
     get_museum("bedrock_legend.zip", "https://www.nysm.nysed.gov/sites/default/files/Bedrock_Master_Legend_0.zip")

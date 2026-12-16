@@ -29,7 +29,7 @@ today, under the letter shown.
 | **S** | How slow is my bus? | Route lines by speed + hour slider | The two directions sit side by side, since one is often slower. Slow stands out; fast recedes. |
 | **T** | Where can I find a restroom? | Dots + "nearest to me" lookup | A task, not a pattern, so the answer leads with the closest place and its hours. |
 | **U** | Who decides what happens here? | Overlapping districts + address lookup | One layer at a time keeps the map readable; the answer lists all five at once. Names disappear when a term ends, so the map cannot go quietly out of date. |
-| **V** | What is the ground beneath me? | Shaded relief, contours, 3D, and category maps | Elevation and geology share one map because each explains the other: the ridge across Brooklyn and Queens is where the ice stopped. |
+| **V** | What is the ground beneath me? | Shaded relief, water depth, contours, 3D, and category maps | Elevation and geology share one map because each explains the other: the ridge across Brooklyn and Queens is where the ice stopped. Each of the 23 rock and deposit types has its own color, more than other maps allow, so related types share a hue, thin lines divide them, and pointing at one names it. |
 
 ### From the Streets Plan
 

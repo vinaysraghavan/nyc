@@ -64,8 +64,8 @@ For more shapes than a browser can hold at once, write them as map tiles with `T
 `scripts/tiles.py` and add them with `ctx.tiles(id, folder, zoom, have)`. Only the tiles in view are downloaded. See `buildings()` in
 `scripts/build.py` and `js/layers/age.js`.
 
-For height, `ctx.heights(id, zooms, bounds)` adds the elevation tiles in `data/land/`, and `ctx.heightAt(lngLat, zoom)` returns feet above
-sea level at one spot. See `js/layers/land.js`.
+For height, `ctx.heights(id, zooms, bounds, folder)` adds the elevation tiles in `data/land/`, or water depth with the folder `'depth'`.
+`ctx.heightAt(lngLat, zoom, folder)` returns feet above sea level, or feet of water, at one spot. See `js/layers/land.js`.
 
 ## Grouping maps from one source
 

@@ -270,8 +270,13 @@ class DataTest(unittest.TestCase):
         for k in ("shares", "surface_pct", "bedrock_pct"):
             self.assertAlmostEqual(sum(d[k]), 100, delta=.5)
         self.assertEqual([f["properties"]["ft"] for f in d["contours"]["features"]][:5], [20, 40, 60, 80, 100])
+        self.assertEqual((len(d["surface"]["features"]), len(d["bedrock"]["features"])), (10, 13))
+        self.assertTrue(100 < s["deep_ft"] < 125 and in_city(*s["deep_at"]))
+        self.assertEqual(len({f["properties"]["n"] for f in d["ponds"]["features"] if "d" in f["properties"]}), s["ponds_known"])
+        for f in d["depth_lines"]["features"]:
+            self.assertEqual(f["properties"]["ft"] % 20, 0)
         z0, z1 = d["zooms"]
-        self.assertTrue(all(list((DATA / "land" / str(z)).glob("*/*.webp")) for z in range(z0, z1 + 1)))
+        self.assertTrue(all(list((DATA / k / str(z)).glob("*/*.webp")) for k in ("land", "depth") for z in range(z0, z1 + 1)))
 
     def test_evacuation_zones(self):
         self.assertEqual([f["properties"]["zone"] for f in load("evac")["features"]], [1, 2, 3, 4, 5, 6])
