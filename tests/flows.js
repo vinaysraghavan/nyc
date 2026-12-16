@@ -66,10 +66,13 @@ export async function run() {
   await a.activate('housing', { show: 'done', year: 2026 }); a.setPlace([-73.948, 40.746], null, true); check('housing map lists projects nearby', await until(() => /homes added within half a mile.+Long Island City.+gained/.test(says())), says());
   await a.activate('bus-speed', { route: 'all', hour: 15 }); a.setPlace([-73.9857, 40.7484], null, true); check('bus map ranks nearby routes', await until(() => /is slowest here, at \d\.\d mph/.test(says())), says());
   await a.activate('restrooms'); check('restroom map finds the nearest', await until(() => /away.+Next closest/.test(says())), says());
+  await a.activate('restrooms', { show: 'new' }); check('modular button finds a new unit', await until(() => /Modular.+Open the door/.test(says())), says());
   await a.activate('represent'); check('five districts, each with a link', await until(() => document.querySelectorAll('#profile .answer li a').length === 5), says());
   await a.activate('land'); check('land map gives height and rock', await until(() => /About \d+ feet above sea level.+Glacial till.+Manhattan Formation/.test(says())), says()); a.clearPlace();
   a.setPlace([-73.98565, 40.74844], null, true); await wait(2500); await a.activate('age'); check('a place carries over to the next map', await until(() => /Built (in|around) 193/.test($('#profile .answer b')?.textContent)), says()); a.clearPlace();
   await a.activate('land', { tilt: true }); check('hills tilt up in 3D', await until(() => a.map.getTerrain() && a.map.getPitch() > 50)); await a.activate('zoning'); check('and lie flat again afterward', await until(() => !a.map.getTerrain() && a.map.getPitch() < 1));
+  a.setPlace([-73.9712, 40.7745], null, true); await wait(2500); await a.activate('street-trees'); check('Central Park trees show up', await until(() => /Nearest tree.+There are \d\d+ trees/.test(says())), says()); a.clearPlace();
+  await a.activate('people'); for (const [z, n] of [[10, '20 people'], [13, '5 people'], [15.5, 'one person']]) { a.map.jumpTo({ center: [-73.948, 40.787], zoom: z }); check(`one dot is ${n} at zoom ${z}`, await until(() => document.querySelector('#panel, body').textContent.includes(`One dot is ${n}`) && a.map.queryRenderedFeatures({ layers: ['dots-8', 'dots-12', 'dots-14'] }).length > 10)); }
   await a.activate('people', { only: '2' }); click('#tools button[aria-label^="Switch"]'); await wait(2500);
   check('theme switch keeps the picked group', await until(() => a.ctx?.state.only === 2 && a.map.getLayer('dots-8'))); click('#tools button[aria-label^="Switch"]'); await wait(2500); await until(() => a.ctx);
   await Promise.all([a.activate('age'), a.activate('trees'), a.activate('crashes')]);

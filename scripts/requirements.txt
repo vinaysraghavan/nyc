@@ -8,6 +8,7 @@ pillow
 contourpy
 tifffile
 scipy
+pyogrio
 # only for scripts/streets_plan.py
 pymupdf
 scikit-image

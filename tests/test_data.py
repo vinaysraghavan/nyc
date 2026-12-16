@@ -97,10 +97,10 @@ class DataTest(unittest.TestCase):
 
     def test_dots_match_population(self):
         d, s = load("dots"), self.s["dots"]
-        self.assertLess(abs((s["n"] * d["per"] + s["unplaced"]) / self.s["city"]["pop"] - 1), 0.001)
+        self.assertLess(abs((s["n"] + s["unplaced"]) / self.s["city"]["pop"] - 1), 0.001)
         for g, n in enumerate(d["counts"]):
             self.assertAlmostEqual(100 * n / s["n"], self.s["city"]["race"][g], delta=0.5)
-        for z, have in d["tiles"].items():       # both zoom levels hold every dot, all inside the city
+        for z, have in d["tiles"].items():       # each set holds its share of the people, group by group, all inside the city
             files = {f"{p.parent.name}/{p.name.split('.')[0]}" for p in (DATA / "dots" / z).glob("*/*.pbf.gz")}
             self.assertEqual(files, set(have))
             counts = [0] * len(d["groups"])
@@ -112,7 +112,10 @@ class DataTest(unittest.TestCase):
                         lon = (x + px / 8192) / 2 ** int(z) * 360 - 180
                         lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (y + py / 8192) / 2 ** int(z)))))
                         self.assertTrue(in_city(lon, lat), (t, lon, lat))
-            self.assertEqual(counts, d["counts"])
+            per = d["per"][z]
+            self.assertLessEqual(abs(sum(counts) - s["n"] / per), 1)
+            for got, people in zip(counts, d["counts"]):
+                self.assertLess(abs(got * per / people - 1), .005 if per > 1 else 1e-9)
 
     def test_every_tree(self):
         d, s = load("trees"), self.s["street_trees"]
@@ -120,19 +123,26 @@ class DataTest(unittest.TestCase):
         for k in ("kinds", "sizes"):
             self.assertEqual(sum(d[k]), s["total"])
         far, near = d["tiles"]
-        seen = [0] * len(d["species"])
+        seen, park = [0] * len(d["species"]), 0
         for z, have in d["tiles"].items():
             files = {f"{p.parent.name}/{p.name.split('.')[0]}" for p in (DATA / "trees" / z).glob("*/*.pbf.gz")}
             self.assertEqual(files, set(have))
         for t in d["tiles"][near]:
             for _, p, g in read_features(DATA / "trees" / near / f"{t}.pbf.gz"):
+                if p["s"] == d["park"]["s"]:                                      # a scan of Central Park: height, but no kind or trunk
+                    park += 1
+                    self.assertEqual(p["g"], 35)
+                    self.assertTrue(8 <= p["d"] < 150, p)
+                    continue
                 seen[p["s"]] += 1
                 inches, size = p["d"], p["g"] % 6
                 self.assertEqual(p["g"] // 6, d["species"][p["s"]][2])            # color agrees with the name shown
                 self.assertEqual(size, 5 if not inches else sum(inches >= e for e in d["edges"]))
         self.assertEqual(seen, [x[3] for x in d["species"]])
+        self.assertEqual(park, d["park"]["n"])
+        self.assertGreater(park, 9000)
         drawn = sum(len(pts) for t in d["tiles"][far] for _, pts in read_dots(DATA / "trees" / far / f"{t}.pbf.gz"))
-        self.assertAlmostEqual(drawn / s["total"], 1 / d["share"], delta=0.005)
+        self.assertAlmostEqual(drawn / (s["total"] + park), 1 / d["share"], delta=0.005)
 
     def test_parks(self):
         d, s = load("parks"), self.s["parks"]
@@ -243,6 +253,8 @@ class DataTest(unittest.TestCase):
     def test_restrooms(self):
         r = load("restrooms")
         self.assertEqual(sum(x["s"] < 2 for x in r), self.s["restrooms"]["working"])
+        new = [x for x in r if x["new"]]
+        self.assertTrue(len(new) == self.s["restrooms"]["modular"] and all("Modular" in x["name"] for x in new))
         self.assertTrue(all(x["name"] and in_city(*x["ll"]) and (x["s"] < 2) == (not x["why"]) for x in r))
 
     def test_districts(self):

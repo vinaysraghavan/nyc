@@ -5,7 +5,7 @@
 
 No API keys needed. Change the PERIOD constants to move the site to newer data.
 """
-import datetime as dt, json, pathlib, subprocess, sys
+import datetime as dt, io, json, pathlib, shutil, subprocess, sys, time, zipfile
 import requests
 
 YEAR_START, YEAR_END = "2025-12-01", "2026-12-01"   # crashes, 311: twelve full months
@@ -18,6 +18,7 @@ HEADERS = {"User-Agent": "open-data-atlas-build/1.0"}
 CACHE = pathlib.Path(__file__).resolve().parent.parent / ".cache"
 NYC, NYS = "https://data.cityofnewyork.us/resource/", "https://data.ny.gov/resource/"
 DCP = "https://services5.arcgis.com/GfwWNkhOj9bNBqoJ/arcgis/rest/services/"      # Department of City Planning
+CANOPY_TREES = "https://zenodo.org/api/records/14053441/files/Trees_Centroids_Crown_Objects_2021.gdb.zip/content"
 DEM_BOX, DEM_STEP, DEM_BLOCK = (-8268000, 4936000, -8204000, 5000000), 16, 1000      # web map metres; the step is about 12 metres on the ground
 COUNTIES = {"005": "Bronx", "047": "Brooklyn", "061": "Manhattan", "081": "Queens", "085": "Staten Island"}
 ACS_TABLES = "B01003,B19001,B19013,B03002,B25070,B25044,B08301,B15003"
@@ -50,6 +51,59 @@ def get_museum(name, url):
     subprocess.run(["curl", "-sSfL", "-A", HEADERS["User-Agent"], "-o", str(tmp), url], check=True)
     tmp.rename(path)
     print(f"  got  {name}  {path.stat().st_size / 1e6:.1f} MB", flush=True)
+
+
+class Remote(io.RawIOBase):
+    """A file on a server, read a piece at a time, so a small part of a large archive can be taken without the rest."""
+
+    def __init__(self, url):
+        self.url, self.at = url, 0
+        self.size = int(requests.head(url, headers=HEADERS, allow_redirects=True, timeout=60).headers["Content-Length"])
+
+    def seekable(self): return True
+    def readable(self): return True
+    def tell(self): return self.at
+
+    def seek(self, to, whence=0):
+        self.at = to + (0, self.at, self.size)[whence]
+        return self.at
+
+    def readinto(self, buf):
+        end = min(self.size, self.at + len(buf))
+        if self.at >= end:
+            return 0
+        for wait in (2, 5, 15, 30, 60, None):
+            try:
+                r = requests.get(self.url, headers=HEADERS | {"Range": f"bytes={self.at}-{end - 1}"}, timeout=120)
+                if r.status_code == 206 and len(r.content) == end - self.at:
+                    break
+                why = f"HTTP {r.status_code}, {len(r.content)} bytes"
+            except requests.RequestException as e:
+                why = e
+            if wait is None:
+                raise OSError(f"{self.url}: {why}")
+            time.sleep(wait)
+        buf[:end - self.at] = r.content
+        self.at = end
+        return len(r.content)
+
+
+def get_canopy_trees():
+    """The tree points from The Nature Conservancy's 2021 laser scan: about 45 MB of a 2 GB archive. The crown outlines are skipped."""
+    path = CACHE / "canopy_trees.gdb"
+    if path.exists() and "--refresh" not in sys.argv:
+        return print(f"  have {path.name}")
+    tmp = CACHE / "canopy_trees.part"
+    for old in (tmp, path):
+        shutil.rmtree(old, ignore_errors=True)
+    tmp.mkdir()
+    with zipfile.ZipFile(io.BufferedReader(Remote(CANOPY_TREES), 4 << 20)) as zf:
+        for i in zf.infolist():
+            name = i.filename.rsplit("/", 1)[-1]
+            if name and not name.startswith(("a0000000a", "a0000000b")):        # the two layers of crown shapes
+                (tmp / name).write_bytes(zf.read(i))
+    tmp.rename(path)
+    print(f"  got  {path.name}", flush=True)
 
 
 def get_zoning(layer, field):
@@ -108,6 +162,7 @@ def main():
         group="complaint_type,lat,lon")
     get("trees.csv", NYC + "hn5i-inap.csv", limit=1500000, select="geometry,dbh,genusspecies",
         where="tpstructure='Full' and tpcondition!='Dead'")
+    get_canopy_trees()                                           # Central Park is missing from the City's list
     get("pluto.csv", NYC + "64uk-42ks.csv", limit=1500000,
         select="latitude,longitude,yearbuilt,numbldgs,unitsres,numfloors,landuse")
     get("buildings.csv", NYC + "5zhs-2jue.csv", limit=2000000,   # about a million outlines, so this one is slow

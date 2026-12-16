@@ -3,6 +3,7 @@
     .venv/bin/python scripts/build.py         # everything
     .venv/bin/python scripts/build.py plan       # only the Streets Plan maps
     .venv/bin/python scripts/build.py buildings  # only the building age map
+    .venv/bin/python scripts/build.py dots       # only who lives where
     .venv/bin/python scripts/build.py trees      # only the map of every city tree
     .venv/bin/python scripts/build.py parks      # only the park map
     .venv/bin/python scripts/build.py zoning     # only the zoning map
@@ -16,7 +17,7 @@
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
 """
-import csv, datetime as dt, io, json, math, pathlib, re, sys, zipfile
+import csv, datetime as dt, io, json, math, pathlib, re, shutil, sys, zipfile
 from collections import Counter, defaultdict
 from itertools import islice
 
@@ -33,8 +34,7 @@ SQM_PER_SQMI = 2_589_988
 LAT0 = 40.72
 KX, KY = 111_320 * math.cos(math.radians(LAT0)), 110_950   # metres per degree near NYC
 MIN_POP = 1000            # below this, survey rates are too shaky to color
-PEOPLE_PER_DOT = 20
-DOT_ZOOMS = [8, 12]         # one set of dot tiles for the citywide view, and a sharper one for close up
+DOT_STEPS = {8: 20, 12: 5, 14: 1}     # tile zoom: people per dot. Each set keeps every dot of the one before it.
 rng = np.random.default_rng(2026)
 
 INCOME_EDGES = [0, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 75, 100, 125, 150, 200]   # $ thousands
@@ -200,6 +200,7 @@ def people_dots(tract_geom, tract_ids, data):
     for j, t in enumerate(locate(tract_geom, at[:, 0], at[:, 1]).tolist()):
         if t >= 0:
             by_tract[t].append(j)
+    rng = np.random.default_rng(2026)
     lots, group, carry, no_homes = [], [], [0.0] * len(GROUPS), 0
     for t in sorted(range(len(tract_ids)), key=lambda t: tract_ids[t]):
         if tract_ids[t] not in data:
@@ -210,7 +211,7 @@ def people_dots(tract_geom, tract_ids, data):
             continue
         here = np.array(by_tract[t])
         for g, people in enumerate(race(e)):
-            carry[g] += people / PEOPLE_PER_DOT      # carry remainders so totals stay right
+            carry[g] += people      # carry remainders so totals stay right
             k = int(carry[g]); carry[g] -= k
             lots.append(rng.choice(here, k, p=units[here] / units[here].sum())); group += [g] * k
     lots, group = np.concatenate(lots), np.array(group)
@@ -248,12 +249,14 @@ def people_dots(tract_geom, tract_ids, data):
         n += len(g)
 
     tiles, size = {}, 0
-    for z in DOT_ZOOMS:
-        tiles[z], b = write_dots(OUT / "dots", "dots", xy[:, 0], xy[:, 1], group, z, rng)
+    shutil.rmtree(OUT / "dots", ignore_errors=True)
+    for z, per in DOT_STEPS.items():
+        # People are in order of tract, then group, so taking every nth one keeps each tract and group in proportion.
+        tiles[z], b = write_dots(OUT / "dots", "dots", xy[::per, 0], xy[::per, 1], group[::per], z, rng)
         size += b
     print(f"dots/            {size / 1e6:6.2f} MB in {sum(map(len, tiles.values()))} tiles")
-    write("dots.json", {"groups": GROUPS, "per": PEOPLE_PER_DOT, "counts": np.bincount(group).tolist(), "tiles": tiles})
-    return {"per": PEOPLE_PER_DOT, "n": len(group), "unplaced": round(no_homes), "in_buildings": round(100 * float((spot >= 0).mean()), 1)}
+    write("dots.json", {"groups": GROUPS, "per": DOT_STEPS, "counts": np.bincount(group).tolist(), "tiles": tiles})
+    return {"n": len(group), "unplaced": round(no_homes), "in_buildings": round(100 * float((spot >= 0).mean()), 1)}
 
 
 # ---------- when every building was built ----------
@@ -319,7 +322,25 @@ def species(s):
     return latin, {"Ginkgo biloba": "Ginkgo"}.get(latin, common)      # the City calls it "maidenhair tree"
 
 
+def central_park_trees(lon, lat):
+    """Trees in Central Park seen by a laser scan from the air, leaving out those the City already lists. Returns positions and heights in feet."""
+    import pyogrio
+    from pyproj import Transformer
+    park = max((f for f in load("parks.geojson")["features"] if f["properties"]["signname"] == "Central Park"), key=lambda f: num(f["properties"]["acres"]))
+    park = shapely.make_valid(shape(park["geometry"]))
+    box = Transformer.from_crs(4326, 2263, always_xy=True).transform_bounds(*park.bounds)
+    _, _, g, (feet, _) = pyogrio.raw.read(CACHE / "canopy_trees.gdb", layer="treecentroids_2021_nyc", columns=["Height", "Radius"], bbox=box)
+    c = shapely.get_coordinates(shapely.from_wkb(g))
+    c = np.column_stack(Transformer.from_crs(2263, 4326, always_xy=True).transform(c[:, 0], c[:, 1]))
+    keep = shapely.contains_xy(park, c[:, 0], c[:, 1]) & (feet >= 8)
+    c, feet = c[keep], feet[keep]
+    _, gap = shapely.STRtree(shapely.points(np.column_stack([lon, lat]) * [KX, KY])).query_nearest(shapely.points(c * [KX, KY]), return_distance=True, all_matches=False)
+    new = gap > 5
+    return c[new], np.round(feet[new]).astype(int)
+
+
 def every_tree():
+    rng = np.random.default_rng(2026)
     lon, lat, inches, latin, common = [], [], [], [], defaultdict(Counter)
     for r in rows("trees.csv"):
         x, y = r["geometry"][6:-1].split()
@@ -336,14 +357,20 @@ def every_tree():
     kind = np.array([k for _, _, k, _ in listed])[s]
     size = np.where(inches == 0, 5, np.digitize(inches, TRUNK_EDGES))       # 5 means not recorded
     far, near = TREE_ZOOMS
+    total, counts = len(s), (np.bincount(kind, minlength=5).tolist(), np.bincount(size, minlength=6).tolist())
+    # Central Park's trees come from a scan, so each has a height in place of a kind and a trunk. They get a number of their own.
+    cp, feet = central_park_trees(lon, lat)
+    more = np.full(len(cp), 1)
+    lon, lat = np.r_[lon, cp[:, 0]], np.r_[lat, cp[:, 1]]
+    kind, size, s, wide = np.r_[kind, more * 5], np.r_[size, more * 5], np.r_[s, more * len(listed)], np.r_[inches, feet]
     some = rng.random(len(s)) < 1 / TREE_SHARE
     tiles = {}
     tiles[far], a = write_dots(OUT / "trees", "trees", lon[some], lat[some], kind[some] * 6 + size[some], far, rng)
-    tiles[near], b = write_points(OUT / "trees", "trees", lon, lat, {"g": kind * 6 + size, "s": s, "d": inches}, near, rng)
+    tiles[near], b = write_points(OUT / "trees", "trees", lon, lat, {"g": kind * 6 + size, "s": s, "d": wide}, near, rng)
     print(f"trees/           {(a + b) / 1e6:6.2f} MB in {sum(map(len, tiles.values()))} tiles ({a / 1e6:.2f} MB for the citywide view)")
-    write("trees.json", {"species": listed, "kinds": np.bincount(kind, minlength=5).tolist(), "sizes": np.bincount(size, minlength=6).tolist(),
+    write("trees.json", {"species": listed, "kinds": counts[0], "sizes": counts[1], "park": {"s": len(listed), "n": len(cp)},
                          "edges": TRUNK_EDGES, "share": TREE_SHARE, "tiles": tiles})
-    return {"total": len(s), "species": len(names), "median": int(np.median(inches[inches > 0]))}
+    return {"total": total, "central_park": len(cp), "central_park_ft": int(np.median(feet)), "species": len(names), "median": int(np.median(inches[inches > 0]))}
 
 
 # ---------- parks ----------
@@ -566,14 +593,14 @@ def restrooms():
     for r in load("restrooms.json"):
         state = 2 if r["status"] != "Operational" else 1 if r.get("open") == "Seasonal" else 0         # 0 open all year, 1 part of the year, 2 closed
         out.append({"name": " ".join(r["facility_name"].split()), "kind": r.get("location_type", ""), "ll": [round(num(r["longitude"]), 5), round(num(r["latitude"]), 5)], "s": state,
-                    "hours": "; ".join(" ".join(x.split()) for x in r.get("hours_of_operation", "").splitlines() if x.strip()), "ada": r.get("accessibility", ""), "baby": int(yes(r.get("changing_stations"))), "why": r["status"] if state == 2 else ""})
+                    "hours": "; ".join(" ".join(x.split()) for x in r.get("hours_of_operation", "").splitlines() if x.strip()), "ada": r.get("accessibility", ""), "baby": int(yes(r.get("changing_stations"))), "why": r["status"] if state == 2 else "", "new": int(r.get("operator") == "Throne Labs")})
     out = [r for r in out if -74.3 < r["ll"][0] < -73.65 and 40.45 < r["ll"][1] < 40.95]
     write("restrooms.json", out)
     ok = [r for r in out if r["s"] < 2]
     H = np.array([(num(r["longitude"]), num(r["latitude"]), num(r["unitsres"])) for r in rows("lot_homes.csv") if r["latitude"]])
     pts = shapely.points(np.array([r["ll"] for r in ok]) * [KX, KY])
     _, d = shapely.STRtree(pts).query_nearest(shapely.points(H[:, :2] * [KX, KY]), return_distance=True, all_matches=False)
-    return {"n": len(out), "working": len(ok), "closed": len(out) - len(ok), "seasonal": sum(r["s"] == 1 for r in ok), "accessible": sum(r["ada"] == "Fully Accessible" for r in ok),
+    return {"n": len(out), "working": len(ok), "closed": len(out) - len(ok), "seasonal": sum(r["s"] == 1 for r in ok), "modular": sum(r["new"] for r in out), "accessible": sum(r["ada"] == "Fully Accessible" for r in ok),
             "parks": sum(r["kind"] == "Park" for r in ok), "near_pct": round(100 * float(H[d < 402, 2].sum() / H[:, 2].sum()), 1)}
 
 
@@ -666,7 +693,6 @@ def land():
     # Height tiles. Each color is a height, as the 'terrarium' format has it. Water and New Jersey sit a little below zero, so they can be left clear.
     flat, total, n = np.where(inside, np.maximum(dem, 0), WATER).astype("f4"), 0, 0
     folder = OUT / "land"
-    import shutil
     shutil.rmtree(folder, ignore_errors=True)
     west, south, east, north = city.bounds
     for z in LAND_ZOOMS:
@@ -792,9 +818,20 @@ def streets_plan():
 EXTRAS = [lead, housing, buses, restrooms, districts, land]
 
 
+def tracts():
+    """Census tracts: their shapes and their numbers."""
+    tr = load("tracts.geojson")["features"]
+    return shapely.make_valid(np.array([shape(f["geometry"]) for f in tr])), [f["properties"]["geoid"] for f in tr]
+
+
+def dots():
+    geoms, ids = tracts()
+    return people_dots(geoms, ids, acs()[0])
+
+
 def main():
     OUT.mkdir(exist_ok=True)
-    only = {"plan": ("plan", streets_plan), "buildings": ("age", buildings), "trees": ("street_trees", every_tree), "parks": ("parks", parks), "zoning": ("zoning", zoning)} | {f.__name__: (f.__name__, f) for f in EXTRAS}
+    only = {"plan": ("plan", streets_plan), "buildings": ("age", buildings), "trees": ("street_trees", every_tree), "parks": ("parks", parks), "zoning": ("zoning", zoning)} | {f.__name__: (f.__name__, f) for f in [dots, *EXTRAS]}
     only = only.get("".join(sys.argv[1:]))
     if only:
         summary = json.loads((OUT / "summary.json").read_text())
@@ -811,8 +848,7 @@ def main():
 
     tr = load("tracts.geojson")["features"]
     tract_nta = {f["properties"]["geoid"]: index[f["properties"]["nta2020"]] for f in tr}
-    tract_geom = shapely.make_valid(np.array([shape(f["geometry"]) for f in tr]))
-    tract_ids = [f["properties"]["geoid"] for f in tr]
+    tract_geom, tract_ids = tracts()
 
     data, release = acs()
     summary["acs"] = release["name"]
