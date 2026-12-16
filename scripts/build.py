@@ -10,6 +10,7 @@
     .venv/bin/python scripts/build.py lead       # only lead pipes (buildings must be built first)
     .venv/bin/python scripts/build.py housing    # only new housing
     .venv/bin/python scripts/build.py buses      # only bus speeds
+    .venv/bin/python scripts/build.py schools    # only schools and colleges
     .venv/bin/python scripts/build.py restrooms  # only public restrooms
     .venv/bin/python scripts/build.py districts  # only political districts
     .venv/bin/python scripts/build.py land       # only elevation and geology
@@ -605,6 +606,173 @@ def restrooms():
             "parks": sum(r["kind"] == "Park" for r in ok), "near_pct": round(100 * float(H[d < 402, 2].sum() / H[:, 2].sum()), 1)}
 
 
+# ---------- schools ----------
+
+# Campuses the federal list leaves out because it counts only the main one. Found in the City's list by name, then given a fuller one.
+BRANCHES = {"LONG ISLAND UNIV-BROOKLYN CAMPUS": "Long Island University, Brooklyn", "CORNELL UNIVERSITY-CORNELNYC TECH": "Cornell Tech", "MERCY UNIV.-MANHATTAN CAMPUS": "Mercy University, Manhattan",
+            "MERCY UNIVERSITY-BRONX CAMPUS": "Mercy University, Bronx", "ST. JOHN'S UNIVERSITY MANHATTAN": "St. John’s University, Manhattan", "NY INST TECH-MANHATTAN CAMPUS": "New York Institute of Technology, Manhattan",
+            "DAEMEN UNIVERSITY-BROOKLYN BRANCH": "Daemen University, Brooklyn", "TOURO UNIVERSITY - FLATBUSH": "Touro University, Flatbush", "TOURO UNIVERSITY - HARLEM": "Touro University, Harlem",
+            "TOURO UNIVERSITY - KEW GARDENS": "Touro University, Kew Gardens Hills", "BORICUA COLLEGE - BRONX": "Boricua College, Bronx", "BORICUA COLLEGE - BROOKLYN": "Boricua College, Brooklyn",
+            "NYU SCHOOL OF MEDICINE": "NYU Grossman School of Medicine", "CUNY SCHOOL OF PROFESSIONAL STUDIES": "CUNY School of Professional Studies"}
+# Names the State's count and the location lists spell differently.
+SPELLED = {"CONGREGATION DARKEI AVOS SANZ OF BP": "CONG DARKEI AVOS SANZ OF BP", "TALMUD TORAH TIFERES YECHIEL": "TALMUD TORAH TIFERES YECHIEL D'ALEKSANDER INC",
+           "MARILYN DAVID IVDU UP GIRLS SCHOOL": "MARILYN DAVID IVDU UPPER GIRLS SCHOO"}
+COUNTY = {"NEW YORK": "MANHATTAN", "KINGS": "BROOKLYN", "QUEENS": "QUEENS", "BRONX": "BRONX", "RICHMOND": "STATEN ISLAND"}
+SIZES = {"1": "Under 1,000 students", "2": "1,000 to 4,999 students", "3": "5,000 to 9,999 students", "4": "10,000 to 19,999 students", "5": "20,000 students or more"}
+
+
+def sheet(path, n):
+    """Rows of one sheet in an Excel file, as {column letter: text}."""
+    import html
+    with zipfile.ZipFile(path) as z:
+        words = ["".join(html.unescape(t) for t in re.findall(r"<t[^>]*>([^<]*)</t>", s)) for s in re.findall(r"<si>(.*?)</si>", z.read("xl/sharedStrings.xml").decode(), re.S)]
+        for row in re.findall(r"<row[^>]*>(.*?)</row>", z.read(f"xl/worksheets/sheet{n}.xml").decode(), re.S):
+            yield {c: words[int(v)] if 't="s"' in kind else v for c, kind, v in re.findall(r'<c r="([A-Z]+)\d+"([^>]*?)><v>([^<]*)</v></c>', row)}
+
+
+def school_name(s):
+    """PS 183 ROBERT L STEVENSON -> PS 183 Robert L Stevenson"""
+    s = " ".join(s.split())
+    s = re.sub(r"^(.*?)\s*\(THE\)$", r"THE \1", s)
+    s = re.sub(r"^THE (?=(PS|IS|MS|JHS|HS)\b)", "", s)
+    s = re.sub(r"\bACAD$", "ACADEMY", s)
+    if s != s.upper():
+        return s.replace("'", "’")
+    keep = r"PS|IS|MS|HS|JHS|CS|NYC|NY|UN|II|III|IV|VI|VII|VIII|KIPP|BASIS|STEM|STEAM|SAR|AHRC|UCP|YAI|IVDU|BECEC|LEEP|UTA|HAFTR|SI|BP|ES|[A-Z]?\d+[A-Z]?|[B-DF-HJ-NP-TV-XZ]{1,3}"
+    out = []
+    for i, w in enumerate(re.split(r"([\s/\-(),.]+)", s)):
+        if re.fullmatch(keep, w) and w not in ("ST", "DR", "MT", "MR", "MRS", "JR", "FT", "SR"):
+            out.append(w)
+        elif i and w in ("OF", "THE", "AND", "FOR", "IN", "AT", "ON", "TO", "BY", "WITH") and out[-1] == " ":
+            out.append(w.lower())
+        else:
+            w = w.capitalize()
+            w = re.sub(r"^(O|D)'([a-z])", lambda m: m[1] + "'" + m[2].upper(), w)
+            out.append(re.sub(r"^Mc([a-z])", lambda m: "Mc" + m[1].upper(), w))
+    return "".join(out).replace("'", "’")
+
+
+def schools():
+    """Every school and college, with who runs it, its grades, and how many students it has.
+    t: 0 district or other public, 1 charter, 2 private. lo and hi are grades, with 0 for kindergarten. Colleges have neither."""
+    plain = lambda s: re.sub(r"[^A-Z0-9]", "", s.upper())
+    out, kids = [], np.zeros((3, 3), int)                                     # students by type, then K-5, 6-8, 9-12
+    band = lambda c: np.array([sum(c[0:6]), sum(c[6:9]), sum(c[9:13])])
+    grade = {"PK": 0, "KG": 0} | {f"{i:02}": i for i in range(1, 13)}
+    for f in load("schools_public.json")["features"]:
+        a = f["attributes"]
+        if a["SY_STATUS_TEXT"] == "Inactive" or a["VIRTUAL"] == "Full Virtual" or a["TOTAL"] <= 0:
+            continue
+        c = [max(0, a[k] or 0) for k in ["KG"] + [f"G{i:02}" for i in range(1, 13)]]
+        t = int(a["CHARTER_TEXT"] == "Yes")
+        kids[t] += band(c)
+        r = {"name": school_name(a["SCH_NAME"]), "at": school_name(a["LSTREET1"]), "ll": [a["LONCOD"], a["LATCOD"]], "t": t, "n": sum(c) + max(0, a["UG"] or 0)}
+        if a["GSLO"] in grade:
+            r |= {"lo": grade[a["GSLO"]], "hi": grade[a["GSHI"]]}
+        else:
+            r |= {"lo": 0, "hi": 12, "un": 1}                                 # one school lists no grades
+        if a["SCHOOL_TYPE_TEXT"].startswith("Special"):
+            r["sp"] = 1
+        out.append(r)
+
+    spots, federal = defaultdict(list), {}
+    city = load("schools_city.json")
+    for r in city:
+        if "NON-PUBLIC" in r["facsubgrp"] or "PRIVATE" in r["factype"]:
+            spots[plain(r["facname"]), r["boro"]].append(r)
+    for f in load("schools_private_at.json")["features"]:
+        a = f["attributes"]
+        federal[plain(a["NAME"]), {"NEW YORK": "MANHATTAN"}.get(a["CITY"], a["CITY"])] = a
+    groups, lost, total = defaultdict(list), [], 0
+    for r in list(sheet(CACHE / "schools_private.xlsx", 2))[1:]:
+        if r["B"] not in COUNTY:
+            continue
+        v = lambda col: int(float(r.get(col) or 0))
+        c = [v("H") + v("I")] + [v(x) for x in "JKLMNOQRSTUV"]
+        n = sum(c) + v("P") + v("W")
+        if not n:
+            continue                                                          # nursery schools
+        total += 1
+        kids[2] += band(c)
+        have = [i for i, x in enumerate(c) if x] or ([0, 8] if v("P") and not v("W") else [9, 12] if v("W") and not v("P") else [0, 12])
+        s = {"name": school_name(r["E"]), "t": 2, "n": n, "lo": have[0], "hi": have[-1], "who": r["F"], "district": int(r["D"][2:4])} | ({} if any(c) else {"un": 1})
+        groups[plain(SPELLED.get(r["E"], r["E"])), COUNTY[r["B"]]].append(s)
+    for key, group in groups.items():
+        free = list(spots.get(key, []))
+        # Schools with the same name: try the one in the right school district first, then the one the City says teaches those grades.
+        fit = lambda s, f: (int(f["schooldist"]) == s["district"], ("HIGH" in f["factype"]) == (s["lo"] >= 9), ("MIDDLE" in f["factype"]) == (5 <= s["lo"] < 9))
+        if len(free) > 1 and len(group) > 1:
+            ranks = [[fit(s, f) for f in free] for s in group]
+            if any(r.count(max(r)) > 1 for r in ranks):
+                print("  same name, cannot tell apart:", key, [(s["lo"], s["hi"], s["n"]) for s in group], [f["address"] for f in free])
+        for s in group:
+            if free:
+                f = max(free, key=lambda f: fit(s, f)) if key[0] != "DALTONSCHOOL" else next(f for f in free if ("91" in f["address"]) == (s["hi"] < 6))   # Dalton's youngest are on 91st Street
+                if len(free) > 1 or len(group) == 1 or len(spots[key]) == len(group):
+                    free.remove(f)
+                s |= {"at": school_name(f.get("address", "")), "ll": [num(f["longitude"]), num(f["latitude"])]}
+            elif key in federal and len(group) == 1:
+                s |= {"at": school_name(federal[key]["STREET"]), "ll": [federal[key]["LON"], federal[key]["LAT"]]}
+            else:
+                lost.append((s["name"], s["n"]))
+                continue
+            del s["district"]
+            s["who"] = faith(s["who"])
+            out.append(s)
+    print("  private schools with no address found:", len(lost), sum(n for _, n in lost), lost)
+
+    with zipfile.ZipFile(CACHE / "colleges.zip") as z:
+        facts = {r["UNITID"]: r for r in csv.DictReader(io.StringIO(z.read("HD2024.csv").decode("utf-8-sig", "replace")))}
+    for f in load("colleges.json")["features"]:
+        a = f["attributes"]
+        r = facts.get(a["UNITID"][:6])
+        if not r or r["DEGGRANT"] != "1" or r["SECTOR"] == "0":
+            continue                                                          # trade schools that give no degrees, and CUNY's head office
+        main = len(a["UNITID"]) == 6
+        out.append({"name": school_name(a["NAME"]), "at": a["STREET"] if len(a["STREET"]) > 2 else r["ADDR"], "ll": [a["LON"], a["LAT"]], "t": 0 if r["CONTROL"] == "1" else 2, "col": 2 if r["ICLEVEL"] == "2" else 4}
+                   | ({"size": SIZES[r["INSTSIZE"]]} if main and r["INSTSIZE"] in SIZES else {}) | ({"profit": 1} if r["CONTROL"] == "3" else {}))
+    for r in city:
+        if r["facname"] in BRANCHES:
+            out.append({"name": BRANCHES[r["facname"]], "at": school_name(r.get("address", "")), "ll": [num(r["longitude"]), num(r["latitude"])], "t": 0 if "CUNY" in r["factype"] else 2, "col": 4})
+
+    for s in out:
+        s["ll"] = [round(x, 5) for x in s["ll"]]
+        if "col" in s:
+            s["k"] = 4
+        else:
+            s["e"] = int(s["lo"] <= 4 or s["hi"] <= 5)
+            s["h"] = int(s["hi"] >= 9)
+            s["m"] = int(s["lo"] <= 8 and s["hi"] >= 7 or s["lo"] >= 5 and s["hi"] == 6)
+            s["k"] = 3 if s["e"] and s["h"] else 2 if s["h"] else 0 if s["e"] else 1    # the shape on the map
+    assert all(-74.3 < s["ll"][0] < -73.65 and 40.45 < s["ll"][1] < 40.95 for s in out)
+    # Many schools share a building. Set them side by side, about 20 metres apart, so each can be seen and picked.
+    shared, same = defaultdict(list), 0
+    for s in sorted(out, key=lambda s: (s["k"], s["t"], s["name"])):
+        shared[tuple(round(x, 4) for x in s["ll"])].append(s)
+    for group in shared.values():
+        if len(group) > 1:
+            same += sum(s["k"] < 4 for s in group)
+            for i, s in enumerate(group):
+                turn, r = 2 * math.pi * i / len(group), 11 / math.sin(math.pi / len(group))
+                s["ll"] = [round(s["ll"][0] + r * math.cos(turn) / KX, 5), round(s["ll"][1] + r * math.sin(turn) / KY, 5)]
+    out.sort(key=lambda s: (s["k"], s["t"], s["name"], s["ll"]))
+    write("schools.json", out)
+    k12, col = [s for s in out if s["k"] < 4], [s for s in out if s["k"] == 4]
+    share = lambda v: [round(100 * float(x) / float(v.sum()), 1) for x in v]
+    everyone = [sum(s["n"] for s in k12 if s["t"] == t) for t in range(3)]
+    return {"k12": len(k12), "by": [sum(s["t"] == t for s in k12) for t in range(3)], "students": everyone, "pct": share(np.array(everyone)), "pct_by": [share(kids[:, i]) for i in range(3)],
+            "colleges": len(col), "colleges_private": sum(s["t"] == 2 for s in col), "lost": len(lost), "shared": same}
+
+
+def faith(s):
+    """The State's affiliation labels, in everyday words."""
+    s = s.upper()
+    for word, say in (("CATHOLIC", "Catholic"), ("JEWISH", "Jewish"), ("ISLAMIC", "Islamic"), ("MUSLIM", "Islamic"), ("GREEK", "Greek Orthodox"), ("LUTHERAN", "Lutheran"), ("EPISCOPAL", "Episcopal"), ("ADVENTIST", "Seventh-day Adventist"), ("BAPTIST", "Baptist"), ("CHRISTIAN", "Christian")):
+        if word in s:
+            return say
+    return ""
+
+
 # ---------- political districts ----------
 
 def districts():
@@ -905,7 +1073,7 @@ def streets_plan():
             "landings": len(L["landings"]["features"])}
 
 
-EXTRAS = [lead, housing, buses, restrooms, districts, land]
+EXTRAS = [lead, housing, buses, restrooms, schools, districts, land]
 
 
 def tracts():

@@ -8,7 +8,7 @@ class El {
   append(...k) { this.children.push(...k); } replaceChildren(...k) { this.children = k; } addEventListener(t, f) { this.on[t] = f; }
   get textContent() { return this.children.map(c => c instanceof El ? c.textContent : String(c)).join(' '); } set textContent(v) { this.children = [v]; }
   all(f, o = []) { if (f(this)) o.push(this); for (const c of this.children) if (c instanceof El) c.all(f, o); return o; }
-  getContext() { return { beginPath() {}, arc() {}, fill() {}, moveTo() {}, lineTo() {}, stroke() {}, getImageData: () => ({}) }; }
+  getContext() { return { beginPath() {}, closePath() {}, arc() {}, fill() {}, moveTo() {}, lineTo() {}, stroke() {}, getImageData: () => ({}) }; }
 }
 globalThis.document = { createElement: t => new El(t), createElementNS: (_, t) => new El(t), getElementById: () => new El('div'), documentElement: new El('html'), querySelector: () => null, body: new El('body') };
 globalThis.window ??= globalThis; globalThis.innerWidth = 1200; globalThis.innerHeight = 800;
@@ -22,7 +22,7 @@ const walk = (x, f) => { f(x); if (Array.isArray(x)) x.forEach(y => walk(y, f));
 
 const nta = json('nta'), summary = json('summary');
 const places = [[-73.9442, 40.6782], [-73.9857, 40.7484], [-74.15, 40.58], [-73.9654, 40.7829]].map(ll => ({ ll, label: null, nta: nta.features.find(f => contains(f.geometry, ll)) || null }));
-for (const theme of ['light', 'dark']) for (const l of layers.filter(l => collections.some(c => c.id === l.topic) || ['people', 'street-trees', 'lead', 'housing', 'bus-speed', 'restrooms', 'represent', 'land'].includes(l.id))) {
+for (const theme of ['light', 'dark']) for (const l of layers.filter(l => collections.some(c => c.id === l.topic) || ['people', 'street-trees', 'lead', 'housing', 'bus-speed', 'restrooms', 'school-finder', 'represent', 'land'].includes(l.id))) {
   const id = `${theme} ${l.id}`, sources = {}, drawn = {}, images = new Set(), hovers = [];
   const map = { setPaintProperty: (i, k, v) => { if (!drawn[i]) throw new Error(`no layer ${i}`); walk(v, x => { if (x === undefined || Number.isNaN(x)) throw new Error(`bad ${i} ${k}`); }); drawn[i].paint[k] = v; },
     setLayoutProperty: (i, k, v) => { if (!drawn[i]) throw new Error(`no layer ${i}`); (drawn[i].layout ??= {})[k] = v; }, setFilter() {}, once() {}, setTerrain() {}, easeTo() {}, getSource: i => sources[i] && { setData: d => { sources[i].data = d; } }, getLayer: i => drawn[i], hasImage: i => images.has(i), addImage: i => images.add(i), getZoom: () => 11 };
@@ -46,7 +46,7 @@ for (const theme of ['light', 'dark']) for (const l of layers.filter(l => collec
       for (const [ls, f] of hovers) for (const i of ls) { const x = drawn[i], fc = sources[x.source].data, fs = fc.features || [fc]; if (fs.length) for (const g of [fs[0], fs.at(-1), fs[Math.floor(fs.length / 2)]]) { const tip = f({ ...g, layer: { id: i }, properties: Object.fromEntries(Object.entries(g.properties).map(([k, v]) => [k, v && typeof v === 'object' ? JSON.stringify(v) : v])) }); t(`${id} tip on ${i}`, tip.title && !bad.test(Object.values(tip).join(' ')), JSON.stringify(tip)); } }
     }
     for (const x of Object.values(drawn)) walk(x.paint, v => { if (typeof v === 'string' && v[0] === '#') t(`${id} color`, /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v), v); });
-    if (l.table) { const b = l.table(ctx, d, ctx.state); t(`${id} table is full`, b.rows.length && b.rows.every(r => b.columns.every(c => r[c.key] != null && r[c.key] !== '')), JSON.stringify(b.rows.find(r => b.columns.some(c => r[c.key] == null || r[c.key] === '')))); }
+    if (l.table) { const b = l.table(ctx, d, ctx.state); t(`${id} table is full`, b.rows.length && b.rows.every(r => b.columns.every(c => c.blank || r[c.key] != null && r[c.key] !== '')), JSON.stringify(b.rows.find(r => b.columns.some(c => r[c.key] == null || r[c.key] === '')))); }
     const g = l.guess?.(d, summary); if (g) t(`${id} quiz answer is on the scale`, g.options ? g.options[g.answer] : g.answer >= g.min && g.answer <= g.max && (g.answer - g.min) % g.step === 0, g.answer);
     t(`${id} finding`, !bad.test(l.finding(d, summary))); t(`${id} sources`, l.sources(summary).every(s => s.name && /^https:/.test(s.url)));
     const urls = Object.values(drawn).filter(x => x.paint['fill-pattern']).map(x => x.paint['fill-pattern']); t(`${id} patterns`, urls.every(u => u === 'hatch' || images.has(u)), urls);

@@ -18,6 +18,8 @@ HEADERS = {"User-Agent": "open-data-atlas-build/1.0"}
 CACHE = pathlib.Path(__file__).resolve().parent.parent / ".cache"
 NYC, NYS = "https://data.cityofnewyork.us/resource/", "https://data.ny.gov/resource/"
 DCP = "https://services5.arcgis.com/GfwWNkhOj9bNBqoJ/arcgis/rest/services/"      # Department of City Planning
+NCES = "https://nces.ed.gov/opengis/rest/services/"                              # National Center for Education Statistics
+FIVE = "'36005','36047','36061','36081','36085'"                                  # the five counties
 CANOPY_TREES = "https://zenodo.org/api/records/14053441/files/Trees_Centroids_Crown_Objects_2021.gdb.zip/content"
 DEM_BOX, DEM_STEP, DEM_BLOCK = (-8268000, 4936000, -8204000, 5000000), 16, 1000      # web map metres; the step is about 12 metres on the ground
 SEA_BOX = (-8284000, 4920000, -8188000, 5016000)                                   # wider by one block, so the sea does not stop at the city line
@@ -225,6 +227,15 @@ def main():
     get("parks.geojson", NYC + "enfh-gkve.geojson", limit=5000, where="retired=false",
         select="gispropnum,signname,name311,typecategory,acres,waterfront,jurisdiction,multipolygon")
     get("schoolyards.geojson", NYC + "bbtf-6p3c.geojson", limit=2000)     # open to everyone outside school hours
+    # schools: public and charter from the federal list, private from the State's count, which has no addresses, so those come from the City's list
+    get("schools_public.json", NCES + "K12_School_Locations/EDGE_ADMINDATA_PUBLICSCH_2425/MapServer/1/query", where=f"CNTY IN ({FIVE})", returnGeometry="false", f="json",
+        outFields="NCESSCH,LEA_NAME,SCH_NAME,LSTREET1,CHARTER_TEXT,VIRTUAL,GSLO,GSHI,SCHOOL_TYPE_TEXT,SY_STATUS_TEXT,PK,KG,G01,G02,G03,G04,G05,G06,G07,G08,G09,G10,G11,G12,G13,UG,TOTAL,LATCOD,LONCOD")
+    get("schools_private.xlsx", "https://www.p12.nysed.gov/irs/statistics/nonpublic/enrollment-by-grade-nonpublic-2025-26.xlsx")
+    get("schools_private_at.json", NCES + "K12_School_Locations/EDGE_GEOCODE_PRIVATESCH_2324/MapServer/0/query", where="STATE='NY' AND CBSA='35620'", returnGeometry="false", f="json", outFields="NAME,STREET,CITY,LAT,LON")
+    get("schools_city.json", NYC + "ji82-xba5.json", limit=10000, order="uid", select="uid,facname,address,boro,schooldist,latitude,longitude,facsubgrp,factype",
+        where="facgroup in ('SCHOOLS (K-12)','HIGHER EDUCATION')")
+    get("colleges.json", NCES + "Postsecondary_School_Locations/EDGE_GEOCODE_POSTSECONDARYSCH_2526/MapServer/0/query", where=f"CNTY IN ({FIVE})", returnGeometry="false", f="json", outFields="UNITID,NAME,STREET,LAT,LON")
+    get("colleges.zip", "https://nces.ed.gov/ipeds/datacenter/data/HD2024.zip")
     get("nycha.geojson", NYC + "phvi-damg.geojson", limit=1000)
     get("trucks.geojson", NYC + "jjja-shxy.geojson", limit=50000, select="the_geom,street,routetype")
     (CACHE / "periods.json").write_text(json.dumps(dict(

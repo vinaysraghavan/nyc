@@ -257,6 +257,20 @@ class DataTest(unittest.TestCase):
         self.assertTrue(len(new) == self.s["restrooms"]["modular"] and all("Modular" in x["name"] for x in new))
         self.assertTrue(all(x["name"] and in_city(*x["ll"]) and (x["s"] < 2) == (not x["why"]) for x in r))
 
+    def test_schools(self):
+        d, s = load("schools"), self.s["schools"]
+        self.assertEqual((sum(x["k"] < 4 for x in d), sum(x["k"] == 4 for x in d)), (s["k12"], s["colleges"]))
+        self.assertTrue(all(x["name"] and in_city(*x["ll"]) and x["t"] in (0, 1, 2) for x in d))
+        self.assertAlmostEqual(sum(s["pct"]), 100, delta=.2)
+        self.assertEqual(len({tuple(x["ll"]) for x in d}), len(d), "two schools on one spot")
+        at = lambda n: next(x for x in d if x["name"] == n)
+        for name, t, k, grades in (("Stuyvesant High School", 0, 2, (9, 12)), ("Brearley School", 2, 3, (0, 12)), ("PS 234 Independence School", 0, 0, (0, 5)), ("CUNY Hunter College", 0, 4, None), ("Cornell Tech", 2, 4, None)):
+            x = at(name)
+            self.assertEqual((x["t"], x["k"], (x["lo"], x["hi"]) if grades else None), (t, k, grades), name)
+        for x in d:
+            if x["k"] < 4:
+                self.assertTrue(0 <= x["lo"] <= x["hi"] <= 12 and x["n"] > 0 and x["e"] + x["m"] + x["h"] > 0, x)
+
     def test_districts(self):
         d = load("districts")
         self.assertEqual([f["id"] for f in d["council"]["features"]], list(range(1, 52)))

@@ -140,6 +140,8 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 24px; marg
 .keys .n { margin-left: auto; color: var(--ink-2); font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .sw { flex: none; width: 16px; height: 16px; border-radius: 3px; background: var(--c); }
 .sw.dot { border-radius: 50%; } .sw.ring { border-radius: 50%; background: none; border: 2.5px solid var(--c); }
+.sw.diamond { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); border-radius: 0; } .sw.triangle { clip-path: polygon(50% 4%, 100% 94%, 0 94%); border-radius: 0; }
+.sw.star { clip-path: polygon(50% 0, 65% 33%, 100% 38%, 74% 62%, 81% 98%, 50% 80%, 19% 98%, 26% 62%, 0 38%, 35% 33%); border-radius: 0; }
 .sw.line { height: 4px; width: 22px; border-radius: 2px; }
 .sw.dots { background: radial-gradient(circle, var(--c) 1.6px, transparent 1.9px) 0 0 / 6px 6px; border: 1px solid var(--mute); }
 .sw.hatch { background: repeating-linear-gradient(45deg, var(--mute) 0 2px, transparent 2px 5px); border: 1px solid var(--mute); }

@@ -67,6 +67,8 @@ export async function run() {
   await a.activate('bus-speed', { route: 'all', hour: 15 }); a.setPlace([-73.9857, 40.7484], null, true); check('bus map ranks nearby routes', await until(() => /is slowest here, at \d\.\d mph/.test(says())), says());
   await a.activate('restrooms'); check('restroom map finds the nearest', await until(() => /away.+Next closest/.test(says())), says());
   await a.activate('restrooms', { show: 'new' }); check('modular button finds a new unit', await until(() => /Modular.+Open the door/.test(says())), says());
+  await a.activate('school-finder', { level: 'h' }); check('school map finds high schools nearby', await until(() => /away.+Within half a mile there (is|are).+high school grades.+Next closest/.test(says())), says());
+  await a.activate('school-finder', { level: 'c' }); check('college button finds a college', await until(() => /(college|graduate school).+Next closest/.test(says())), says());
   await a.activate('represent'); check('five districts, each with a link', await until(() => document.querySelectorAll('#profile .answer li a').length === 5), says());
   await a.activate('land'); check('land map gives height and rock', await until(() => /About \d+ feet above sea level.+Glacial till.+Manhattan Formation/.test(says())), says()); a.clearPlace();
   a.setPlace([-73.98565, 40.74844], null, true); await wait(2500); await a.activate('age'); check('a place carries over to the next map', await until(() => /Built (in|around) 193/.test($('#profile .answer b')?.textContent)), says()); a.clearPlace();
