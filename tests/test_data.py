@@ -281,6 +281,10 @@ class DataTest(unittest.TestCase):
         for w in ("half", "quarter"):
             self.assertLess(s[w]["desert_pct"], s[w]["away_pct"])
         self.assertLess(s["half"]["away_pct"], s["quarter"]["away_pct"])
+        m = load("farmers_markets")
+        self.assertEqual(len(m), s["markets"])
+        self.assertTrue(all(x["name"] and x["days"] and in_city(*x["ll"]) for x in m))
+        self.assertTrue(any(x["name"] == "Union Square Greenmarket" and x["all_year"] for x in m))
         far = load("groceries_far")
         self.assertEqual(set(far), {"half", "quarter"})
 

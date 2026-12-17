@@ -622,6 +622,13 @@ GROCERY_WORD = r"SUPERMARKET|SUPER MARKET|SUPERMKT|GROCERY|GROCER|MARKET|MKT|FOO
 WALKS = {"half": 805, "quarter": 402}     # metres. Half a mile is what the U.S. Department of Agriculture uses in cities. A quarter mile is about five minutes on foot.
 
 
+def clock(s):
+    """9am-2pm, 8 a.m - 3 p.m, and 8 a.m.- 4p.m. all become 9 a.m. to 2 p.m."""
+    s = re.sub(r"\s*([ap])\.?\s*m\b\.?", r" \1.m.", s)
+    s = re.sub(r"\s*-\s*", " to ", s).replace(":00", "").replace("12 p.m.", "noon")
+    return re.sub(r"\((SU|M|TU|W|TH|F|SA)\)", lambda m: "(" + {"SU": "Sunday", "M": "Monday", "TU": "Tuesday", "W": "Wednesday", "TH": "Thursday", "F": "Friday", "SA": "Saturday"}[m[1]] + ")", s)
+
+
 def groceries():
     """Every food store the State licenses, with the full-size grocery stores picked out, and the places far from one."""
     stores, seen = [], set()
@@ -646,6 +653,18 @@ def groceries():
         stores.append({"name": label, "at": school_name(where), "ll": ll, "big": big} | ({"sqft": size} if size else {}))
     stores.sort(key=lambda s: (s["big"], s["name"]))
     write("groceries.json", stores)
+
+    # Farmers markets in the latest season the City lists.
+    fm = load("farmers_markets.json")
+    season = max(r["year"] for r in fm)
+    seen_at = {r["marketname"]: r for r in sorted(fm, key=lambda r: r["year"]) if r.get("marketname") and r.get("longitude") and r.get("latitude")}    # the latest season with a full location
+    fm = [r if r.get("longitude") else seen_at.get(r.get("marketname"), r) | {"year": r["year"]} for r in fm]
+    tidy = lambda s: re.sub(r"\b(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)days\b", r"\1day", " ".join((s or "").split()).replace("Tusday", "Tuesday"))
+    markets = sorted(({"name": tidy(r["marketname"]), "at": tidy(r.get("streetaddress")), "ll": [round(num(r["longitude"]), 5), round(num(r["latitude"]), 5)],
+                       "days": tidy(r.get("daysoperation")), "hours": clock(tidy(r.get("hoursoperations"))), "ebt": int(r.get("accepts_ebt", "").startswith("Yes")),
+                       "all_year": int(r.get("open_year_round", "").startswith("Yes"))} for r in fm if r["year"] == season and r.get("latitude") and r.get("longitude")), key=lambda m: m["name"])
+    assert all(-74.3 < m["ll"][0] < -73.65 and 40.45 < m["ll"][1] < 40.95 for m in markets)
+    write("farmers_markets.json", markets)
 
     # Each home, its distance to the nearest full-size grocery store, and the share of its tract's people in poverty.
     big = np.array([s["ll"] for s in stores if s["big"]]) * [KX, KY]
@@ -689,7 +708,8 @@ def groceries():
     write("groceries_far.json", shapes)
     order = np.argsort(far)
     middle = far[order][np.searchsorted(np.cumsum(H[order, 2]), total / 2)]
-    return {"stores": len(stores), "big": int(sum(s["big"] for s in stores)), "low_tracts": int(low.sum()), "median_ft": int(round(float(middle) * 3.281, -1)), **out}
+    return {"markets": len(markets), "market_season": season, "markets_all_year": sum(m["all_year"] for m in markets), "markets_ebt": sum(m["ebt"] for m in markets),
+            "stores": len(stores), "big": int(sum(s["big"] for s in stores)), "low_tracts": int(low.sum()), "median_ft": int(round(float(middle) * 3.281, -1)), **out}
 
 
 # ---------- schools ----------
