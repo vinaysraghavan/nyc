@@ -22,7 +22,7 @@ const walk = (x, f) => { f(x); if (Array.isArray(x)) x.forEach(y => walk(y, f));
 
 const nta = json('nta'), summary = json('summary');
 const places = [[-73.9442, 40.6782], [-73.9857, 40.7484], [-74.15, 40.58], [-73.9654, 40.7829]].map(ll => ({ ll, label: null, nta: nta.features.find(f => contains(f.geometry, ll)) || null }));
-for (const theme of ['light', 'dark']) for (const l of layers.filter(l => collections.some(c => c.id === l.topic) || ['people', 'street-trees', 'lead', 'housing', 'bus-speed', 'restrooms', 'school-finder', 'represent', 'land'].includes(l.id))) {
+for (const theme of ['light', 'dark']) for (const l of layers.filter(l => collections.some(c => c.id === l.topic) || ['people', 'street-trees', 'lead', 'housing', 'bus-speed', 'restrooms', 'school-finder', 'groceries', 'represent', 'land'].includes(l.id))) {
   const id = `${theme} ${l.id}`, sources = {}, drawn = {}, images = new Set(), hovers = [];
   const map = { setPaintProperty: (i, k, v) => { if (!drawn[i]) throw new Error(`no layer ${i}`); walk(v, x => { if (x === undefined || Number.isNaN(x)) throw new Error(`bad ${i} ${k}`); }); drawn[i].paint[k] = v; },
     setLayoutProperty: (i, k, v) => { if (!drawn[i]) throw new Error(`no layer ${i}`); (drawn[i].layout ??= {})[k] = v; }, setFilter() {}, once() {}, setTerrain() {}, easeTo() {}, getSource: i => sources[i] && { setData: d => { sources[i].data = d; } }, getLayer: i => drawn[i], hasImage: i => images.has(i), addImage: i => images.add(i), getZoom: () => 11 };

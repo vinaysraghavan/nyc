@@ -11,6 +11,7 @@
     .venv/bin/python scripts/build.py housing    # only new housing
     .venv/bin/python scripts/build.py buses      # only bus speeds
     .venv/bin/python scripts/build.py schools    # only schools and colleges
+    .venv/bin/python scripts/build.py groceries  # only grocery stores and food deserts
     .venv/bin/python scripts/build.py restrooms  # only public restrooms
     .venv/bin/python scripts/build.py districts  # only political districts
     .venv/bin/python scripts/build.py land       # only elevation and geology
@@ -606,6 +607,91 @@ def restrooms():
             "parks": sum(r["kind"] == "Park" for r in ok), "near_pct": round(100 * float(H[d < 402, 2].sum() / H[:, 2].sum()), 1)}
 
 
+# ---------- grocery stores ----------
+
+# A full-size grocery store sells fresh produce, meat, dairy, and staples. The State's list does not say which stores do, so these are:
+# supermarket chains, by name, and other stores of at least 4,000 square feet with a grocery word in the name. Read by hand in December 2026.
+CHAINS = (r"KEY ?FOODS?|C[ -]?TOWN|FINE FARE|FOOD ?TOWN|FOOD BAZAAR|FOOD UNIVERSE|FOOD DYNASTY|FOOD EMPORIUM|FOODFEST|WHOLE ?FOODS|TRADER JOE|STOP ?& ?SHOP|ALDI|LIDL|SHOP ?RITE|"
+          r"WESTERN BEEF|BRAVO|MET FRESH|MET FOOD|GRISTEDE|MORTON WILLIAMS|D ?AGOSTINO|FAIRWAY|WEGMANS|ASSOCIATED|SUPER ?FRESH|PIONEER|COMPARE (FOODS|STR)|IDEAL FOOD|CITARELLA|BROOKLYN FARE|"
+          r"H ?MART|HONG KONG SUPERMARKET|NET ?COST|COSTCO|BJS WHOLESALE|CHERRY VALLEY|KEY FRESH|AMAZON FRESH|FOOD COOP|WESTSIDE MARKET|WEST SIDE MARKET|JUBILEE|ACME FRESH|SEDANO|"
+          r"PATEL BRO|GREEN ?FRESH|TRADE ?FAIR|FOOD ?FAIR|SHOP ?FAIR|NEW YORK MART|GOURMET GARAGE|ZABAR|EATALY|KINGS FOOD|PATHMARK|SAVE A LOT|MOISHA|POMEGRANATE|BREADBERRY|SEASONS EXPRESS|"
+          r"\bELIS\b|EINHORN|AGATA ?& ?VALENTINA|PRICE CHOICE|GOLDEN MANGO|FEI LONG|GREEN VALLEY|TOP TOMATO|NEW KAM MAN|KINGS GLATT|SUPERMARKT")
+NOT_GROCERY = (r"CVS|DUANE READE?|WALGREEN|RITE AID|DOLLAR|TARGET|7[- ]?ELEVEN|GOPUFF|FRESH DIRECT|FOOD KICK|HUDSON NEWS|PHARMAC|DRUG|CHOCOLA|SMOKED FISH|COLUCCIO|BRUNCKHORST|JETRO|"
+               r"RESTAURANT DEPOT|PRIME NOW|BAKERY|BAKING|CANDY|SPICE|WINE|LIQUOR|BEER|BREW|DISTRIBUT|WAREHOUSE|KITCHEN|CATER|COFFEE|CAFE|PIZZA|SUSHI|DELI\b|FACTORY|PACKING|MINI ?MART|MINI ?MARKET|MINI ?MKT|GRILL|STATION|SMOKE|VAPE")
+GROCERY_WORD = r"SUPERMARKET|SUPER MARKET|SUPERMKT|GROCERY|GROCER|MARKET|MKT|FOODS?\b|FRESH|FARM|MART\b|BASKET|PRODUCE|KOSHER|GLATT|BAZAA?R|EMPORIUM"
+WALKS = {"half": 805, "quarter": 402}     # metres. Half a mile is what the U.S. Department of Agriculture uses in cities. A quarter mile is about five minutes on foot.
+
+
+def groceries():
+    """Every food store the State licenses, with the full-size grocery stores picked out, and the places far from one."""
+    stores, seen = [], set()
+    for r in load("food_stores.json"):
+        if "georeference" not in r:
+            continue
+        name = re.sub(r"[^A-Z0-9&' ]", " ", (r.get("dba_name") or r.get("entity_name") or "").upper())
+        size = int(num(r.get("square_footage") or 0))
+        chain = re.search(CHAINS, name)
+        if re.search(NOT_GROCERY, name) and not chain or re.search(r"KIKKA|SUSHI", name):           # sushi counters inside supermarkets
+            big = 0
+        else:
+            big = int(bool(chain) and (size == 0 or size >= 3000) or size >= 4000 and bool(re.search(GROCERY_WORD, name)))
+        ll = [round(x, 5) for x in r["georeference"]["coordinates"]]
+        key = (name, *ll)
+        if key in seen or not (-74.3 < ll[0] < -73.65 and 40.45 < ll[1] < 40.95):
+            continue
+        seen.add(key)
+        where = " ".join(x for x in (r.get("street_number"), r.get("street_name")) if x)
+        name = re.sub(r"\bTRADER JOES\b", "TRADER JOE'S", re.sub(r"\bWHOLE ?FOODS? ?(MARKET|MKT)\b|\bWHOLEFOODS\b", "WHOLE FOODS MARKET", re.sub(r"\bKEYFOODS?\b", "KEY FOOD", re.sub(r"\bUS SUPERMARKET", "U.S. SUPERMARKET", name))))
+        label = school_name(re.sub(r"\s*#?\s*\d+$", "", " ".join(name.split()))) or school_name(" ".join(name.split()))
+        stores.append({"name": label, "at": school_name(where), "ll": ll, "big": big} | ({"sqft": size} if size else {}))
+    stores.sort(key=lambda s: (s["big"], s["name"]))
+    write("groceries.json", stores)
+
+    # Each home, its distance to the nearest full-size grocery store, and the share of its tract's people in poverty.
+    big = np.array([s["ll"] for s in stores if s["big"]]) * [KX, KY]
+    H = np.array([(num(r["longitude"]), num(r["latitude"]), num(r["unitsres"])) for r in rows("lot_homes.csv") if r["latitude"]])
+    tree = shapely.STRtree(shapely.points(big))
+    _, far = tree.query_nearest(shapely.points(H[:, :2] * [KX, KY]), return_distance=True, all_matches=False)
+    geoms, ids = tracts()
+    poor, people = {}, {}
+    for f in CACHE.glob("pov_*.json"):
+        for gid, t in json.loads(f.read_text())["data"].items():
+            e = t["C17002"]["estimate"]
+            if e["C17002001"]:
+                poor[gid[-11:]] = (e["C17002002"] + e["C17002003"]) / e["C17002001"]
+    for gid, (e, _) in acs()[0].items():
+        people[gid] = e["B01003001"]
+    shapely.prepare(geoms)
+    inside = shapely.STRtree(geoms).query(shapely.points(H[:, :2]), predicate="within")
+    tract = np.full(len(H), -1)
+    tract[inside[0]] = inside[1]
+    homes_in = np.bincount(tract[tract >= 0], weights=H[tract >= 0, 2], minlength=len(ids))
+    per_home = np.array([people.get(g, 0) / h if h else 0 for g, h in zip(ids, homes_in)])
+    low = np.array([poor.get(g, 0) >= .2 for g in ids])             # the Department's test for a lower-income tract, by poverty alone
+    t = np.where(tract >= 0, tract, 0)
+    folks = H[:, 2] * per_home[t] * (tract >= 0)
+
+    # The places, as shapes: 100-metre squares with homes in them, joined.
+    cell = 100
+    gx, gy = np.floor(H[:, 0] * KX / cell).astype(int), np.floor(H[:, 1] * KY / cell).astype(int)
+    def area(mask):
+        sq = {(x, y) for x, y in zip(gx[mask], gy[mask])}
+        boxes = shapely.box(*np.array([[x * cell / KX, y * cell / KY, (x + 1) * cell / KX, (y + 1) * cell / KY] for x, y in sq]).T)
+        u = shapely.union_all(shapely.set_precision(boxes, 1e-7))
+        return shapely.simplify(shapely.buffer(shapely.buffer(u, 30 / KX, join_style="mitre"), -30 / KX, join_style="mitre"), 8 / KX)
+    shapes, out, total = {}, {}, H[:, 2].sum()
+    for name, m in WALKS.items():
+        away = far > m
+        desert = away & low[t] & (tract >= 0)
+        shapes[name] = {k: {"type": "Feature", "properties": {}, "geometry": geo(area(v))} for k, v in (("away", away & ~desert), ("desert", desert))}
+        out[name] = {"away_pct": round(100 * float(H[away, 2].sum() / total), 1), "desert_pct": round(100 * float(H[desert, 2].sum() / total), 1),
+                     "desert_people": int(round(folks[desert].sum(), -3)), "away_people": int(round(folks[away].sum(), -3))}
+    write("groceries_far.json", shapes)
+    order = np.argsort(far)
+    middle = far[order][np.searchsorted(np.cumsum(H[order, 2]), total / 2)]
+    return {"stores": len(stores), "big": int(sum(s["big"] for s in stores)), "low_tracts": int(low.sum()), "median_ft": int(round(float(middle) * 3.281, -1)), **out}
+
+
 # ---------- schools ----------
 
 # Campuses the federal list leaves out because it counts only the main one. Found in the City's list by name, then given a fuller one.
@@ -1073,7 +1159,7 @@ def streets_plan():
             "landings": len(L["landings"]["features"])}
 
 
-EXTRAS = [lead, housing, buses, restrooms, schools, districts, land]
+EXTRAS = [lead, housing, buses, restrooms, schools, groceries, districts, land]
 
 
 def tracts():

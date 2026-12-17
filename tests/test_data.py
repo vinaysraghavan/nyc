@@ -1,5 +1,5 @@
 """Checks on the published data files.  python3 -m unittest discover tests"""
-import gzip, json, math, pathlib, unittest
+import gzip, json, math, pathlib, re, unittest
 
 DATA = pathlib.Path(__file__).resolve().parent.parent / "data"
 load = lambda n: json.loads((DATA / f"{n}.json").read_text())
@@ -270,6 +270,19 @@ class DataTest(unittest.TestCase):
         for x in d:
             if x["k"] < 4:
                 self.assertTrue(0 <= x["lo"] <= x["hi"] <= 12 and x["n"] > 0 and x["e"] + x["m"] + x["h"] > 0, x)
+
+    def test_groceries(self):
+        d, s = load("groceries"), self.s["groceries"]
+        self.assertEqual((len(d), sum(x["big"] for x in d)), (s["stores"], s["big"]))
+        self.assertTrue(all(x["name"] and in_city(*x["ll"]) for x in d))
+        big = {x["name"] for x in d if x["big"]}
+        self.assertTrue({"Key Food", "Trader Joe’s", "Whole Foods Market", "Einhorn’s"} <= big, big)
+        self.assertFalse({x["name"] for x in d if re.search(r"CVS|Duane Reade|Walgreens|Dollar|Gopuff|Chocola", x["name"])} & big)
+        for w in ("half", "quarter"):
+            self.assertLess(s[w]["desert_pct"], s[w]["away_pct"])
+        self.assertLess(s["half"]["away_pct"], s["quarter"]["away_pct"])
+        far = load("groceries_far")
+        self.assertEqual(set(far), {"half", "quarter"})
 
     def test_districts(self):
         d = load("districts")
