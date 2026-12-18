@@ -165,20 +165,6 @@ def acs():
     return tracts, release
 
 
-def dorling(x, y, r, steps=900):
-    """Push circles apart until none overlap, each tethered to its real location."""
-    px, py = x.copy(), y.copy()
-    for s in range(steps):
-        pull = 0.02 * (1 - s / steps)
-        dx, dy = px[:, None] - px, py[:, None] - py
-        dist = np.hypot(dx, dy) + 1e-9
-        over = np.clip(r[:, None] + r + 30 - dist, 0, None)
-        np.fill_diagonal(over, 0)
-        px += (dx / dist * over).sum(1) * 0.3 + (x - px) * pull
-        py += (dy / dist * over).sum(1) * 0.3 + (y - py) * pull
-    return px, py
-
-
 # ---------- one dot for every few people ----------
 
 def building_batches(size=20_000):
@@ -1331,10 +1317,6 @@ def main():
 
     cent = np.array([[p.x, p.y] for p in shapely.point_on_surface(geoms)])
     res = np.array([f["properties"]["ntatype"] == "0" for f in nta]) & (pop >= MIN_POP)
-    x, y = cent[res, 0] * KX, cent[res, 1] * KY
-    radius = np.sqrt(pop[res]) * 4.4
-    dx, dy = dorling(x, y, radius)
-    dor = {int(i): (dx[j] / KX, dy[j] / KY, radius[j]) for j, i in enumerate(np.flatnonzero(res))}
 
     feats = []
     for i, (f, g) in enumerate(zip(nta, coverage(geoms, 18))):
@@ -1348,7 +1330,6 @@ def main():
             props["trees"] = round(trees[i] / (area[i] / SQM_PER_SQMI))
             props |= {"c_" + k: round(1000 * calls[i, j] / pop[i], 1) for j, k in enumerate(kinds)}
             props["race"] = [round(100 * v / max(1, est[i]["B03002001"]), 1) for v in race(est[i])]
-            props["dx"], props["dy"], props["dr"] = round(dor[i][0], 5), round(dor[i][1], 5), round(dor[i][2])
         feats.append({"type": "Feature", "id": i, "properties": props, "geometry": geo(g)})
     write("nta.json", {"type": "FeatureCollection", "features": feats})
 

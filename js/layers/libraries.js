@@ -14,7 +14,7 @@ const what = b => b.research ? 'Research library: most of its collection is read
 const where = b => `${SYSTEMS[b.sys]}. ${what(b)}.${b.at ? ` ${b.at}.` : ''}`;
 
 export default {
-  id: 'libraries', bullet: 'Y', topic: 'services',
+  id: 'libraries', bullet: 'W', topic: 'services',
   question: 'How close is my library?', form: 'Every public library branch, and the homes far from one', placeZoom: 14.5,
   controls: [{ id: 'far', type: 'toggle', label: 'Shade homes more than half a mile from a branch', default: true }, { id: 'books', type: 'toggle', label: 'Show bookstores', default: false }, { id: 'only', type: 'hidden', default: null }],
   load: async ctx => { const [libs, far, books] = await Promise.all([ctx.data('libraries'), ctx.data('libraries_far'), ctx.data('bookstores')]); return { libs, far, books, lending: libs.filter(lends) }; },

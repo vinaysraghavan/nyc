@@ -65,5 +65,10 @@ for (const [map, set] of Object.entries(kinds)) { const c = Object.entries(set);
 for (const [name, r] of Object.entries(ramps)) for (const mode of ['light', 'dark']) { const L = r[mode].map(c => lab(lin(c))[0]), s = mode === 'light' ? -1 : 1; t(`${name} ${mode} ramp is ordered by lightness`, L.every((v, i) => !i || s * (v - L[i - 1]) > .03), L.map(x => x.toFixed(2))); }
 t('diverging scales have five steps', diverging.light.length === 5 && diverging.dark.length === 5);
 
+// Letters run A, B, C... with no gaps, in the order the home page lists the maps: by topic, then as listed in index.js.
+const lettered = topics.flatMap(tp => layers.filter(l => l.topic === tp.id && /^[A-Z]$/.test(l.bullet)));
+eq('map letters follow the home page order', lettered.map(l => l.bullet).join(''), lettered.map((_, i) => String.fromCharCode(65 + i)).join(''));
+t('every lettered map is on the home page', layers.filter(l => /^[A-Z]$/.test(l.bullet)).length === lettered.length);
+
 out(`${n - failed} of ${n} logic checks passed`);
 if (failed) throw new Error(`${failed} failed`);

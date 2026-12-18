@@ -7,7 +7,7 @@ import { mountAreas, settled, noDataKey } from './areas.js';
 
 const flat = bivariate.flat();
 export default {
-  id: 'trees', bullet: 'D', topic: 'environment',
+  id: 'trees', bullet: 'C', topic: 'environment',
   question: 'Do richer neighborhoods have more trees?', form: 'Two measures on one map, with a scatterplot',
   controls: [{ id: 'only', type: 'hidden', default: null }],
   async load(ctx) {

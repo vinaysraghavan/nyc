@@ -9,7 +9,7 @@
 import { keys } from '../core/legend.js';
 
 export default {
-  id: 'fountains', bullet: 'N', topic: 'services',       // topic ids are in index.js
+  id: 'fountains', bullet: 'Y', topic: 'services',       // topic ids are in index.js
   question: 'Where can I fill a water bottle?',           // what a person would ask
   form: 'Every public drinking fountain',                 // one line for the index
   controls: [{ id: 'open', type: 'toggle', label: 'Only fountains open today', default: true }],

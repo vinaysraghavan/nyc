@@ -12,7 +12,7 @@ const kind = r => r.endsWith('+') ? `${r.slice(0, -1)} Select Bus` : r;
 const pretty = m => new Date(`${m}-15T12:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 
 export default {
-  id: 'bus-speed', bullet: 'S', topic: 'moving',
+  id: 'bus-speed', bullet: 'K', topic: 'moving',
   question: 'How slow is my bus?', form: 'Every local route, by speed and hour', placeZoom: 14,
   controls: [
     { id: 'route', type: 'select', label: 'Route', default: 'all', options: [{ value: 'all', label: 'All routes' }] },

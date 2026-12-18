@@ -10,29 +10,28 @@ today, under the letter shown.
 |---|---|---|---|
 | **A** | How does my neighborhood compare? | Choropleth with a switchable measure | Rates over areas are what choropleths do well. Counts are never mapped this way. |
 | **B** | Who lives where? | Dot density (1 dot = 20 people, then 5, then 1 as you zoom in) | Shows mixing inside a neighborhood, which one color per area would hide. Each dot lands inside a residential building, so large housing complexes spread out instead of piling up. |
-| **C** | What if the map showed people instead of land? | Animated Dorling cartogram | Big, quiet areas dominate ordinary maps. Sizing by population corrects that, and the animation keeps places recognizable. |
-| **D** | Do richer neighborhoods have more street trees? | Bivariate choropleth + linked scatterplot | Two variables on one map, with the scatterplot showing how loose the relationship is. |
-| **E** | Would I have to evacuate for a hurricane? | Ordered category map + address lookup | A personal yes/no question needs an answer, not just a picture. |
-| **F** | When does each part of the city wake up? | Proportional symbols over 24 hours | Counts at points: area encodes riders, time is a slider you control. |
-| **G** | Where do people go from this station? | Origin–destination flow map | Shows connections, one origin at a time to avoid a hairball. |
-| **H** | Can I use the subway without stairs? | Network map with accessibility status | Infrastructure as a network. The gaps between accessible stations matter as much as the stations. |
-| **I** | Where do people get hurt on our streets? | Heatmap that resolves to individual crashes | Pattern from afar, individual events up close. |
-| **J** | Is there a bike near me right now? | Live symbols | The only live layer. Labeled with the time of its last update. |
-| **K** | How tall is the city? | 3D extrusion | Height is the data, so the third dimension is justified. |
-| **L** | When was my block built? | Hexagon grid that resolves to single buildings + time slider + histogram | Equal-size cells remove the bias of uneven boundaries from afar. Up close, the question is about one building, so each gets its own outline and year. |
-| **M** | What do neighbors complain about? | Diverging choropleth (vs. city average) | "Twice the city rate" is easier to grasp than "41.3 per 1,000". |
-| **N** | What trees grow on my block? | One dot per tree, by kind or trunk size | The question is about single trees, so each has its own dot. From afar, one in four is drawn, and the key says so. |
-| **O** | Can I walk to a park? | Category map with gaps shaded + address lookup | Parks alone look plentiful. Shading the homes beyond a walk shows who goes without. |
+| **C** | Do richer neighborhoods have more street trees? | Bivariate choropleth + linked scatterplot | Two variables on one map, with the scatterplot showing how loose the relationship is. |
+| **D** | What trees grow on my block? | One dot per tree, by kind or trunk size | The question is about single trees, so each has its own dot. From afar, one in four is drawn, and the key says so. |
+| **E** | Can I walk to a park? | Category map with gaps shaded + address lookup | Parks alone look plentiful. Shading the homes beyond a walk shows who goes without. |
+| **F** | What is the ground beneath me? | Shaded relief, water depth, contours, 3D, and category maps | Elevation and geology share one map because each explains the other: the ridge across Brooklyn and Queens is where the ice stopped. Each of the 23 rock and deposit types has its own color, more than other maps allow, so related types share a hue, thin lines divide them, and pointing at one names it. |
+| **G** | Would I have to evacuate for a hurricane? | Ordered category map + address lookup | A personal yes/no question needs an answer, not just a picture. |
+| **H** | When does each part of the city wake up? | Proportional symbols over 24 hours | Counts at points: area encodes riders, time is a slider you control. |
+| **I** | Where do people go from this station? | Origin–destination flow map | Shows connections, one origin at a time to avoid a hairball. |
+| **J** | Can I use the subway without stairs? | Network map with accessibility status | Infrastructure as a network. The gaps between accessible stations matter as much as the stations. |
+| **K** | How slow is my bus? | Route lines by speed + hour slider | The two directions sit side by side, since one is often slower. Slow stands out; fast recedes. |
+| **L** | Where do people get hurt on our streets? | Heatmap that resolves to individual crashes | Pattern from afar, individual events up close. |
+| **M** | Is there a bike near me right now? | Live symbols | The only live layer. Labeled with the time of its last update. |
+| **N** | How tall is the city? | 3D extrusion | Height is the data, so the third dimension is justified. |
+| **O** | When was my block built? | Hexagon grid that resolves to single buildings + time slider + histogram | Equal-size cells remove the bias of uneven boundaries from afar. Up close, the question is about one building, so each gets its own outline and year. |
 | **P** | What can be built on my block? | Category map or stepped shading + address lookup | Zoning codes are hard to read, so color gives the use, stripes mean two uses, and the lookup turns the size limit into square feet. |
-| **Q** | Is there a lead pipe into my building? | Hexagons that resolve to buildings + address lookup | "Unknown" gets a strong color of its own, because a gap in the records is a finding too. The answer says how the City knows. |
-| **R** | Where is housing being built? | Sized circles + year slider | Circles show single projects, which a shaded neighborhood would hide. Totals subtract homes that were lost. |
-| **S** | How slow is my bus? | Route lines by speed + hour slider | The two directions sit side by side, since one is often slower. Slow stands out; fast recedes. |
+| **Q** | Where is housing being built? | Sized circles + year slider | Circles show single projects, which a shaded neighborhood would hide. Totals subtract homes that were lost. |
+| **R** | Is there a lead pipe into my building? | Hexagons that resolve to buildings + address lookup | "Unknown" gets a strong color of its own, because a gap in the records is a finding too. The answer says how the City knows. |
+| **S** | What do neighbors complain about? | Diverging choropleth (vs. city average) | "Twice the city rate" is easier to grasp than "41.3 per 1,000". |
 | **T** | Where can I find a restroom? | Dots + "nearest to me" lookup | A task, not a pattern, so the answer leads with the closest place and its hours. |
-| **U** | Who decides what happens here? | Overlapping districts + address lookup | One layer at a time keeps the map readable; the answer lists all five at once. Names disappear when a term ends, so the map cannot go quietly out of date. |
-| **V** | What is the ground beneath me? | Shaded relief, water depth, contours, 3D, and category maps | Elevation and geology share one map because each explains the other: the ridge across Brooklyn and Queens is where the ice stopped. Each of the 23 rock and deposit types has its own color, more than other maps allow, so related types share a hue, thin lines divide them, and pointing at one names it. |
-| **W** | Which schools are near me? | Colored shapes | Two facts matter about each school, so each gets its own channel: color for who runs it, shape for its grades. Charter schools get their own color because they are public but run on their own, and people often disagree about which side they belong on. |
-| **X** | Can I walk to a grocery store? | Dots over shaded areas | A food desert depends on the distance you choose, so the map lets you switch between the national half mile and a five-minute quarter mile and watch the shading grow. Smaller stores stay on the map in gray, because they are where many people do shop. |
-| **Y** | How close is my library? | Dots colored by system over shaded areas | Few people know the city has three library systems, so color carries that surprise. The shading uses the same half mile as the grocery map, so the two can be compared. Research libraries are drawn hollow and left out of distances, because their books are read on site. Bookstores can be switched on in plain ink, smaller than the libraries, so the contrast (two mapped in the Bronx) shows without crowding the main story. |
+| **U** | Which schools are near me? | Colored shapes | Two facts matter about each school, so each gets its own channel: color for who runs it, shape for its grades. Charter schools get their own color because they are public but run on their own, and people often disagree about which side they belong on. |
+| **V** | Can I walk to a grocery store? | Dots over shaded areas | A food desert depends on the distance you choose, so the map lets you switch between the national half mile and a five-minute quarter mile and watch the shading grow. Smaller stores stay on the map in gray, because they are where many people do shop. |
+| **W** | How close is my library? | Dots colored by system over shaded areas | Few people know the city has three library systems, so color carries that surprise. The shading uses the same half mile as the grocery map, so the two can be compared. Research libraries are drawn hollow and left out of distances, because their books are read on site. Bookstores can be switched on in plain ink, smaller than the libraries, so the contrast (two mapped in the Bronx) shows without crowding the main story. |
+| **X** | Who decides what happens here? | Overlapping districts + address lookup | One layer at a time keeps the map readable; the answer lists all five at once. Names disappear when a term ends, so the map cannot go quietly out of date. |
 
 ### From the Streets Plan
 

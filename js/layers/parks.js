@@ -13,7 +13,7 @@ const acres = a => a < .1 ? 'under 0.1 acres' : a < 10 ? `${fmt.one(a)} ${fmt.on
 const edges = f => ({ f, geometry: { type: 'MultiLineString', coordinates: f.geometry.type === 'Polygon' ? f.geometry.coordinates : f.geometry.coordinates.flat() } });
 
 export default {
-  id: 'parks', bullet: 'O', topic: 'environment',
+  id: 'parks', bullet: 'E', topic: 'environment',
   question: 'Can I walk to a park?', form: 'Every city park, and the homes far from one', placeZoom: 14.5,
   controls: [{ id: 'gap', type: 'toggle', label: 'Shade neighborhoods beyond a walk to a park', default: true }, { id: 'only', type: 'hidden', default: null }],
   load: ctx => ctx.data('parks'),

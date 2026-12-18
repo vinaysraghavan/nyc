@@ -17,7 +17,7 @@ const tones = t => diverging[t].with(2, t === 'dark' ? '#7d848c' : '#a3a8ae');
 const kind = s => { const m = morning(s); return m < .25 ? 0 : m < .4 ? 1 : m < .55 ? 2 : m < .7 ? 3 : 4; };
 const names = ['Mostly evening entries: a workplace', 'More evening than morning', 'Balanced', 'More morning than evening', 'Mostly morning entries: a home'];
 export default {
-  id: 'pulse', bullet: 'F', topic: 'moving',
+  id: 'pulse', bullet: 'H', topic: 'moving',
   question: 'When does each part of the city wake up?', form: 'Subway entries, hour by hour', placeZoom: 13,
   controls: [
     { id: 'day', type: 'segmented', label: 'Day', default: 'wk', options: [{ value: 'wk', label: 'Weekdays' }, { value: 'we', label: 'Weekends' }] },

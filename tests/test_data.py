@@ -89,12 +89,6 @@ class DataTest(unittest.TestCase):
                 self.assertTrue(10_000 <= p["income"] <= 200_000, p["name"])
             self.assertAlmostEqual(sum(p["race"]), 100, delta=0.5)
 
-    def test_cartogram_circles_do_not_overlap(self):
-        kx, ky = 111_320 * math.cos(math.radians(40.72)), 110_950
-        c = [(p["dx"] * kx, p["dy"] * ky, p["dr"]) for p in self.ok]
-        worst = max(a[2] + b[2] - math.dist(a[:2], b[:2]) for i, a in enumerate(c) for b in c[:i])
-        self.assertLess(worst, 60, "metres of overlap")
-
     def test_dots_match_population(self):
         d, s = load("dots"), self.s["dots"]
         self.assertLess(abs((s["n"] + s["unplaced"]) / self.s["city"]["pop"] - 1), 0.001)
@@ -119,7 +113,7 @@ class DataTest(unittest.TestCase):
 
     def test_every_tree(self):
         d, s = load("trees"), self.s["street_trees"]
-        self.assertEqual(s["total"], self.s["trees_total"])                       # maps A, D, and N count the same trees
+        self.assertEqual(s["total"], self.s["trees_total"])                       # maps A, C, and D count the same trees
         for k in ("kinds", "sizes"):
             self.assertEqual(sum(d[k]), s["total"])
         far, near = d["tiles"]

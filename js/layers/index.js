@@ -2,7 +2,6 @@
 // See docs/ADDING_A_MAP.md for the contract.
 import neighborhoods from './neighborhoods.js';
 import people from './people.js';
-import cartogram from './cartogram.js';
 import trees from './trees.js';
 import streetTrees from './street-trees.js';
 import parks from './parks.js';
@@ -36,4 +35,4 @@ export const topics = [
 ];
 /** Groups of maps from one source. Each is a single card on the home page with a page of its own. */
 export const collections = [streetsPlan];
-export const layers = [neighborhoods, people, cartogram, trees, streetTrees, parks, land, evacuation, pulse, trips, access, busSpeed, crashes, bikes, skyline, age, zoning, housing, lead, complaints, restrooms, schoolFinder, groceries, libraries, represent, ...planMaps];
+export const layers = [neighborhoods, people, trees, streetTrees, parks, land, evacuation, pulse, trips, access, busSpeed, crashes, bikes, skyline, age, zoning, housing, lead, complaints, restrooms, schoolFinder, groceries, libraries, represent, ...planMaps];

@@ -5,7 +5,7 @@ import { keys } from '../core/legend.js';
 import { nearest } from './pulse.js';
 
 export default {
-  id: 'trips', bullet: 'G', topic: 'moving',
+  id: 'trips', bullet: 'I', topic: 'moving',
   question: 'Where do people go from this station?', form: 'Subway trips from any station you pick',
   controls: [{ id: 'from', type: 'select', label: 'Starting station', default: '611', options: [] }],
   async load(ctx) {

@@ -25,7 +25,7 @@ const bands = (edges, c) => ['interpolate', ['linear'], ['elevation'], -5, clear
 const depths = (edges, c) => ['interpolate', ['linear'], ['elevation'], ...[...edges].reverse().flatMap((e, i) => { const k = edges.length - i; return [-e / M - .01, c[k], -e / M, c[k - 1]]; }), -.3, c[0], -.25, clear, 0, clear];
 
 export default {
-  id: 'land', bullet: 'V', topic: 'environment',
+  id: 'land', bullet: 'F', topic: 'environment',
   question: 'What is the ground beneath me?', form: 'Elevation, water depth, deposits, and bedrock', placeZoom: 13.5,
   controls: [
     { id: 'show', type: 'segmented', label: 'Color by', default: 'height', options: [{ value: 'height', label: 'Elevation' }, { value: 'surface', label: 'Surface' }, { value: 'bedrock', label: 'Bedrock' }] },

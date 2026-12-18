@@ -1,5 +1,5 @@
 // Every neighborhood measure the site knows. Add one here (and to scripts/build.py) and it
-// appears in maps A and C, and optionally in profiles.
+// appears in map A, and optionally in profiles.
 import { fmt } from './util.js';
 const ACS = { name: 'American Community Survey, 5-year estimates, via Census Reporter', url: 'https://censusreporter.org/' };
 const TREES = { name: 'Forestry Tree Points, NYC Parks', url: 'https://data.cityofnewyork.us/d/hn5i-inap' };

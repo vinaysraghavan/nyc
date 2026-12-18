@@ -15,7 +15,7 @@ const basis = v => { const x = how[Math.floor(v / 10)]; return x ? `Based on ${x
 const close = ctx => ctx.map.getZoom() >= ctx.closeZoom;
 
 export default {
-  id: 'lead', bullet: 'Q', topic: 'buildings',
+  id: 'lead', bullet: 'R', topic: 'buildings',
   question: 'Is there a lead pipe into my building?', form: 'The water pipe serving every building', placeZoom: 16.5,
   controls: [
     { id: 'show', type: 'segmented', label: 'From afar, show', default: 'bad', options: [{ value: 'bad', label: 'Lead pipes' }, { value: 'unk', label: 'Unknown pipes' }] },

@@ -4,7 +4,7 @@ import { ramp } from '../core/legend.js';
 
 const FT = 3.28084, steps = [50, 100, 250, 500, 900];
 export default {
-  id: 'skyline', bullet: 'K', topic: 'buildings',
+  id: 'skyline', bullet: 'N', topic: 'buildings',
   question: 'How tall is the city?', form: 'Every building in 3D',
   camera: { center: [-74.0085, 40.7085], zoom: 14.6, pitch: 60, bearing: -20 },
   controls: [{ id: 'min', type: 'range', label: 'Only show buildings taller than', min: 0, max: 1000, step: 25, default: 0, fmt: v => v === 0 ? 'any height' : `${v} feet` }],

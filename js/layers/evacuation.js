@@ -3,7 +3,7 @@ import { keys } from '../core/legend.js';
 
 const colors = { light: ['#7f1722', '#bd3430', '#e0654c', '#ee8f66', '#f5b78f', '#f9d9bf'], dark: ['#fccb9c', '#f59a68', '#e8683f', '#bf4032', '#8c2a2a', '#5a2322'] };
 export default {
-  id: 'evacuation', bullet: 'E', topic: 'environment',
+  id: 'evacuation', bullet: 'G', topic: 'environment',
   question: 'Would I have to evacuate for a hurricane?', form: 'Six zones and an address lookup', placeZoom: 13,
   controls: [{ id: 'only', type: 'hidden', default: null }],
   load: ctx => ctx.data('evac'),

@@ -11,7 +11,7 @@ const market = t => categories[t][3], DAYS = m => `${m.days}, ${m.hours}`.replac
 const SMALL = 'A smaller food store, such as a corner store, deli, pharmacy, or specialty shop.';
 
 export default {
-  id: 'groceries', bullet: 'X', topic: 'services',
+  id: 'groceries', bullet: 'V', topic: 'services',
   question: 'Can I walk to a grocery store?', form: 'Every food store, and the food deserts between them', placeZoom: 14.5,
   controls: [
     { id: 'walk', type: 'segmented', label: 'Count as far', default: 'half', options: [{ value: 'half', label: 'Over half a mile' }, { value: 'quarter', label: 'Over a quarter mile' }] },

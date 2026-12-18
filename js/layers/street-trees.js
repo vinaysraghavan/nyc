@@ -18,7 +18,7 @@ const wide = d => d ? `${d} ${d === 1 ? 'inch' : 'inches'} across` : 'Trunk not 
 const BLOCK = 80;   // metres, about the length of a short block
 
 export default {
-  id: 'street-trees', bullet: 'N', topic: 'environment',
+  id: 'street-trees', bullet: 'D', topic: 'environment',
   question: 'What trees grow on my block?', form: 'City trees, plus Central Park', placeZoom: 16.5,
   controls: [
     { id: 'show', type: 'segmented', label: 'Color by', default: 'kind', options: [{ value: 'kind', label: 'Kind of tree' }, { value: 'size', label: 'Trunk size' }] },
