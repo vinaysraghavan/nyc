@@ -22,7 +22,7 @@ const walk = (x, f) => { f(x); if (Array.isArray(x)) x.forEach(y => walk(y, f));
 
 const nta = json('nta'), summary = json('summary');
 const places = [[-73.9442, 40.6782], [-73.9857, 40.7484], [-74.15, 40.58], [-73.9654, 40.7829]].map(ll => ({ ll, label: null, nta: nta.features.find(f => contains(f.geometry, ll)) || null }));
-for (const theme of ['light', 'dark']) for (const l of layers.filter(l => collections.some(c => c.id === l.topic) || ['people', 'street-trees', 'lead', 'housing', 'bus-speed', 'restrooms', 'school-finder', 'groceries', 'libraries', 'streets', 'represent', 'votes', 'land'].includes(l.id))) {
+for (const theme of ['light', 'dark']) for (const l of layers.filter(l => collections.some(c => c.id === l.topic) || ['people', 'street-trees', 'lead', 'housing', 'bus-speed', 'restrooms', 'school-finder', 'groceries', 'libraries', 'streets', 'represent', 'votes', 'safety', 'land'].includes(l.id))) {
   const id = `${theme} ${l.id}`, sources = {}, drawn = {}, images = new Set(), hovers = [];
   // As in MapLibre: zoom may appear once, and only as the input of a top-level interpolate or step.
   const zooms = v => Array.isArray(v) ? (v.length === 1 && v[0] === 'zoom' ? 1 : v.reduce((n, x) => n + zooms(x), 0)) : 0;

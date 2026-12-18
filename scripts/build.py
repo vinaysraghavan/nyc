@@ -15,6 +15,7 @@
     .venv/bin/python scripts/build.py libraries  # only public libraries
     .venv/bin/python scripts/build.py streets    # only the street map
     .venv/bin/python scripts/build.py votes      # only the voting map
+    .venv/bin/python scripts/build.py safety     # only the police and fire map
     .venv/bin/python scripts/build.py neighborhoods  # only the neighborhood measures
     .venv/bin/python scripts/build.py restrooms  # only public restrooms
     .venv/bin/python scripts/build.py districts  # only political districts
@@ -1120,6 +1121,103 @@ def districts():
     return {"asof": day, "counts": {k: sum(1 for f in v["features"] if k != "community" or f["id"] % 100 <= 18) for k, v in out.items()}}
 
 
+# ---------- police and fire ----------
+UNITS = ["Engine", "Ladder", "Rescue", "Squad", "Battalion", "Marine", "Hazmat", "Division"]
+
+
+def ordinal(n):
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def median_from(counts):
+    """Median of a histogram {value: count}."""
+    total, run = sum(counts.values()), 0
+    for v in sorted(counts):
+        run += counts[v]
+        if run >= total / 2:
+            return v
+    return None
+
+
+def safety():
+    """Police stations, firehouses, and ambulance stations; the precinct and first-due fire companies for every spot;
+    and how long firefighters and ambulances took to arrive, by precinct."""
+    stations, park = [], None
+    for r in load("safety_stations.json"):
+        up, kind = " ".join(r["facname"].upper().split()), r["factype"]
+        if not r.get("latitude") or "FUTURE" in up:
+            continue
+        ll = [round(num(r["longitude"]), 5), round(num(r["latitude"]), 5)]
+        at = street_name(r["address"]) if r.get("address") else ""
+        if kind == "POLICE STATION":
+            if up == "CENTRAL PARK":
+                park = ll                                # the one station house with no street address
+            continue                                     # the facilities list misses some station houses: the NYPD's own list is used below
+        elif kind == "FIREHOUSE":
+            units = [(u, int(n)) for u in UNITS for n in re.findall(rf"\b{u.upper()}\s*(\d+)", up)]
+            stations.append({"k": "fire", "name": " · ".join(f"{u} {n}" for u, n in units) or school_name(up), "units": [f"{u[0]}{n}" for u, n in units], "at": at, "ll": ll})
+        elif "EMS" in up and r.get("opname") in ("NYC Fire Department", "NYC Health and Hospitals Corporation"):
+            m = re.search(r"EMS(?: STATION| ST\.?)?\s*(\d+)", up)
+            if m:                                        # numbered stations only, not offices and training campuses
+                stations.append({"k": "ems", "name": f"EMS Station {m[1]}", "at": at, "ll": ll})
+    for r in load("precinct_places.json"):
+        ll = r["ll"] or (park if r["p"] == 22 else None)
+        assert ll, r
+        stations.append({"k": "police", "name": r["name"], "p": r["p"], "at": r["at"], "phone": r["phone"], "slug": r["slug"], "ll": [round(ll[0], 5), round(ll[1], 5)]})
+    stations = sorted({(s["k"], s["name"]): s for s in stations}.values(), key=lambda s: (s["k"], s.get("p") or 0, s["name"]))
+
+    def areas(name, key):
+        F = load(name)["features"]
+        return F, coverage(shapely.make_valid(np.array([shape(f["geometry"]) for f in F])), 8)
+
+    # precincts, with their station and response times
+    PF, PG = areas("precincts.geojson", "precinct")
+    times = {}
+    for kind in ("fire", "ems"):
+        h = defaultdict(Counter)
+        for r in load(f"{kind}_times.json"):
+            if r.get("policeprecinct") and r.get("incident_response_seconds_qy") is not None:
+                h[int(r["policeprecinct"])][int(r["incident_response_seconds_qy"])] += int(r["n"])
+        times[kind] = h
+    police = {s["p"]: i for i, s in enumerate(stations) if s["k"] == "police" and s.get("p")}
+    precincts = []
+    for f, g in zip(PF, PG):
+        n = int(float(f["properties"]["precinct"]))
+        p = shapely.point_on_surface(g)
+        props = {"n": n, "at": [round(p.x, 5), round(p.y, 5)]}
+        if n in police:
+            props["st"] = police[n]
+        for kind in ("fire", "ems"):
+            c = times[kind].get(n, Counter())
+            if sum(c.values()) >= 30:                    # too few calls for a steady figure otherwise
+                props[kind], props[kind + "_n"] = median_from(c), sum(c.values())
+        precincts.append({"type": "Feature", "id": n, "properties": props, "geometry": geo(g)})
+    missing = [f["id"] for f in precincts if "st" not in f["properties"]]
+    assert not missing, missing
+
+    # Fire company areas. The City divides its land once among engine, ladder, and squad companies: each area belongs to one.
+    house = {u: i for i, s in enumerate(stations) if s["k"] == "fire" for u in s["units"]}
+    CF, CG = areas("fire_companies.geojson", "fire_co_num")
+    companies = []
+    for f, g in zip(CF, CG):
+        t, n = f["properties"]["fire_co_type"], int(float(f["properties"]["fire_co_num"]))
+        t = {"Q": "S"}.get(t, t)                         # Q in the City's file is a squad
+        props = {"t": t, "n": n} | ({"st": house[f"{t}{n}"]} if f"{t}{n}" in house else {})
+        companies.append({"type": "Feature", "id": len(companies), "properties": props, "geometry": geo(shapely.simplify(g, 4 / KX))})
+    unhoused = [f"{f['properties']['t']}{f['properties']['n']}" for f in companies if "st" not in f["properties"]]
+    assert not unhoused, unhoused
+    write("safety.json", {"stations": stations, "precincts": {"type": "FeatureCollection", "features": precincts},
+                          "companies": {"type": "FeatureCollection", "features": companies}})
+
+    city = {k: median_from(sum(times[k].values(), Counter())) for k in times}
+    rank = lambda k: sorted((f["properties"][k], f["id"]) for f in precincts if k in f["properties"])
+    return {"police": sum(s["k"] == "police" for s in stations), "fire": sum(s["k"] == "fire" for s in stations), "ems": sum(s["k"] == "ems" for s in stations),
+            "precincts": len(precincts), "companies": len(companies), "no_station": missing,
+            "fire_median": city["fire"], "ems_median": city["ems"], "fire_calls": sum(sum(c.values()) for c in times["fire"].values()),
+            "ems_calls": sum(sum(c.values()) for c in times["ems"].values()),
+            "fire_range": [rank("fire")[0], rank("fire")[-1]], "ems_range": [rank("ems")[0], rank("ems")[-1]], "from": "2025-10-01", "to": "2026-09-30"}
+
+
 # ---------- elections ----------
 # office, election day, and the earlier race for the same office it is compared with (same two parties at the top)
 RACES = {"gov26": ("Governor", "2026-11-03", "gov22"), "mayor25": ("Mayor", "2025-11-04", None), "pres24": ("President", "2024-11-05", "pres20"),
@@ -1560,7 +1658,7 @@ def streets_plan():
             "landings": len(L["landings"]["features"])}
 
 
-EXTRAS = [votes, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, land]
+EXTRAS = [votes, safety, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, land]
 
 
 def tracts():

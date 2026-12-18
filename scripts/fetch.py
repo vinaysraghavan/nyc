@@ -48,6 +48,7 @@ ELECTIONS = [
     "Proposed Charter Amendment Speed Up Street Safety Projects, Disposition of Unused City Property, Office Leasing",
     "Proposed Charter Amendment Simplify Building Permitting and Move Waterfront Permitting to Department of Buildings",
     "Proposed Charter Amendment Set Contribution Targets for Rainy Day Fund to Promote Sufficient Budgetary Reserves"], 1)]   # the 2026 charter amendments
+SAFETY_FROM, SAFETY_TO = "2025-10-01T00:00:00", "2026-09-30T23:59:59"   # the last twelve months the response time files had when downloaded
 ACS_MORE = "C17002,B05002,C16002,B01001,B25003,B25014,B08303,B28002"
 COMPLAINTS = ["Noise - Residential", "HEAT/HOT WATER", "Illegal Parking", "Rodent", "Street Condition",
               "Dirty Condition", "Illegal Dumping"]
@@ -67,6 +68,30 @@ def get(name, url, **params):
                 f.write(chunk)
         tmp.rename(path)
     print(f"  got  {name}  {path.stat().st_size / 1e6:.1f} MB", flush=True)
+
+
+def precinct_places():
+    """Each precinct station's address, from the NYPD's list, placed on the map by the City's address search."""
+    import html, re
+    path = CACHE / "precinct_places.json"
+    if path.exists() and "--refresh" not in sys.argv:
+        return print("  have precinct_places.json")
+    page = (CACHE / "precinct_list.html").read_text(errors="replace")
+    rows = re.findall(r'precincts/([a-z0-9-]+)-precinct\.page">([^<]+)</a></td>\s*<td[^>]*>([^<]*)</td>\s*<td data-label="Address">([^<]+)</td>', page)
+    assert len(rows) >= 77, len(rows)
+    out = []
+    for slug, name, phone, address in rows:
+        name, address = html.unescape(name).strip(), html.unescape(address).strip()
+        n = int(re.match(r"\d+", slug)[0]) if slug[0].isdigit() else {"central-park": 22, "midtown-south": 14, "midtown-north": 18}[slug]
+        boro = "Manhattan" if n < 40 else "Bronx" if n < 60 else "Brooklyn" if n < 100 else "Queens" if n < 120 else "Staten Island"
+        look = re.sub(r"^(\d+)-(\d)\b", r"\1-0\2", address.replace(" 1/2", ""))     # "64-2 Catalpa" is 64-02; "19 1/2 Pitt" is found as 19
+        r = requests.get("https://geosearch.planninglabs.nyc/v2/search", params={"text": f"{look}, {boro}", "size": 1}, headers=HEADERS, timeout=60).json()
+        f = (r.get("features") or [None])[0]
+        out.append({"p": n, "name": name, "slug": slug, "phone": phone.strip(), "at": address, "boro": boro,
+                    "ll": f and f["geometry"]["coordinates"], "found": f and f["properties"].get("label")})
+        time.sleep(0.2)
+    path.write_text(json.dumps(out, indent=1))
+    print(f"  got  precinct_places.json  {len(out)} stations")
 
 
 def get_museum(name, url):
@@ -270,6 +295,18 @@ def main():
     # food stores licensed by the State, which inspects every one
     get("food_stores.json", "https://data.ny.gov/resource/9a8c-vfzj.json", limit=50000, order="license_number",
         where="county in ('KINGS','QUEENS','NEW YORK','BRONX','RICHMOND') AND operation_type='Store'")
+    # police and fire: stations, the areas each serves, and how long help took to arrive in the last twelve months of data
+    get("safety_stations.json", NYC + "ji82-xba5.json", limit=1000, order="uid", select="uid,facname,address,boro,factype,opname,latitude,longitude",
+        where="factype in ('POLICE STATION','FIREHOUSE','AMBULANCE STATION','EMERGENCY MEDICAL STATION','EMERGENCY MEDICL STN')")
+    get("precincts.geojson", NYC + "y76i-bdw7.geojson", limit=200)
+    get("precinct_list.html", "https://www.nyc.gov/site/nypd/bureaus/patrol/precincts-landing.page")     # station addresses and phones
+    precinct_places()
+    get("fire_companies.geojson", NYC + "bst7-5464.geojson", limit=1000)
+    for name, data, where in (("fire_times.json", "8m42-w767", "incident_classification_group='Structural Fires'"),
+                              ("ems_times.json", "76xm-jjuj", "initial_severity_level_code in ('1','2','3')")):     # the City's "life-threatening" calls
+        get(name, NYC + f"{data}.json", limit=400000, select="policeprecinct,incident_response_seconds_qy,count(*) as n",
+            where=f"{where} AND valid_incident_rspns_time_indc='Y' AND incident_datetime between '{SAFETY_FROM}' and '{SAFETY_TO}'",
+            group="policeprecinct,incident_response_seconds_qy", order="policeprecinct,incident_response_seconds_qy")
     get("libraries.json", NYC + "ji82-xba5.json", limit=1000, order="uid", select="uid,facname,address,boro,opname,latitude,longitude",
         where="facsubgrp='PUBLIC LIBRARIES' AND opname like '%Library'")
     # bookstores, as mapped by OpenStreetMap volunteers inside the city line (Q60 is New York City on Wikidata)

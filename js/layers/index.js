@@ -22,6 +22,7 @@ import schoolFinder from './school-finder.js';
 import groceries from './groceries.js';
 import libraries from './libraries.js';
 import votes from './votes.js';
+import safety from './safety.js';
 import streets from './streets.js';
 import represent from './represent.js';
 import land from './land.js';
@@ -36,4 +37,4 @@ export const topics = [
 ];
 /** Groups of maps from one source. Each is a single card on the home page with a page of its own. */
 export const collections = [streetsPlan];
-export const layers = [neighborhoods, people, streetTrees, parks, land, evacuation, pulse, trips, access, busSpeed, crashes, bikes, streets, skyline, age, zoning, housing, lead, complaints, restrooms, schoolFinder, groceries, libraries, represent, votes, ...planMaps];
+export const layers = [neighborhoods, people, streetTrees, parks, land, evacuation, pulse, trips, access, busSpeed, crashes, bikes, streets, skyline, age, zoning, housing, lead, complaints, restrooms, schoolFinder, groceries, libraries, safety, represent, votes, ...planMaps];

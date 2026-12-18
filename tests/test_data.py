@@ -6,6 +6,17 @@ load = lambda n: json.loads((DATA / f"{n}.json").read_text())
 in_city = lambda x, y: -74.3 < x < -73.65 and 40.45 < y < 40.95
 
 
+def contains(geometry, pt):
+    """Point in (multi)polygon, by counting edge crossings."""
+    x, y, inside = *pt, False
+    polys = geometry["coordinates"] if geometry["type"] == "MultiPolygon" else [geometry["coordinates"]]
+    for ring in (r for poly in polys for r in poly):
+        for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]):
+            if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+                inside = not inside
+    return inside
+
+
 
 def read_features(path):
     """Yield (id, properties, drawing commands) for each feature in a map tile."""
@@ -277,6 +288,26 @@ class DataTest(unittest.TestCase):
         for x in d:
             if x["k"] < 4:
                 self.assertTrue(0 <= x["lo"] <= x["hi"] <= 12 and x["n"] > 0 and x["e"] + x["m"] + x["h"] > 0, x)
+
+    def test_safety(self):
+        d, s = load("safety"), self.s["safety"]
+        st = d["stations"]
+        self.assertEqual(sum(x["k"] == "police" for x in st), 78)                # 77 numbered precincts and Central Park
+        self.assertGreater(sum(x["k"] == "fire" for x in st), 200)
+        for x in st:
+            self.assertTrue(in_city(*x["ll"]), x["name"])
+        ps = d["precincts"]["features"]
+        self.assertEqual(sorted(f["id"] for f in ps), sorted(x["p"] for x in st if x["k"] == "police"))
+        for f in ps:
+            p = f["properties"]
+            self.assertEqual(st[p["st"]]["p"], f["id"])                         # each precinct points at its own station house
+            self.assertTrue(120 < p.get("fire", 200) < 600 and 240 < p.get("ems", 400) < 900, f["id"])
+            self.assertTrue(contains(f["geometry"], p["at"]), f["id"])           # the label sits inside its precinct
+        for f in d["companies"]["features"]:                                     # each fire company area points at the firehouse holding that company
+            p = f["properties"]
+            self.assertIn(f"{p['t']}{p['n']}", st[p["st"]]["units"])
+        # a sanity range around the FDNY's own published figures, not a pinned value
+        self.assertTrue(220 < s["fire_median"] < 330 and 380 < s["ems_median"] < 600)
 
     def test_votes(self):
         races, s = load("votes")["races"], self.s["votes"]
