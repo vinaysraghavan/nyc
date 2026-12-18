@@ -13,7 +13,7 @@ const OPEN = 'Free. Open the door by text message, app, or entry card.';
 const access = { [STEP_FREE]: 'Wheelchair accessible', 'Partially Accessible': 'Partly wheelchair accessible', 'Limited Accessibility': 'Limited wheelchair access', 'Not Accessible': 'Not wheelchair accessible' };
 
 export default {
-  id: 'restrooms', bullet: 'T', topic: 'services',
+  id: 'restrooms', bullet: 'U', topic: 'services',
   question: 'Where can I find a restroom?', form: 'Public restrooms, with hours and access', placeZoom: 15,
   controls: [
     { id: 'show', type: 'segmented', label: 'Show', default: 'all', options: [{ value: 'all', label: 'All restrooms' }, { value: 'new', label: 'New modular units' }] },

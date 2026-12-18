@@ -26,7 +26,7 @@ const times = f => `${+f.toFixed(2)} times the lot’s area`;
 const homes = c => c[2] > 0 ? 'New homes can be allowed' : 'New homes are generally not allowed';
 
 export default {
-  id: 'zoning', bullet: 'P', topic: 'buildings',
+  id: 'zoning', bullet: 'Q', topic: 'buildings',
   question: 'What can be built on my block?', form: 'Every zoning district, by use and size', placeZoom: 15.5,
   controls: [
     { id: 'show', type: 'segmented', label: 'Color by', default: 'use', options: [{ value: 'use', label: 'Use' }, { value: 'size', label: 'Building size allowed' }] },

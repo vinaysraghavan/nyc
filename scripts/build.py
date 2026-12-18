@@ -13,6 +13,7 @@
     .venv/bin/python scripts/build.py schools    # only schools and colleges
     .venv/bin/python scripts/build.py groceries  # only grocery stores and food deserts
     .venv/bin/python scripts/build.py libraries  # only public libraries
+    .venv/bin/python scripts/build.py streets    # only the street map
     .venv/bin/python scripts/build.py restrooms  # only public restrooms
     .venv/bin/python scripts/build.py districts  # only political districts
     .venv/bin/python scripts/build.py land       # only elevation and geology
@@ -20,7 +21,7 @@
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
 """
-import csv, datetime as dt, io, json, math, pathlib, re, shutil, sys, zipfile
+import csv, datetime as dt, io, json, math, pathlib, re, shutil, sys, warnings, zipfile
 from collections import Counter, defaultdict
 from itertools import islice
 
@@ -700,6 +701,149 @@ def groceries():
             "stores": len(stores), "big": int(sum(s["big"] for s in stores)), "low_tracts": int(low.sum()), "median_ft": int(round(float(middle) * 3.281, -1)), **out}
 
 
+# ---------- streets ----------
+
+STREET_ZOOMS = [9, 13]                       # from afar, then close up with names
+BIKE = {"Protected": 1, "Sidewalk": 1, "Boardwalk": 1, "Unpaved": 1, "Greenway": 1,
+        "Conventional": 2, "Conventional Buffered": 2, "Curbside": 2, "Curbside Buffered": 2,
+        "Shared": 3, "Signed Route": 3, "Wide Parking Lane": 3, "Link": 3}      # 1 kept apart from cars, 2 a painted lane, 3 shared with cars
+FT = .3048
+
+
+def sidewalk_widths(lines, width):
+    """Feet of sidewalk on the left and right of each street, or NaN where none is mapped. Lines are in metres.
+
+    Short lines are cast sideways from three points on each street, a quarter, half, and three quarters of the way along,
+    out past the curb. The piece of sidewalk outline nearest the street is measured, and the middle of the three is kept."""
+    sw = shapely.get_parts(shapely.from_geojson((CACHE / "sidewalks.geojson").read_text()))
+    sw = shapely.transform(sw, lambda c: c * [KX, KY])
+    tree, L = shapely.STRtree(sw), shapely.length(lines)
+    at = lambda f, shift=0: np.stack([shapely.get_coordinates(shapely.line_interpolate_point(lines, np.clip(L * x + shift, 0, L))) for x in f], 1)
+    f = [.25, .5, .75]
+    P, d = at(f), at(f, 1) - at(f, -1)
+    d /= np.hypot(d[..., 0], d[..., 1])[..., None] + 1e-9
+    left = np.stack([-d[..., 1], d[..., 0]], -1)
+    reach = (np.maximum(width * FT, 6) / 2)[:, None, None] + 18           # the far curb, plus up to 18 metres of sidewalk
+    out = np.full((len(lines), 3, 2), np.nan)
+    for side, sign in ((0, 1), (1, -1)):
+        a = P.reshape(-1, 2)
+        rays = shapely.linestrings(np.stack([a, (P + sign * left * reach).reshape(-1, 2)], 1))
+        ri, pi = tree.query(rays, predicate="intersects")
+        best = {}
+        for k, g in zip(ri.tolist(), shapely.intersection(rays[ri], sw[pi])):
+            for part in shapely.get_parts(g):
+                if part.geom_type != "LineString" or part.is_empty:
+                    continue
+                c = shapely.get_coordinates(part)
+                near = min(math.dist(c[0], a[k]), math.dist(c[-1], a[k]))
+                if k not in best or near < best[k][0]:
+                    best[k] = (near, part.length)            # only the nearest piece, not a sidewalk across a courtyard or the next street
+        v = np.full(len(rays), np.nan)
+        for k, (_, ln) in best.items():
+            v[k] = ln
+        out[:, :, side] = v.reshape(-1, 3)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)              # a street with no sidewalk found at any of the three points
+        return np.nanmedian(out, 1) / FT
+
+
+SUFFIXES = {"RD", "CT", "PL", "DR", "LN", "TER", "PKWY", "BLVD", "HWY", "EXPY", "EXPWY", "SQ", "CIR", "WAY", "ST", "AVE", "LOOP", "PATH", "ROW", "WALK", "PLZ", "CRES", "TPKE", "BR", "SLIP", "OVAL", "GRN", "EST", "PT", "XING", "HL", "ALY", "TRL", "CV", "RUN", "BCH", "BL", "BRG", "HTS", "VLG", "RDG", "CR", "PK", "RVR", "CTR", "SVC", "EP", "PY", "RP", "GDNS", "HBR", "CRK", "LNDG"}
+
+
+def street_name(s):
+    """School-style capitals, but with street-type words such as RD and CT in ordinary case."""
+    s = re.sub(r"\s*-\s*(?=\d)", " to ", " ".join((s or "").split()))         # 14 Street (9 Avenue- 3 Avenue)
+    return " ".join(w.title() if w in SUFFIXES else w for w in school_name(s).split())
+
+
+def bus_hours(hours, days):
+    """'7AM-10AM/4PM-7PM', 'Mon - Fri' becomes '7 a.m. to 10 a.m. and 4 p.m. to 7 p.m., weekdays'."""
+    h = " ".join((hours or "").split())
+    if not h:
+        return "Hours not listed"
+    if h.lower().startswith("24"):
+        h = "At all hours"
+    else:
+        h = re.sub(r"\s*(\d+)\s*([ap])\.?\s*m\.?", lambda m: f" {m[1]} {m[2]}.m.", h.lower()).strip()
+        h = re.sub(r"\s*-\s*", " to ", h)
+        h = re.sub(r"\s*[/,]\s*|\s+(?=\d+ [ap]\.m\. to)", " and ", h).replace("12 p.m.", "noon")
+    d = " ".join((days or "").split()).replace(" ", "")
+    d = {"Mon-Fri": "weekdays", "Mon-Sat": "Monday to Saturday"}.get(d, "every day")
+    return "At all times" if h == "At all hours" and d == "every day" else f"{h}, {d}"
+
+
+def streets():
+    """Every street: width between the curbs, lanes, and sidewalks on each side. Bike routes and bus lanes on top. Tiles for the map, points for lookups."""
+    st = load("streets.geojson")["features"]
+    geoms = shapely.line_merge(np.array([shape(f["geometry"]) for f in st]))
+    P = lambda f, k: f["properties"].get(k)
+    width = np.array([num(P(f, "streetwidth") or 0) for f in st])
+    lines = shapely.transform(geoms, lambda c: c * [KX, KY])
+    side = sidewalk_widths(lines, width)
+    feet = lambda v: 0 if np.isnan(v) else max(1, int(round(v)))         # 0: no sidewalk found
+    length = shapely.length(lines)
+    names = [street_name(P(f, "stname_label")) for f in st]
+
+    bikes = [f for f in load("bike_routes.geojson")["features"] if f["geometry"]]
+    bclass = [min([BIKE.get(P(f, k), 9) for k in ("ft_facilit", "tf_facilit")]) for f in bikes]
+    bikes, bclass = [f for f, c in zip(bikes, bclass) if c < 9], [c for c in bclass if c < 9]
+    bgeom = shapely.line_merge(np.array([shape(f["geometry"]) for f in bikes]))
+    buses = [f for f in load("bus_lanes.geojson")["features"] if f["geometry"]]
+    def bus_kind(f):
+        t, hrs, days = P(f, "lane_type") or "", " ".join((P(f, "hours") or "").split()), " ".join((P(f, "days") or "").split())
+        return 1 if t == "Busway" else 2 if hrs.startswith("24") and "Days/Week" in days else 3     # 1 busway, 2 in force at all times, 3 some hours
+    ukind = [bus_kind(f) for f in buses]
+    ugeom = shapely.line_merge(np.array([shape(f["geometry"]) for f in buses]))
+    when = lambda f: bus_hours(P(f, "hours"), P(f, "days"))
+
+    have = {}
+    for z in STREET_ZOOMS:
+        close = z == STREET_ZOOMS[-1]
+        tw = TileWriter(OUT / "streets", "streets", z)
+        far = lambda g: g if close else shapely.simplify(g, 8 / KX)
+        props = []
+        for i in range(len(st)):
+            p = {"k": 0, "w": int(width[i]), "sl": feet(side[i, 0]), "sr": feet(side[i, 1]),
+                 "tl": int(num(P(st[i], "number_travel_lanes") or 0)), "pl": int(num(P(st[i], "number_park_lanes") or 0))}
+            if close:
+                p["n"] = names[i]
+            props.append(p)
+        tw.add_lines(far(geoms), props)
+        tw.add_lines(far(bgeom), [{"k": 1, "b": c} | ({"n": street_name(P(f, "street"))} if close else {}) for f, c in zip(bikes, bclass)])
+        tw.add_lines(far(ugeom), [{"k": 2, "u": c} | ({"n": street_name(P(f, "facility") or P(f, "street")), "h": when(f)} if close else {}) for f, c in zip(buses, ukind)])
+        have[z], size = tw.finish()
+        print(f"  streets z{z}: {len(have[z])} tiles, {size / 1e6:.1f} MB")
+
+    # For lookups: the middle of every street, bike route, and bus lane, in hundred-thousandths of a degree from the city's corner.
+    x0, y0 = -74.26, 40.49
+    mid = lambda g: shapely.get_coordinates(shapely.line_interpolate_point(g, 0.5, normalized=True))
+    enc = lambda c: (np.round((c - [x0, y0]) * 1e5)).astype(int)
+    words = sorted(set(names) | {street_name(P(f, "facility") or P(f, "street")) for f in buses} | {street_name(P(f, "street")) for f in bikes})
+    wi = {w: i for i, w in enumerate(words)}
+    sc, bc, uc = enc(mid(geoms)), enc(mid(bgeom)), enc(mid(ugeom))
+    look = {"origin": [x0, y0], "words": words,
+            "streets": [[int(a), int(b), wi[n], int(width[i]), feet(side[i, 0]), feet(side[i, 1]), int(num(P(st[i], "number_travel_lanes") or 0)), int(num(P(st[i], "number_park_lanes") or 0))]
+                        for i, ((a, b), n) in enumerate(zip(sc, names))],
+            "bikes": [[int(a), int(b), c, wi[street_name(P(f, "street"))]] for (a, b), c, f in zip(bc, bclass, bikes)],
+            "buses": [[int(a), int(b), c, wi[street_name(P(f, "facility") or P(f, "street"))], when(f)] for (a, b), c, f in zip(uc, ukind, buses)],
+            "zooms": STREET_ZOOMS, "tiles": {str(z): have[z] for z in STREET_ZOOMS}}
+    write("streets.json", look)
+
+    # Summary: how the space between buildings is shared, on streets where both sidewalks were found.
+    both = ~np.isnan(side).any(1) & (width > 0)
+    road, walk = float((width[both] * length[both]).sum()), float((side[both].sum(1) * length[both]).sum())
+    order = np.argsort(width); wl = length[order]
+    med = lambda v, w: float(v[np.searchsorted(np.cumsum(w), w.sum() / 2)])
+    sv, swl = np.concatenate([side[:, 0], side[:, 1]]), np.concatenate([length, length])
+    ok = ~np.isnan(sv); so = np.argsort(sv[ok])
+    miles = lambda g, m=None: round(float(shapely.length(shapely.transform(g if m is None else g[m], lambda c: c * [KX, KY])).sum()) / 1609.34)
+    return {"segments": len(st), "miles": round(float(length.sum()) / 1609.34), "road_pct": round(100 * road / (road + walk), 1),
+            "median_width_ft": int(round(med(width[order], wl))), "median_sidewalk_ft": int(round(med(sv[ok][so], swl[ok][so]))),
+            "no_sidewalk_pct": round(100 * float((np.isnan(side).all(1) * length).sum() / length.sum()), 1),
+            "narrow_pct": round(100 * float(swl[ok][sv[ok] < 8].sum() / swl[ok].sum()), 1),
+            "bike_miles": [miles(bgeom, np.array(bclass) == c) for c in (1, 2, 3)], "bus_miles": [miles(ugeom, np.array(ukind) == c) for c in (1, 2, 3)]}
+
+
 # ---------- libraries ----------
 
 SYSTEMS = ["New York Public Library", "Brooklyn Public Library", "Queens Public Library"]
@@ -1230,7 +1374,7 @@ def streets_plan():
             "landings": len(L["landings"]["features"])}
 
 
-EXTRAS = [lead, housing, buses, restrooms, schools, groceries, libraries, districts, land]
+EXTRAS = [lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, land]
 
 
 def tracts():

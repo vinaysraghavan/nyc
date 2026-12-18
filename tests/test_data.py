@@ -265,6 +265,22 @@ class DataTest(unittest.TestCase):
             if x["k"] < 4:
                 self.assertTrue(0 <= x["lo"] <= x["hi"] <= 12 and x["n"] > 0 and x["e"] + x["m"] + x["h"] > 0, x)
 
+    def test_streets(self):
+        s, d = load("summary")["streets"], load("streets")
+        self.assertEqual(len(d["streets"]), s["segments"])
+        x0, y0 = d["origin"]
+        for rows in (d["streets"], d["bikes"], d["buses"]):
+            self.assertTrue(rows and all(in_city(x0 + r[0] / 1e5, y0 + r[1] / 1e5) for r in rows[::50]))
+        widths = [r[3] for r in d["streets"] if r[3]]
+        self.assertTrue(20 <= sorted(widths)[len(widths) // 2] <= 40)            # most city streets are 20 to 40 feet across
+        walks = sorted(v for r in d["streets"] for v in r[4:6] if v)
+        self.assertTrue(6 <= walks[len(walks) // 2] <= 16, walks[len(walks) // 2])
+        self.assertTrue(40 < s["road_pct"] < 85 and 0 < s["no_sidewalk_pct"] < 30)
+        self.assertTrue(all(v > 0 for v in s["bike_miles"] + s["bus_miles"]))
+        for z, have in d["tiles"].items():
+            files = {f"{p.parent.name}/{p.name.split('.')[0]}" for p in (DATA / "streets" / z).glob("*/*.pbf.gz")}
+            self.assertEqual(files, set(have))
+
     def test_libraries(self):
         s, libs = load("summary")["libraries"], load("libraries")
         self.assertEqual(len(libs), s["n"])

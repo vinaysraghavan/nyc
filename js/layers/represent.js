@@ -17,7 +17,7 @@ export const named = (k, who, today = new Date().toISOString().slice(0, 10)) => 
 const short = (k, n) => k !== 'community' ? String(n) : noBoard(n) ? '' : String(n % 100);
 
 export default {
-  id: 'represent', bullet: 'X', topic: 'services',
+  id: 'represent', bullet: 'Y', topic: 'services',
   question: 'Who decides what happens here?', form: 'Your elected officials and community board', placeZoom: 13,
   controls: [{ id: 'kind', type: 'select', label: 'Show districts for', default: 'council', options: ids.map(value => ({ value, label: offices[value].one })) }],
   load: ctx => ctx.data('districts'),

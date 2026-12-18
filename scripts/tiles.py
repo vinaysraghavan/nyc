@@ -1,4 +1,4 @@
-"""Write gzipped Mapbox Vector Tiles at one zoom level: polygons or colored dots. The browser enlarges them from there."""
+"""Write gzipped Mapbox Vector Tiles at one zoom level: polygons, lines, or colored dots. The browser enlarges them from there."""
 import gzip, math, shutil
 from collections import defaultdict
 
@@ -27,8 +27,8 @@ def project(c, z):
     return np.column_stack([(c[:, 0] + 180) / 360 * n, (1 - np.arcsinh(np.tan(np.radians(c[:, 1]))) / math.pi) / 2 * n])
 
 
-def commands(rings):
-    """Integer rings (open, already in tile steps) to MVT drawing commands."""
+def commands(rings, close=True):
+    """Integer rings (open, already in tile steps) to MVT drawing commands. With close=False, lines instead of rings."""
     out, x, y = [], 0, 0
     zig = lambda v: v << 1 if v >= 0 else (-v << 1) - 1
     for ring in rings:
@@ -38,7 +38,8 @@ def commands(rings):
         for a, b in pts[1:]:
             out += [zig(a - x), zig(b - y)]
             x, y = a, b
-        out.append(15)
+        if close:
+            out.append(15)
     return b"".join(map(varint, out))
 
 
@@ -72,17 +73,39 @@ class TileWriter:
                         if ok:
                             rings.append(q)
                     if rings:
-                        self.tiles[tx, ty].append((self.n, tuple(p.items()), commands(rings)))
+                        self.tiles[tx, ty].append((self.n, tuple(p.items()), commands(rings), 3))
+
+    def add_lines(self, geoms, props):
+        """Lines or multilines, with props as in add(). A line crossing a tile edge goes whole into each tile it touches."""
+        z = self.z
+        for g, p in zip(geoms, props):
+            self.n += 1
+            parts = [project(shapely.get_coordinates(q), z) for q in shapely.get_parts(g)]
+            parts = [c for c in parts if len(c) >= 2]
+            if not parts:
+                continue
+            allc = np.vstack(parts)
+            (x0, y0), (x1, y1) = np.floor(allc.min(0)).astype(int).tolist(), np.floor(allc.max(0)).astype(int).tolist()
+            for tx in range(x0, x1 + 1):
+                for ty in range(y0, y1 + 1):
+                    runs = []
+                    for c in parts:
+                        q = np.round((c - (tx, ty)) * EXTENT).astype(int)
+                        q = q[np.r_[True, np.any(np.diff(q, axis=0), axis=1)]]
+                        if len(q) >= 2:
+                            runs.append(q)
+                    if runs:
+                        self.tiles[tx, ty].append((self.n, tuple(p.items()), commands(runs, close=False), 2))
 
     def finish(self):
-        """Write the files. Returns the tiles written, as 'x/y', and their total size."""
-        shutil.rmtree(self.folder, ignore_errors=True)
+        """Write the files, replacing any earlier tiles at this zoom. Returns the tiles written, as 'x/y', and their total size."""
+        shutil.rmtree(self.folder / str(self.z), ignore_errors=True)
         total = 0
         for (tx, ty), feats in sorted(self.tiles.items()):
             keys, vals, body = {}, {}, bytearray()
-            for fid, props, geom in feats:
+            for fid, props, geom, kind in feats:
                 tags = b"".join(varint(keys.setdefault(k, len(keys))) + varint(vals.setdefault(v, len(vals))) for k, v in props)
-                body += field(2, varint(1 << 3) + varint(fid) + (field(2, tags) if tags else b"") + varint(3 << 3) + varint(3) + field(4, geom))
+                body += field(2, varint(1 << 3) + varint(fid) + (field(2, tags) if tags else b"") + varint(3 << 3) + varint(kind) + field(4, geom))
             layer = field(1, self.name.encode()) + bytes(body) + b"".join(field(3, k.encode()) for k in keys)
             layer += b"".join(field(4, field(1, v.encode()) if isinstance(v, str) else varint(5 << 3) + varint(v)) for v in vals)
             layer += varint(5 << 3) + varint(EXTENT) + varint(15 << 3) + varint(2)

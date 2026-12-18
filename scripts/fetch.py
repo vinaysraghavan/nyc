@@ -223,6 +223,13 @@ def main():
     # for the 2027-2031 Streets Plan maps (see scripts/streets_plan.py)
     get("centerline.geojson", NYC + "inkn-q76z.geojson", limit=200000,
         select="the_geom,physicalid,full_street_name,rw_type,truck_route_type,boroughcode")
+    # the street map: widths and lanes on every street, sidewalk outlines traced from aerial photos, bike routes, bus lanes
+    get("streets.geojson", NYC + "inkn-q76z.geojson", limit=300000, order="physicalid", where="rw_type='1' AND status='2'",
+        select="the_geom,physicalid,stname_label,boroughcode,streetwidth,number_travel_lanes,number_park_lanes,trafdir,posted_speed")
+    get("sidewalks.geojson", NYC + "52n9-sdep.geojson", limit=100000, order="source_id", select="the_geom")
+    get("bike_routes.geojson", NYC + "mzxg-pwib.geojson", limit=100000, order="segmentid", where="status='Current'",
+        select="the_geom,street,ft_facilit,tf_facilit,instdate")
+    get("bus_lanes.geojson", NYC + "ycrg-ses3.geojson", limit=20000, select="the_geom,street,facility,lane_type,hours,days,sbs_route1,year1")
     get("walkpark.geojson", NYC + "99ii-hwh9.geojson", limit=10)
     get("parks.geojson", NYC + "enfh-gkve.geojson", limit=5000, where="retired=false",
         select="gispropnum,signname,name311,typecategory,acres,waterfront,jurisdiction,multipolygon")

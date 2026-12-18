@@ -74,6 +74,8 @@ export async function run() {
   a.setPlace([-74.09, 40.638], null, true); check('grocery map finds a food desert', await until(() => /In a food desert.+poverty line/.test(says())), says()); a.setPlace([-73.9857, 40.7484], null, true);   // later checks use this place
   await a.activate('libraries'); check('library map names the closest branch', await until(() => /away.+Public Library.+Next closest/.test(says())), says());
   await a.activate('libraries', { books: true }); check('bookstore toggle names the closest bookstore', await until(() => /closest bookstore on the map is .+ away/.test(says())), says());
+  await a.activate('streets', { show: 'sidewalk' }); a.setPlace([-73.9857, 40.7484], null, true); check('street map describes the closest street', await until(() => /Between the curbs.+Sidewalks.+Closest bike route/.test(says())), says());
+  a.setPlace([-73.9857, 40.7484], null, true);
   await a.activate('represent'); check('five districts, each with a link', await until(() => document.querySelectorAll('#profile .answer li a').length === 5), says());
   await a.activate('land'); check('land map gives height and rock', await until(() => /About \d+ feet above sea level.+Glacial till.+Manhattan Formation/.test(says())), says()); a.clearPlace();
   a.setPlace([-73.98565, 40.74844], null, true); await wait(2500); await a.activate('age'); check('a place carries over to the next map', await until(() => /Built (in|around) 193/.test($('#profile .answer b')?.textContent)), says()); a.clearPlace();

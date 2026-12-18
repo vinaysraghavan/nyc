@@ -9,7 +9,7 @@
 import { keys } from '../core/legend.js';
 
 export default {
-  id: 'fountains', bullet: 'Y', topic: 'services',       // topic ids are in index.js
+  id: 'fountains', bullet: 'Z', topic: 'services',       // topic ids are in index.js
   question: 'Where can I fill a water bottle?',           // what a person would ask
   form: 'Every public drinking fountain',                 // one line for the index
   controls: [{ id: 'open', type: 'toggle', label: 'Only fountains open today', default: true }],
@@ -56,7 +56,7 @@ Register timers and animation frames with `ctx.onDispose`. `ctx.layer(spec, 'roa
 area fills beneath streets, the default puts marks beneath labels, and `'top'` goes over everything.
 
 To add a neighborhood measure instead of a map, add one entry to `js/core/metrics.js` and
-compute it in `scripts/build.py`. Maps A and C pick it up.
+compute it in `scripts/build.py`. Map A picks it up.
 
 ## Very large datasets
 
