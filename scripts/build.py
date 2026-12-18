@@ -1122,6 +1122,32 @@ def districts():
 
 
 # ---------- police and fire ----------
+HOSPITAL_NAMES = {             # the State's register abbreviates; these are the names on the buildings
+    "Montefiore Med Center - Jack D Weiler Hosp of A Einstein College Div": "Montefiore Einstein, Weiler Hospital",
+    "Montefiore Medical Center - Henry & Lucy Moses Div": "Montefiore Medical Center, Moses Campus",
+    "Montefiore Medical Center - Montefiore Westchester Square": "Montefiore Westchester Square",
+    "Montefiore Medical Center-Wakefield Hospital": "Montefiore Wakefield Hospital",
+    "Staten Island University Hosp-North": "Staten Island University Hospital, North",
+    "Staten Island University Hospital Prince's Bay": "Staten Island University Hospital, South",
+    "St Johns Episcopal Hospital So Shore": "St. John’s Episcopal Hospital",
+    "Mount Sinai Hospital - Mount Sinai Hospital of Queens": "Mount Sinai Queens",
+    "New York-Presbyterian Hospital - Allen Hospital": "NewYork-Presbyterian Allen Hospital",
+    "New York-Presbyterian Hospital - Columbia Presbyterian Center": "NewYork-Presbyterian Columbia",
+    "New York-Presbyterian Hospital - New York Weill Cornell Center": "NewYork-Presbyterian Weill Cornell",
+    "New York-Presbyterian/Lower Manhattan Hospital": "NewYork-Presbyterian Lower Manhattan",
+    "NewYork-Presbyterian/Queens": "NewYork-Presbyterian Queens",
+    "NYU Langone Hospitals": "NYU Langone, Tisch Hospital",
+    "NYU Langone Hospital - Joseph S. and Diane H. Steinberg Ambulatory Care Center": "NYU Langone Cobble Hill",
+    "Memorial Hospital for Cancer and Allied Diseases": "Memorial Sloan Kettering",
+    "Maimonides Health Bay Ridge Emergency Department": "Maimonides Bay Ridge Emergency Department",
+    "Brooklyn Hospital Center - Downtown Campus": "The Brooklyn Hospital Center",
+    "Calvary Hospital Inc": "Calvary Hospital",
+    "Montefiore Einstein Children's Center for Mental Health of the Children's Hospital at Montefiore Einstein": "Montefiore Einstein Children’s Center for Mental Health",
+    "Mount Sinai - Behavioral Health Center": "Mount Sinai Behavioral Health Center",
+}
+STROKE = ["Comprehensive Stroke Center", "Thrombectomy Capable Stroke Center", "Primary Stroke Center"]   # most capable first
+
+
 UNITS = ["Engine", "Ladder", "Rescue", "Squad", "Battalion", "Marine", "Hazmat", "Division"]
 
 
@@ -1164,6 +1190,45 @@ def safety():
         ll = r["ll"] or (park if r["p"] == 22 else None)
         assert ll, r
         stations.append({"k": "police", "name": r["name"], "p": r["p"], "at": r["at"], "phone": r["phone"], "slug": r["slug"], "ll": [round(ll[0], 5), round(ll[1], 5)]})
+    # hospitals: the State's register, with what each is certified to do
+    serv = defaultdict(set)
+    beds = Counter()
+    for r in load("hospital_services.json"):
+        if r["attribute_type"] == "Bed":
+            if r["attribute_value"] != "RHCF":           # nursing home beds in a hospital building are not hospital beds
+                beds[r["fac_id"]] += int(num(r["measure_value"]) or 0)
+        else:
+            serv[r["fac_id"]].add(r["attribute_value"])
+    seen = set()
+    for r in load("hospitals.json"):
+        if r["fac_id"] in seen:
+            continue
+        seen.add(r["fac_id"])
+        sv, name = serv[r["fac_id"]], " ".join(r["facility_name"].split())
+        if not beds[r["fac_id"]] and "Emergency Department" not in sv and r["description"] == "Hospital":
+            continue                                     # still on the register, but no longer has beds or an emergency room
+        at = re.sub(r"\bE\b", "East", school_name(" ".join(r["address1"].split()))).replace(" Blvd", " Boulevard")
+        h = {"k": "hosp", "name": HOSPITAL_NAMES.get(name, name), "at": at, "ll": [round(num(r["longitude"]), 5), round(num(r["latitude"]), 5)]}
+        if r.get("fac_phone"):
+            h["phone"] = re.sub(r"^(\d{3})(\d{3})(\d{4})$", r"\1-\2-\3", r["fac_phone"])
+        if "Emergency Department" in sv:
+            h["ed"] = 1
+        if r["description"] != "Hospital":
+            h["standalone"] = 1                          # an emergency room away from its hospital
+        stroke = next((i for i, x in enumerate(STROKE) if x in sv), None)
+        if stroke is not None:
+            h["stroke"] = stroke
+        if "Comprehensive Psychiatric Emergency Program" in sv:
+            h["psych"] = 1
+        if r.get("ownership_type") == "Municipality":
+            h["public"] = 1                              # NYC Health + Hospitals
+        if beds[r["fac_id"]]:
+            h["beds"] = beds[r["fac_id"]]
+        stations.append(h)
+    names = Counter(s["name"] for s in stations if s["k"] == "hosp")
+    for h in stations:
+        if h["k"] == "hosp" and names[h["name"]] > 1:
+            h["name"] += f", {h['at']}"                  # one name, two campuses
     stations = sorted({(s["k"], s["name"]): s for s in stations}.values(), key=lambda s: (s["k"], s.get("p") or 0, s["name"]))
 
     def areas(name, key):
@@ -1211,7 +1276,8 @@ def safety():
 
     city = {k: median_from(sum(times[k].values(), Counter())) for k in times}
     rank = lambda k: sorted((f["properties"][k], f["id"]) for f in precincts if k in f["properties"])
-    return {"police": sum(s["k"] == "police" for s in stations), "fire": sum(s["k"] == "fire" for s in stations), "ems": sum(s["k"] == "ems" for s in stations),
+    return {"hospitals": sum(s["k"] == "hosp" for s in stations), "er": sum(s["k"] == "hosp" and "ed" in s for s in stations),
+            "police": sum(s["k"] == "police" for s in stations), "fire": sum(s["k"] == "fire" for s in stations), "ems": sum(s["k"] == "ems" for s in stations),
             "precincts": len(precincts), "companies": len(companies), "no_station": missing,
             "fire_median": city["fire"], "ems_median": city["ems"], "fire_calls": sum(sum(c.values()) for c in times["fire"].values()),
             "ems_calls": sum(sum(c.values()) for c in times["ems"].values()),

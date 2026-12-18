@@ -70,6 +70,22 @@ def get(name, url, **params):
     print(f"  got  {name}  {path.stat().st_size / 1e6:.1f} MB", flush=True)
 
 
+def placed(name, address):
+    """Fill in missing coordinates in a downloaded list with the City's address search. Rows that have them are left alone."""
+    path = CACHE / name
+    rows, fixed = json.loads(path.read_text()), 0
+    for r in rows:
+        if not r.get("latitude"):
+            hit = requests.get("https://geosearch.planninglabs.nyc/v2/search", params={"text": address(r), "size": 1}, headers=HEADERS, timeout=60).json()["features"]
+            if hit:
+                r["longitude"], r["latitude"] = map(str, hit[0]["geometry"]["coordinates"])
+                r["placed_from"] = hit[0]["properties"]["label"]
+                fixed += 1
+    if fixed:
+        path.write_text(json.dumps(rows))
+        print(f"  placed {fixed} rows of {name} by address")
+
+
 def precinct_places():
     """Each precinct station's address, from the NYPD's list, placed on the map by the City's address search."""
     import html, re
@@ -298,6 +314,15 @@ def main():
     # police and fire: stations, the areas each serves, and how long help took to arrive in the last twelve months of data
     get("safety_stations.json", NYC + "ji82-xba5.json", limit=1000, order="uid", select="uid,facname,address,boro,factype,opname,latitude,longitude",
         where="factype in ('POLICE STATION','FIREHOUSE','AMBULANCE STATION','EMERGENCY MEDICAL STATION','EMERGENCY MEDICL STN')")
+    # hospitals licensed by the State, and which run an emergency department or a certified stroke or psychiatric emergency program
+    FIVE = "county in ('Bronx','Kings','New York','Queens','Richmond')"
+    get("hospitals.json", NYS.replace("data.ny.gov", "health.data.ny.gov") + "vn5v-hh5r.json", limit=1000, order="fac_id",
+        select="fac_id,facility_name,description,address1,county,latitude,longitude,operator_name,ownership_type,fac_phone",
+        where=f"{FIVE} AND description in ('Hospital','Off-Campus Emergency Department')")
+    placed("hospitals.json", lambda r: f"{r['address1']}, {r['county'].replace('Kings', 'Brooklyn').replace('New York', 'Manhattan').replace('Richmond', 'Staten Island')}")
+    get("hospital_services.json", NYS.replace("data.ny.gov", "health.data.ny.gov") + "2g9y-7kqm.json", limit=5000, order="fac_id,attribute_value",
+        select="fac_id,attribute_type,attribute_value,measure_value",
+        where=f"{FIVE} AND (attribute_value in ('Emergency Department','Comprehensive Stroke Center','Thrombectomy Capable Stroke Center','Primary Stroke Center','Comprehensive Psychiatric Emergency Program') OR attribute_type='Bed')")
     get("precincts.geojson", NYC + "y76i-bdw7.geojson", limit=200)
     get("precinct_list.html", "https://www.nyc.gov/site/nypd/bureaus/patrol/precincts-landing.page")     # station addresses and phones
     precinct_places()

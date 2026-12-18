@@ -3,9 +3,15 @@ import { contains, fmt, metres } from '../core/util.js';
 import { ramp, keys } from '../core/legend.js';
 import { bars } from '../core/charts.js';
 
-const KINDS = ['police', 'fire', 'ems'];
-const KIND = { police: 'Police station houses', fire: 'Firehouses', ems: 'Ambulance (EMS) stations' };
-const color = (t, k) => categories[t][[0, 1, 2][KINDS.indexOf(k)]];
+const KINDS = ['police', 'fire', 'ems', 'hosp'];
+const KIND = { police: 'Police station houses', fire: 'Firehouses', ems: 'Ambulance (EMS) stations', hosp: 'Hospitals with an emergency room' };
+const color = (t, k) => categories[t][KINDS.indexOf(k)];
+const area = { light: '#5c6066', dark: '#aab0b7' };                       // neutral, so every color on the map belongs to a station or a time
+const STROKE = ['Comprehensive Stroke Center', 'Thrombectomy-capable stroke center', 'Primary stroke center'];
+const nearest = (d, ll, ok) => d.stations.filter(ok).map(s => [metres(ll, s.ll), s]).sort((a, b) => a[0] - b[0])[0];
+const hospital = h => [h.ed ? (h.standalone ? 'Emergency room, separate from its hospital' : 'Emergency room') : 'No emergency room',
+  h.stroke != null && STROKE[h.stroke], h.psych && 'Psychiatric emergency program', h.public && 'Public: NYC Health + Hospitals',
+  h.beds > 20 && `${fmt.int(h.beds)} beds`].filter(Boolean);
 const TIMES = { fire: [210, 240, 270, 300], ems: [390, 450, 510, 570] };      // seconds: color breaks
 const AREAS = { precinct: 'Police precincts', company: 'Fire company areas', fire: 'Time for firefighters to arrive', ems: 'Time for an ambulance to arrive' };
 const WHAT = { fire: 'to reach a building fire', ems: 'to reach a life-threatening medical call' };
@@ -17,7 +23,7 @@ const company = p => `${{ E: 'Engine', L: 'Ladder', S: 'Squad' }[p.t]} ${p.n}`;
 
 export default {
   id: 'safety', icon: 'siren', topic: 'services',
-  question: 'Who comes when I call 911?', form: 'Police precincts, firehouses, and how fast help arrives', placeZoom: 14,
+  question: 'Who comes when I call 911?', form: 'Police, firefighters, ambulances, hospitals, and how fast help arrives', placeZoom: 14,
   controls: [
     { id: 'area', type: 'select', label: 'Areas', default: 'precinct', options: Object.entries(AREAS).map(([value, label]) => ({ value, label })) },
     { id: 'only', type: 'hidden', default: null },
@@ -31,18 +37,26 @@ export default {
   mount(ctx, d) {
     const t = ctx.theme, dark = t === 'dark', edge = dark ? '#16181b' : '#fff', ink = dark ? '#fff' : '#17181a';
     ctx.geojson('safety-areas', d.precincts);
-    ctx.layer({ id: 'safety-areas', type: 'fill', source: 'safety-areas', paint: { 'fill-color': categories[t][3], 'fill-opacity': dark ? .14 : .08 } }, 'roads');
-    ctx.layer({ id: 'safety-mine', type: 'fill', source: 'safety-areas', filter: ['==', ['id'], -1], paint: { 'fill-color': categories[t][3], 'fill-opacity': dark ? .4 : .3 } }, 'roads');
+    ctx.layer({ id: 'safety-areas', type: 'fill', source: 'safety-areas', paint: { 'fill-color': area[t], 'fill-opacity': dark ? .12 : .06 } }, 'roads');
+    ctx.layer({ id: 'safety-mine', type: 'fill', source: 'safety-areas', filter: ['==', ['id'], -1], paint: { 'fill-color': area[t], 'fill-opacity': dark ? .35 : .25 } }, 'roads');
     ctx.layer({ id: 'safety-edges', type: 'line', source: 'safety-areas', layout: { 'line-join': 'round' }, paint: { 'line-color': ink, 'line-opacity': .55, 'line-width': ['interpolate', ['linear'], ['zoom'], 9, .5, 14, 1.8] } });     // above the streets, which would hide it downtown
     ctx.geojson('safety-names', { type: 'FeatureCollection', features: [] });
     ctx.layer({ id: 'safety-names', type: 'symbol', source: 'safety-names', minzoom: 10.5, layout: { 'text-field': ['get', 't'], 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 10.5, 10, 15, 15] }, paint: { 'text-color': ink, 'text-halo-color': edge, 'text-halo-width': 1.6 } });
-    ctx.geojson('safety-stations', { type: 'FeatureCollection', features: d.stations.map((s, i) => ({ type: 'Feature', properties: { i, k: KINDS.indexOf(s.k) }, geometry: { type: 'Point', coordinates: s.ll } })) });
-    ctx.layer({ id: 'safety-stations', type: 'circle', source: 'safety-stations', paint: {
+    ctx.geojson('safety-stations', { type: 'FeatureCollection', features: d.stations.map((s, i) => ({ type: 'Feature', properties: { i, k: KINDS.indexOf(s.k), e: s.ed ? 1 : 0 }, geometry: { type: 'Point', coordinates: s.ll } })) });
+    const z = (a, b, c) => ['interpolate', ['linear'], ['zoom'], 9, a, 12, b, 16, c];
+    ctx.layer({ id: 'safety-stations', type: 'circle', source: 'safety-stations', filter: ['!=', ['get', 'k'], 3], paint: {
       'circle-color': ['match', ['get', 'k'], 0, color(t, 'police'), 1, color(t, 'fire'), color(t, 'ems')],
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 2.6, 12, 4.5, 16, 9], 'circle-stroke-color': edge, 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 9, .8, 14, 2] } });
-    ctx.hover(['safety-stations', 'safety-areas'], f => {
-      if (f.layer.id === 'safety-stations') {
+      'circle-radius': z(2.6, 4.5, 9), 'circle-stroke-color': edge, 'circle-stroke-width': z(.8, 1.4, 2) } });
+    // Hospitals are larger, on top. Those without an emergency room are hollow: a hospital, but not where an ambulance goes.
+    // Map styles allow zoom only at the top of an expression, so the two get a layer each.
+    ctx.layer({ id: 'safety-er', type: 'circle', source: 'safety-stations', filter: ['all', ['==', ['get', 'k'], 3], ['==', ['get', 'e'], 1]], paint: {
+      'circle-color': color(t, 'hosp'), 'circle-radius': z(4, 6.5, 12), 'circle-stroke-color': edge, 'circle-stroke-width': z(1, 1.8, 2.6) } });
+    ctx.layer({ id: 'safety-hosp', type: 'circle', source: 'safety-stations', filter: ['all', ['==', ['get', 'k'], 3], ['==', ['get', 'e'], 0]], paint: {
+      'circle-color': edge, 'circle-radius': z(3, 5, 9), 'circle-stroke-color': color(t, 'hosp'), 'circle-stroke-width': z(1.4, 2.2, 3) } });
+    ctx.hover(['safety-er', 'safety-hosp', 'safety-stations', 'safety-areas'], f => {
+      if (f.layer.id !== 'safety-areas') {
         const s = d.stations[f.properties.i];
+        if (s.k === 'hosp') return { title: s.name, sub: [s.at, ...hospital(s)].join('. ') + '.' };
         return { title: s.name, sub: [s.at, s.phone && `Phone, not for emergencies: ${s.phone}`, s.k === 'ems' && 'Ambulances are based here, but most wait for calls at posts around the neighborhood'].filter(Boolean).join('. ') + '.' };
       }
       const p = f.properties, a = ctx.state.area, st = d.stations[p.st];
@@ -57,8 +71,11 @@ export default {
     ctx.map.getSource?.('safety-names')?.setData({ type: 'FeatureCollection', features: a === 'precinct' || timed ? d.precincts.features.map(f => ({ type: 'Feature', properties: { t: String(f.id) }, geometry: { type: 'Point', coordinates: f.properties.at } })) : [] });
     ctx.paint('safety-areas', timed
       ? { 'fill-color': ['case', ['has', a], ['step', ['get', a], ...ramps.heat[t].flatMap((c, i) => i ? [TIMES[a][i - 1], c] : [c])], noData[t]], 'fill-opacity': .78 }
-      : { 'fill-color': categories[t][3], 'fill-opacity': t === 'dark' ? .14 : .08 });
-    ctx.map.setFilter('safety-stations', s.only == null ? null : ['==', ['get', 'k'], s.only]);
+      : { 'fill-color': area[t], 'fill-opacity': t === 'dark' ? .12 : .06 });
+    const show = k => s.only == null || s.only === k;
+    for (const [id, k] of [['safety-stations', null], ['safety-er', 3], ['safety-hosp', 3]])
+      ctx.map.setLayoutProperty(id, 'visibility', k === null ? (s.only === 3 ? 'none' : 'visible') : show(k) ? 'visible' : 'none');
+    ctx.map.setFilter('safety-stations', s.only == null || s.only === 3 ? ['!=', ['get', 'k'], 3] : ['==', ['get', 'k'], s.only]);
     this.mark(ctx, d);
   },
   mark(ctx, d) {                                 // shade the area that covers the chosen spot
@@ -70,8 +87,7 @@ export default {
     const ll = place.ll, p = inside(d.precincts, ll); if (!p) return null;
     const c = inside(d.companies, ll), far = st => st ? `, ${fmt.miles(metres(ll, st.ll))} away` : '';
     const ps = d.stations[p.properties.st], cs = c && d.stations[c.properties.st];
-    const near = d.stations.filter(s => s.k === 'fire').map(s => [metres(ll, s.ll), s]).sort((a, b) => a[0] - b[0])[0];
-    const ems = d.stations.filter(s => s.k === 'ems').map(s => [metres(ll, s.ll), s]).sort((a, b) => a[0] - b[0])[0];
+    const near = nearest(d, ll, s => s.k === 'fire'), ems = nearest(d, ll, s => s.k === 'ems'), er = nearest(d, ll, s => s.ed);
     const city = ctx.summary.safety;
     return {
       headline: c ? `The ${precinct(p.id)} and ${company(c.properties)} cover this spot` : `The ${precinct(p.id)} covers this spot`,
@@ -81,6 +97,7 @@ export default {
         ['Precinct phone, not for emergencies', ps.phone],
         ...(c ? [['Fire company whose area this is', `${company(c.properties)}${cs ? `, ${cs.at}${far(cs)}` : ''}`]] : []),
         ...(near && near[1] !== cs ? [['Nearest firehouse', `${near[1].name}, ${near[1].at}, ${fmt.miles(near[0])} away`]] : []),
+        ...(er ? [['Nearest emergency room', `${er[1].name}, ${er[1].at}, ${fmt.miles(er[0])} away`]] : []),
         ...(ems ? [['Nearest ambulance station', `${ems[1].name}, ${fmt.miles(ems[0])} away`]] : []),
         ['Typical time for firefighters in this precinct', `${clock(p.properties.fire)} (city: ${clock(city.fire_median)})`],
         ['Typical time for an ambulance in this precinct', `${clock(p.properties.ems)} (city: ${clock(city.ems_median)})`],
@@ -89,10 +106,11 @@ export default {
   },
   legend(ctx, d, s) {
     const t = ctx.theme, a = s.area;
-    const stations = keys('Stations', KINDS.map(k => ({ label: KIND[k], color: color(t, k), shape: 'dot', n: fmt.int(d.stations.filter(x => x.k === k).length) })), { only: s.only, pick: only => ctx.set({ only }) });
+    const stations = keys('Stations and hospitals', KINDS.map(k => ({ label: KIND[k], color: color(t, k), shape: 'dot', n: fmt.int(d.stations.filter(x => x.k === k && (k !== 'hosp' || x.ed)).length) })),
+      { only: s.only, pick: only => ctx.set({ only }), hint: `Click one to see it alone. Hollow purple dots are the ${d.stations.filter(x => x.k === 'hosp' && !x.ed).length} hospitals with no emergency room.` });
     if (a === 'fire' || a === 'ems') return [ramp(`Typical time ${WHAT[a]}, by police precinct`, ramps.heat[t], TIMES[a].map(v => `${v / 60} min`)), keys(null, [{ label: 'Too few calls for a steady figure', color: noData[t] }]), stations];
     const n = a === 'precinct' ? d.precincts.features.length : sourceOf(a, d).features.length;
-    return [keys(AREAS[a], [{ label: a === 'precinct' ? `${n} precincts, each with its own station house` : `${n} areas, each belonging to one engine, ladder, or squad company`, color: categories[t][3] }]), stations];
+    return [keys(AREAS[a], [{ label: a === 'precinct' ? `${n} precincts, each with its own station house` : `${n} areas, each belonging to one engine, ladder, or squad company`, color: area[t] }]), stations];
   },
   chart(ctx, d, s) {
     const a = s.area === 'ems' ? 'ems' : 'fire', city = ctx.summary.safety[`${a}_median`];
@@ -106,14 +124,16 @@ export default {
     { label: 'Eastern Queens', text: 'In the 105th Precinct, at the city’s eastern edge, firefighters took about five and a half minutes to reach a building fire, the longest of any precinct. In Bedford-Stuyvesant’s 81st Precinct it was just over three.', camera: { center: [-73.83, 40.69], zoom: 10.6 }, state: { area: 'fire' } },
     { label: 'Ambulance times', text: 'An ambulance took longest in the 106th Precinct, in Ozone Park and Howard Beach, at nearly ten minutes. In Bay Ridge’s 68th Precinct it was under six.', camera: { center: [-73.93, 40.65], zoom: 10.6 }, state: { area: 'ems' } },
     { label: 'Midtown’s firehouses', text: 'Firehouses sit only a few blocks apart in Manhattan, where tall buildings and crowds need many companies close at hand.', camera: { center: [-73.985, 40.755], zoom: 13.4 }, state: { area: 'company' } },
+    { label: 'The Rockaways', text: 'St. John’s Episcopal, in Far Rockaway, is the only emergency room on the peninsula. From Breezy Point, at the far western tip, the closest ones are across the water in Brooklyn.', camera: { center: [-73.84, 40.59], zoom: 11.4 }, state: { area: 'precinct', only: 3 } },
     { label: 'A precinct for a park', text: 'Central Park has a police precinct of its own, the 22nd, with its station house on the 86th Street transverse road.', camera: { center: [-73.966, 40.782], zoom: 13.2 }, state: { area: 'precinct' } },
   ],
-  read: 'Dots are police station houses, firehouses, and ambulance stations. Pick which areas to show: police precincts, the area each fire company looks after, or how long firefighters and ambulances typically took to arrive in each precinct. Click anywhere, or search for an address, for everyone who covers that spot.',
+  read: 'Dots are police station houses, firehouses, ambulance stations, and hospitals. Large purple dots are hospitals with an emergency room. Pick which areas to show: police precincts, the area each fire company looks after, or how long firefighters and ambulances typically took to arrive in each precinct. Click anywhere, or search for an address, for everyone who covers that spot.',
   caveats: [
     'Times start when a call reaches the Fire Department’s dispatchers and end when the first unit arrives. The first moments of the 911 call itself are not counted.',
     '“Typical” is the median: half of the calls were answered faster, half slower. Fire times are for building fires only. Ambulance times are for calls the City codes as life-threatening.',
     'The Fire Department tags its calls by police precinct, so times are shown by precinct. Police response times are not shown.',
     'The City divides its land among fire companies, and each area belongs to one engine, ladder, or squad company. A building fire brings several companies, usually the nearest free engines and ladders, so the company whose area it is may not be the only one, or even the first, to arrive.',
+    'Ambulances take each patient to the hospital their condition needs, such as a stroke, burn, or trauma center, so it is not always the closest emergency room. The map shows emergency rooms and certified stroke centers, but not trauma centers.',
     'Ambulances are based at stations, but most wait for calls at street posts across their area, so the nearest station says little about how close an ambulance is.',
   ],
   sources: s => [
@@ -121,6 +141,7 @@ export default {
     { name: 'Fire company areas, Department of City Planning', url: 'https://data.cityofnewyork.us/d/bst7-5464' },
     { name: 'Precinct station houses and phones, NYPD', url: 'https://www.nyc.gov/site/nypd/bureaus/patrol/precincts-landing.page' },
     { name: 'Firehouses and ambulance stations, Facilities Database, Department of City Planning', url: 'https://data.cityofnewyork.us/d/ji82-xba5' },
+    { name: 'Hospitals and their certified services, New York State Department of Health', url: 'https://health.data.ny.gov/d/vn5v-hh5r', when: `December 2026. ${fmt.int(s.safety.hospitals)} hospitals, ${fmt.int(s.safety.er)} with an emergency room` },
     { name: 'Fire incident dispatch data, FDNY', url: 'https://data.cityofnewyork.us/d/8m42-w767', when: 'October 2025 to September 2026' },
     { name: 'EMS incident dispatch data, FDNY', url: 'https://data.cityofnewyork.us/d/76xm-jjuj', when: 'October 2025 to September 2026' },
   ],

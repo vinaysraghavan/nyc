@@ -42,7 +42,7 @@ host, such as GitHub Pages.
 | Which schools are near me? | Marks by who runs the school and its grades, with a nearest-to-me lookup |
 | Can I walk to a grocery store? | Store dots over shaded food deserts, with a distance switch |
 | How close is my library? | Branches colored by library system, over homes more than half a mile from one, with bookstores to switch on |
-| Who comes when I call 911? | Police station houses, firehouses, and ambulance stations; precincts and fire company areas; how fast firefighters and ambulances arrive, by precinct |
+| Who comes when I call 911? | Police station houses, firehouses, ambulance stations, and hospitals with and without an emergency room; precincts and fire company areas; how fast firefighters and ambulances arrive, by precinct |
 | Who decides what happens here? | Five overlapping districts, with an address lookup |
 | How did my neighborhood vote? | Six elections and eleven ballot proposals (2025 and 2026), district by district, with change between races |
 

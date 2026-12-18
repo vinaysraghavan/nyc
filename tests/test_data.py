@@ -306,6 +306,13 @@ class DataTest(unittest.TestCase):
         for f in d["companies"]["features"]:                                     # each fire company area points at the firehouse holding that company
             p = f["properties"]
             self.assertIn(f"{p['t']}{p['n']}", st[p["st"]]["units"])
+        hosp = [x for x in st if x["k"] == "hosp"]
+        self.assertEqual(s["er"], sum("ed" in x for x in hosp))
+        self.assertTrue(45 <= s["er"] <= 60 and len(hosp) > s["er"])            # about 50 emergency rooms, and specialty hospitals without one
+        self.assertEqual(len({x["name"] for x in hosp}), len(hosp))
+        for name in ("Bellevue Hospital Center", "Kings County Hospital Center", "Elmhurst Hospital Center", "Jacobi Medical Center"):
+            self.assertIn(name, {x["name"] for x in hosp if x.get("ed") and x.get("public")})
+        self.assertNotIn("ed", next(x for x in hosp if x["name"] == "Hospital for Special Surgery"))
         # a sanity range around the FDNY's own published figures, not a pinned value
         self.assertTrue(220 < s["fire_median"] < 330 and 380 < s["ems_median"] < 600)
 
