@@ -345,6 +345,10 @@ def main():
     get("nps.geojson", "https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/NPS_Land_Resources_Division_Boundary_and_Tract_Data_Service/FeatureServer/2/query",
         where="STATE LIKE '%NY%'", outFields="UNIT_CODE,UNIT_NAME,UNIT_TYPE,STATE", outSR=4326, f="geojson")
     gateway_places()
+    # state parks: the Office of Parks, Recreation and Historic Preservation's boundary file, as the DEC serves it
+    get("state_parks.geojson", "https://gisservices.dec.ny.gov/arcgis/rest/services/hvnrm/hvnrm_scenic_and_recreation/MapServer/4/query",
+        geometry="-74.26,40.49,-73.69,40.92", geometryType="esriGeometryEnvelope", inSR=4326, spatialRel="esriSpatialRelIntersects",
+        outFields="NAME,CATEGORY,DESCRIPT,ORIG,URL,TOT_ACRE", outSR=4326, f="geojson")
     # pollution: modeled air quality, contaminated land, water quality, and Superfund sites
     blob = requests.get("https://data.cityofnewyork.us/api/views/q68s-8qxv.json", headers=HEADERS, timeout=60).json()["blobId"]
     get("nyccas.zip", f"https://data.cityofnewyork.us/api/views/q68s-8qxv/files/{blob}", filename="nyccas.zip")

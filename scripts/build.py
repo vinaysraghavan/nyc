@@ -1235,8 +1235,11 @@ def metres_between(a, b):
     return math.hypot((a[0] - b[0]) * KX, (a[1] - b[1]) * KY)
 
 
+STATE_PARK_NAMES = {"Bayswater": "Bayswater Point"}
+
+
 def parks_federal():
-    """The National Park Service's units in the city, with the main places inside Gateway named."""
+    """The National Park Service's units and New York State's parks in the city, with the main places inside Gateway named."""
     city = shapely.union_all([shapely.make_valid(shape(f["geometry"])) for f in load("boroughs_water.geojson")["features"]])
     units = []
     for f in load("nps.geojson")["features"]:
@@ -1245,6 +1248,13 @@ def parks_federal():
             continue                                 # elsewhere in the state, or just over the city line, like Saint Paul's Church
         if p["UNIT_CODE"] == "GATE":
             g = g.intersection(city)                 # Gateway's Sandy Hook unit is in New Jersey
+        if p["UNIT_CODE"] == "HAGR":
+            # Three pieces: the house in St. Nicholas Park; 287 Convent Avenue, the federal lot where it stood from 1889 to 2008; and
+            # a lot at 401 West 130th Street, half a mile south, which the City's tax records give to the state Dormitory Authority.
+            # That last has nothing to do with the Grange, so it goes.
+            house = shapely.Point(-73.9473, 40.8214)
+            g = shapely.union_all([x for x in g.geoms if x.distance(house) * KX < 300])
+            assert len(getattr(g, "geoms", [g])) == 2, "Hamilton Grange should be the house and its old lot"
         c = shapely.point_on_surface(g)
         props = {"code": p["UNIT_CODE"], "name": p["UNIT_NAME"], "type": p["UNIT_TYPE"], "at": [round(c.x, 5), round(c.y, 5)], "acres": round(g.area * KX * KY / 4046.86)}
         if p["UNIT_CODE"] == "STLI":
@@ -1252,14 +1262,34 @@ def parks_federal():
             isles = sorted((x for x in getattr(g, "geoms", [g]) if x.area * KX * KY > 5000), key=lambda x: x.centroid.y)
             assert len(isles) == 2, len(isles)
             props["parts"] = [[label, [round(q, 5) for q in shapely.point_on_surface(x).coords[0]]] for label, x in zip(("Statue of Liberty", "Ellis Island"), isles)]
+        props["agency"] = "nps"
         units.append({"type": "Feature", "id": len(units), "properties": props, "geometry": geo(shapely.simplify(g, 3 / KX))})
+    n_nps = len(units)
+    # State parks: the file splits some parks into pieces, so pieces are joined by name. Parks over the city line, like Valley Stream, go.
+    pieces = {}
+    for f in load("state_parks.geojson")["features"]:
+        p = f["properties"]
+        pieces.setdefault(p["NAME"], (p, []))[1].append(shapely.make_valid(shape(f["geometry"])))
+    for name, (p, gs) in sorted(pieces.items()):
+        g = shapely.union_all(gs).intersection(city)
+        if g.area * KX * KY < 4047:
+            continue
+        kind = p["CATEGORY"]
+        full = name if name.endswith("Park") else f"{STATE_PARK_NAMES.get(name, name)} {kind}"
+        c = shapely.point_on_surface(g)
+        units.append({"type": "Feature", "id": len(units), "properties": {"code": re.sub(r"[^a-z]+", "-", name.lower()).strip("-"), "name": full, "type": kind,
+                      "at": [round(c.x, 5), round(c.y, 5)], "acres": round(g.area * KX * KY / 4046.86), "agency": "state", "url": p["URL"]},
+                      "geometry": geo(shapely.simplify(g, 3 / KX))})
     gate = next(shape(f["geometry"]) for f in units if f["properties"]["code"] == "GATE")
     places = [{"name": x["name"], "ll": [round(x["ll"][0], 5), round(x["ll"][1], 5)]} for x in load("gateway_places.json") if x["ll"]]
     for x in places:
         assert gate.distance(shapely.Point(x["ll"])) * KX < 1500, x      # the address search found the place in Gateway, not one with the same name
     write("nps.json", {"units": {"type": "FeatureCollection", "features": units}, "gateway": places})
-    return {"units": [f["properties"]["code"] for f in units], "acres": sum(f["properties"]["acres"] for f in units),
-            "gateway_acres": next(f["properties"]["acres"] for f in units if f["properties"]["code"] == "GATE")}
+    nps, state = units[:n_nps], units[n_nps:]
+    return {"units": [f["properties"]["code"] for f in nps], "acres": sum(f["properties"]["acres"] for f in nps),
+            "gateway_acres": next(f["properties"]["acres"] for f in nps if f["properties"]["code"] == "GATE"),
+            "state": [f["properties"]["code"] for f in state], "state_acres": sum(f["properties"]["acres"] for f in state),
+            "state_biggest": max((f["properties"] for f in state), key=lambda p: p["acres"])["name"]}
 
 
 # ---------- pollution ----------

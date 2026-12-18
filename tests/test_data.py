@@ -356,12 +356,22 @@ class DataTest(unittest.TestCase):
     def test_national_parks(self):
         d = load("nps")
         codes = {f["properties"]["code"] for f in d["units"]["features"]}
-        self.assertEqual(codes, {"GATE", "STLI", "GOIS", "CACL", "FEHA", "AFBG", "STON", "THRB", "HAGR", "GEGR"})
         for f in d["units"]["features"]:
             self.assertTrue(in_city(*f["properties"]["at"]), f["properties"]["name"])
         self.assertEqual(len(d["gateway"]), 10)
-        units = re.findall(r"^  ([A-Z]{4}): \{ since", (DATA.parent / "js/layers/national-parks.js").read_text(), re.M)
-        self.assertEqual(set(units), codes)                                      # every site has its description
+        nps = {f["properties"]["code"] for f in d["units"]["features"] if f["properties"]["agency"] == "nps"}
+        state = codes - nps
+        self.assertEqual(nps, {"GATE", "STLI", "GOIS", "CACL", "FEHA", "AFBG", "STON", "THRB", "HAGR", "GEGR"})
+        self.assertTrue({"shirley-chisholm", "clay-pit-ponds", "denny-farrell-riverbank", "roberto-clemente", "hudson-river-park"} <= state)
+        self.assertNotIn("valley-stream", state)                                 # in Nassau County
+        js = (DATA.parent / "js/layers/national-parks.js").read_text()
+        self.assertEqual(set(re.findall(r"^  ([A-Z]{4}): \{ since", js, re.M)), nps)            # every site has its description
+        self.assertEqual(set(re.findall(r"^  '([a-z-]+)': '", js, re.M)), state)
+        # Hamilton Grange: the house in St. Nicholas Park and its old lot on Convent Avenue, not the stray lot at West 130th Street
+        hg = next(f for f in d["units"]["features"] if f["properties"]["code"] == "HAGR")["geometry"]
+        parts = hg["coordinates"] if hg["type"] == "MultiPolygon" else [hg["coordinates"]]
+        self.assertEqual(len(parts), 2)
+        self.assertTrue(all(min(p[1] for p in part[0]) > 40.82 for part in parts))
 
     def test_votes(self):
         races, s = load("votes")["races"], self.s["votes"]
