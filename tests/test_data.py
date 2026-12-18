@@ -282,6 +282,12 @@ class DataTest(unittest.TestCase):
         self.assertFalse(any("Learning Center" in n or "Future" in n for n in names))
         self.assertTrue(s["quarter_pct"] < s["half_pct"] < 100)
         self.assertEqual(load("libraries_far")["type"], "Feature")
+        books = load("bookstores")
+        self.assertEqual(len(books), s["bookstores"])
+        self.assertEqual(sum(v["bookstores"] for v in s["per_boro"].values()), len(books))
+        self.assertTrue(all(b["name"] and in_city(*b["ll"]) for b in books))
+        self.assertTrue(any("Strand" in b["name"] for b in books))
+        self.assertFalse(any("Moleskine" in b["name"] for b in books))
 
     def test_groceries(self):
         d, s = load("groceries"), self.s["groceries"]

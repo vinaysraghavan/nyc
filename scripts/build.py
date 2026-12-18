@@ -741,6 +741,28 @@ def libraries():
     out.sort(key=lambda b: (b["sys"], b["name"]))
     write("libraries.json", out)
 
+    # Bookstores. Shops tagged as bookstores that mainly sell something else are left out.
+    books = []
+    for e in load("bookstores.json")["elements"]:
+        tg, at = e.get("tags", {}), e.get("center") or e
+        name = " ".join(tg.get("name", "").split()).replace("McnNally", "McNally").replace("bookculture", "Book Culture")
+        if not name or re.search(r"MOLESKINE|^HUDSON$|READING ROOM|WINEBAR|WINE BAR", name.upper()):
+            continue
+        b = {"name": name, "ll": [round(at["lon"], 5), round(at["lat"], 5)]}
+        if tg.get("second_hand") in ("yes", "only"):
+            b["used"] = 1
+        if re.search(r"COMIC", name.upper()) or "comics" in tg.get("books", ""):
+            b["comics"] = 1
+        if re.search(r"UNIVERSITY|COLLEGE|\b(NYU|CUNY|SUNY)\b", name.upper()):
+            b["campus"] = 1
+        books.append(b)
+    books = sorted({(b["name"], *b["ll"]): b for b in books}.values(), key=lambda b: b["name"])
+    geoms, ids = tracts()
+    hit = shapely.STRtree(geoms).query(shapely.points([b["ll"] for b in books]), predicate="within")
+    county = dict(zip(hit[0], (ids[j][2:5] for j in hit[1])))
+    books = [b for i, b in enumerate(books) if i in county]                   # inside the city line, on land
+    write("bookstores.json", books)
+
     lend = np.array([b["ll"] for b in out if not b.get("research") and not b.get("mobile")]) * [KX, KY]
     H = np.array([(num(r["longitude"]), num(r["latitude"]), num(r["unitsres"])) for r in rows("lot_homes.csv") if r["latitude"]])
     _, d = shapely.STRtree(shapely.points(lend)).query_nearest(shapely.points(H[:, :2] * [KX, KY]), return_distance=True, all_matches=False)
@@ -748,10 +770,11 @@ def libraries():
     people = defaultdict(float)
     for gid, (e, _) in acs()[0].items():
         people[gid[2:5]] += e["B01003001"]
-    share = lambda m: round(100 * float(H[d <= m, 2].sum() / H[:, 2].sum()), 1)
+    _, bd = shapely.STRtree(shapely.points(np.array([b["ll"] for b in books]) * [KX, KY])).query_nearest(shapely.points(H[:, :2] * [KX, KY]), return_distance=True, all_matches=False)
+    share = lambda m, dist=d: round(100 * float(H[dist <= m, 2].sum() / H[:, 2].sum()), 1)
     count = lambda b: sum(x["boro"] == b.title() and not x.get("research") and not x.get("mobile") for x in out)
-    return {"n": len(out), "lending": len(lend), "by_system": [sum(b["sys"] == i for b in out) for i in range(3)], "quarter_pct": share(WALKS["quarter"]), "half_pct": share(WALKS["half"]),
-            "per_boro": {b.title(): {"n": count(b), "people": int(round(people[c], -3))} for b, c in BOROS.items()}}
+    return {"n": len(out), "lending": len(lend), "bookstores": len(books), "bookstores_half_pct": share(WALKS["half"], bd), "by_system": [sum(b["sys"] == i for b in out) for i in range(3)], "quarter_pct": share(WALKS["quarter"]), "half_pct": share(WALKS["half"]),
+            "per_boro": {b.title(): {"n": count(b), "people": int(round(people[c], -3)), "bookstores": sum(v == c for v in county.values())} for b, c in BOROS.items()}}
 
 
 # ---------- schools ----------

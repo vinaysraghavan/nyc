@@ -233,6 +233,9 @@ def main():
         where="county in ('KINGS','QUEENS','NEW YORK','BRONX','RICHMOND') AND operation_type='Store'")
     get("libraries.json", NYC + "ji82-xba5.json", limit=1000, order="uid", select="uid,facname,address,boro,opname,latitude,longitude",
         where="facsubgrp='PUBLIC LIBRARIES' AND opname like '%Library'")
+    # bookstores, as mapped by OpenStreetMap volunteers inside the city line (Q60 is New York City on Wikidata)
+    get("bookstores.json", "https://overpass-api.de/api/interpreter",
+        data='[out:json][timeout:120];area["wikidata"="Q60"]->.c;nwr["shop"="books"](area.c);out center tags;')
     get("farmers_markets.json", NYC + "8vwk-6iz2.json", limit=5000)
     get("schools_public.json", NCES + "K12_School_Locations/EDGE_ADMINDATA_PUBLICSCH_2425/MapServer/1/query", where=f"CNTY IN ({FIVE})", returnGeometry="false", f="json",
         outFields="NCESSCH,LEA_NAME,SCH_NAME,LSTREET1,CHARTER_TEXT,VIRTUAL,GSLO,GSHI,SCHOOL_TYPE_TEXT,SY_STATUS_TEXT,PK,KG,G01,G02,G03,G04,G05,G06,G07,G08,G09,G10,G11,G12,G13,UG,TOTAL,LATCOD,LONCOD")
