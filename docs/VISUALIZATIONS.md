@@ -32,6 +32,7 @@ today, under the letter shown.
 | **V** | What is the ground beneath me? | Shaded relief, water depth, contours, 3D, and category maps | Elevation and geology share one map because each explains the other: the ridge across Brooklyn and Queens is where the ice stopped. Each of the 23 rock and deposit types has its own color, more than other maps allow, so related types share a hue, thin lines divide them, and pointing at one names it. |
 | **W** | Which schools are near me? | Colored shapes | Two facts matter about each school, so each gets its own channel: color for who runs it, shape for its grades. Charter schools get their own color because they are public but run on their own, and people often disagree about which side they belong on. |
 | **X** | Can I walk to a grocery store? | Dots over shaded areas | A food desert depends on the distance you choose, so the map lets you switch between the national half mile and a five-minute quarter mile and watch the shading grow. Smaller stores stay on the map in gray, because they are where many people do shop. |
+| **Y** | How close is my library? | Dots colored by system over shaded areas | Few people know the city has three library systems, so color carries that surprise. The shading uses the same half mile as the grocery map, so the two can be compared. Research libraries are drawn hollow and left out of distances, because their books are read on site. |
 
 ### From the Streets Plan
 

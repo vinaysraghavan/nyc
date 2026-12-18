@@ -12,6 +12,7 @@
     .venv/bin/python scripts/build.py buses      # only bus speeds
     .venv/bin/python scripts/build.py schools    # only schools and colleges
     .venv/bin/python scripts/build.py groceries  # only grocery stores and food deserts
+    .venv/bin/python scripts/build.py libraries  # only public libraries
     .venv/bin/python scripts/build.py restrooms  # only public restrooms
     .venv/bin/python scripts/build.py districts  # only political districts
     .venv/bin/python scripts/build.py land       # only elevation and geology
@@ -629,6 +630,15 @@ def clock(s):
     return re.sub(r"\((SU|M|TU|W|TH|F|SA)\)", lambda m: "(" + {"SU": "Sunday", "M": "Monday", "TU": "Tuesday", "W": "Wednesday", "TH": "Thursday", "F": "Friday", "SA": "Saturday"}[m[1]] + ")", s)
 
 
+def home_cells(H, mask, cell=100):
+    """The homes in H picked by mask, as one shape: the 100-metre squares they stand in, joined and smoothed a little."""
+    gx, gy = np.floor(H[mask, 0] * KX / cell).astype(int), np.floor(H[mask, 1] * KY / cell).astype(int)
+    sq = set(zip(gx, gy))
+    boxes = shapely.box(*np.array([[x * cell / KX, y * cell / KY, (x + 1) * cell / KX, (y + 1) * cell / KY] for x, y in sq]).T)
+    u = shapely.union_all(shapely.set_precision(boxes, 1e-7))
+    return shapely.simplify(shapely.buffer(shapely.buffer(u, 30 / KX, join_style="mitre"), -30 / KX, join_style="mitre"), 8 / KX)
+
+
 def groceries():
     """Every food store the State licenses, with the full-size grocery stores picked out, and the places far from one."""
     stores, seen = [], set()
@@ -690,19 +700,11 @@ def groceries():
     t = np.where(tract >= 0, tract, 0)
     folks = H[:, 2] * per_home[t] * (tract >= 0)
 
-    # The places, as shapes: 100-metre squares with homes in them, joined.
-    cell = 100
-    gx, gy = np.floor(H[:, 0] * KX / cell).astype(int), np.floor(H[:, 1] * KY / cell).astype(int)
-    def area(mask):
-        sq = {(x, y) for x, y in zip(gx[mask], gy[mask])}
-        boxes = shapely.box(*np.array([[x * cell / KX, y * cell / KY, (x + 1) * cell / KX, (y + 1) * cell / KY] for x, y in sq]).T)
-        u = shapely.union_all(shapely.set_precision(boxes, 1e-7))
-        return shapely.simplify(shapely.buffer(shapely.buffer(u, 30 / KX, join_style="mitre"), -30 / KX, join_style="mitre"), 8 / KX)
     shapes, out, total = {}, {}, H[:, 2].sum()
     for name, m in WALKS.items():
         away = far > m
         desert = away & low[t] & (tract >= 0)
-        shapes[name] = {k: {"type": "Feature", "properties": {}, "geometry": geo(area(v))} for k, v in (("away", away & ~desert), ("desert", desert))}
+        shapes[name] = {k: {"type": "Feature", "properties": {}, "geometry": geo(home_cells(H, v))} for k, v in (("away", away & ~desert), ("desert", desert))}
         out[name] = {"away_pct": round(100 * float(H[away, 2].sum() / total), 1), "desert_pct": round(100 * float(H[desert, 2].sum() / total), 1),
                      "desert_people": int(round(folks[desert].sum(), -3)), "away_people": int(round(folks[away].sum(), -3))}
     write("groceries_far.json", shapes)
@@ -710,6 +712,46 @@ def groceries():
     middle = far[order][np.searchsorted(np.cumsum(H[order, 2]), total / 2)]
     return {"markets": len(markets), "market_season": season, "markets_all_year": sum(m["all_year"] for m in markets), "markets_ebt": sum(m["ebt"] for m in markets),
             "stores": len(stores), "big": int(sum(s["big"] for s in stores)), "low_tracts": int(low.sum()), "median_ft": int(round(float(middle) * 3.281, -1)), **out}
+
+
+# ---------- libraries ----------
+
+SYSTEMS = ["New York Public Library", "Brooklyn Public Library", "Queens Public Library"]
+BOROS = {"MANHATTAN": "061", "BRONX": "005", "BROOKLYN": "047", "QUEENS": "081", "STATEN ISLAND": "085"}
+
+
+def libraries():
+    """Every branch of the city's three public library systems, and the homes more than half a mile from one."""
+    out = []
+    for r in load("libraries.json"):
+        up = r["facname"].upper()
+        if re.search(r"LEARNING CENTER$|TEEN TECH|FUTURE HOME", up):
+            continue                                                          # programs inside other branches, and one not yet open
+        name = school_name(re.sub(r"\s+LIBRARY$", "", " ".join(r["facname"].split()))).replace("(Snfl)", "(SNFL)")
+        if name == "Central":
+            name = {"BROOKLYN": "Central Library", "QUEENS": "Central Library, Jamaica"}[r["boro"]]
+        lib = {"name": name, "sys": SYSTEMS.index(r["opname"]), "boro": r["boro"].title(), "ll": [round(num(r["longitude"]), 5), round(num(r["latitude"]), 5)]}
+        if r.get("address"):
+            lib["at"] = school_name(r["address"])
+        if re.search(r"^STEPHEN A. SCHWARZMAN|SCHOMBURG|BROOKLYN HISTORY", up):
+            lib["research"] = 1                                               # reading rooms: most of their collections cannot be borrowed
+        if "MOBILE" in up:
+            lib["mobile"] = 1
+        out.append(lib)
+    out.sort(key=lambda b: (b["sys"], b["name"]))
+    write("libraries.json", out)
+
+    lend = np.array([b["ll"] for b in out if not b.get("research") and not b.get("mobile")]) * [KX, KY]
+    H = np.array([(num(r["longitude"]), num(r["latitude"]), num(r["unitsres"])) for r in rows("lot_homes.csv") if r["latitude"]])
+    _, d = shapely.STRtree(shapely.points(lend)).query_nearest(shapely.points(H[:, :2] * [KX, KY]), return_distance=True, all_matches=False)
+    write("libraries_far.json", {"type": "Feature", "properties": {}, "geometry": geo(home_cells(H, d > WALKS["half"]))})
+    people = defaultdict(float)
+    for gid, (e, _) in acs()[0].items():
+        people[gid[2:5]] += e["B01003001"]
+    share = lambda m: round(100 * float(H[d <= m, 2].sum() / H[:, 2].sum()), 1)
+    count = lambda b: sum(x["boro"] == b.title() and not x.get("research") and not x.get("mobile") for x in out)
+    return {"n": len(out), "lending": len(lend), "by_system": [sum(b["sys"] == i for b in out) for i in range(3)], "quarter_pct": share(WALKS["quarter"]), "half_pct": share(WALKS["half"]),
+            "per_boro": {b.title(): {"n": count(b), "people": int(round(people[c], -3))} for b, c in BOROS.items()}}
 
 
 # ---------- schools ----------
@@ -1179,7 +1221,7 @@ def streets_plan():
             "landings": len(L["landings"]["features"])}
 
 
-EXTRAS = [lead, housing, buses, restrooms, schools, groceries, districts, land]
+EXTRAS = [lead, housing, buses, restrooms, schools, groceries, libraries, districts, land]
 
 
 def tracts():

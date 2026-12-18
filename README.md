@@ -1,6 +1,6 @@
 # Legible City
 
-An interactive atlas of New York City for everyday questions: thirty-one maps built from
+An interactive atlas of New York City for everyday questions: thirty-two maps built from
 public data, each with a question to guess at, a plain-language finding, and an honest
 list of what it can't tell you.
 
@@ -43,6 +43,7 @@ host, such as GitHub Pages.
 | V | What is the ground beneath me? | Elevation, water depth, contours, 3D hills, surface deposits, and bedrock |
 | W | Which schools are near me? | Marks by who runs the school and its grades, with a nearest-to-me lookup |
 | X | Can I walk to a grocery store? | Store dots over shaded food deserts, with a distance switch |
+| Y | How close is my library? | Branches colored by library system, over homes more than half a mile from one |
 
 Seven more maps come from the City's *NYC Streets Plan 2027–2031*. They sit behind one card on
 the home page, on a page that also holds the plan's goals, promises, and city comparisons.

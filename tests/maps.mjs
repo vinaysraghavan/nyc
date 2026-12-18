@@ -22,13 +22,16 @@ const walk = (x, f) => { f(x); if (Array.isArray(x)) x.forEach(y => walk(y, f));
 
 const nta = json('nta'), summary = json('summary');
 const places = [[-73.9442, 40.6782], [-73.9857, 40.7484], [-74.15, 40.58], [-73.9654, 40.7829]].map(ll => ({ ll, label: null, nta: nta.features.find(f => contains(f.geometry, ll)) || null }));
-for (const theme of ['light', 'dark']) for (const l of layers.filter(l => collections.some(c => c.id === l.topic) || ['people', 'street-trees', 'lead', 'housing', 'bus-speed', 'restrooms', 'school-finder', 'groceries', 'represent', 'land'].includes(l.id))) {
+for (const theme of ['light', 'dark']) for (const l of layers.filter(l => collections.some(c => c.id === l.topic) || ['people', 'street-trees', 'lead', 'housing', 'bus-speed', 'restrooms', 'school-finder', 'groceries', 'libraries', 'represent', 'land'].includes(l.id))) {
   const id = `${theme} ${l.id}`, sources = {}, drawn = {}, images = new Set(), hovers = [];
-  const map = { setPaintProperty: (i, k, v) => { if (!drawn[i]) throw new Error(`no layer ${i}`); walk(v, x => { if (x === undefined || Number.isNaN(x)) throw new Error(`bad ${i} ${k}`); }); drawn[i].paint[k] = v; },
-    setLayoutProperty: (i, k, v) => { if (!drawn[i]) throw new Error(`no layer ${i}`); (drawn[i].layout ??= {})[k] = v; }, setFilter() {}, once() {}, setTerrain() {}, easeTo() {}, getSource: i => sources[i] && { setData: d => { sources[i].data = d; } }, getLayer: i => drawn[i], hasImage: i => images.has(i), addImage: i => images.add(i), getZoom: () => 11 };
+  // As in MapLibre: zoom may appear once, and only as the input of a top-level interpolate or step.
+  const zooms = v => Array.isArray(v) ? (v.length === 1 && v[0] === 'zoom' ? 1 : v.reduce((n, x) => n + zooms(x), 0)) : 0;
+  const zoomOk = (i, k, v) => { const n = zooms(v); if (n && !(n === 1 && ((v[0] === 'interpolate' && v[2]?.[0] === 'zoom') || (v[0] === 'step' && v[1]?.[0] === 'zoom')))) throw new Error(`${i} ${k}: zoom must be at the top of the expression`); };
+  const map = { setPaintProperty: (i, k, v) => { if (!drawn[i]) throw new Error(`no layer ${i}`); zoomOk(i, k, v); walk(v, x => { if (x === undefined || Number.isNaN(x)) throw new Error(`bad ${i} ${k}`); }); drawn[i].paint[k] = v; },
+    setLayoutProperty: (i, k, v) => { if (!drawn[i]) throw new Error(`no layer ${i}`); (drawn[i].layout ??= {})[k] = v; }, setFilter: i => { if (!drawn[i]) throw new Error(`no layer ${i}`); }, once() {}, setTerrain() {}, easeTo() {}, getSource: i => sources[i] && { setData: d => { sources[i].data = d; } }, getLayer: i => drawn[i], hasImage: i => images.has(i), addImage: i => images.add(i), getZoom: () => 11 };
   const ctx = { map, theme, summary, ntas: nta, alive: true, place: null, state: Object.fromEntries((l.controls || []).map(c => [c.id, c.default])), data: async f => json(f), set() {}, refresh() {}, on() {}, onDispose() {}, hideStreetNames() {}, hideBasemapBuildings() {}, stripes: c => { images.add(c); return c; }, tiles: i => { sources[i] = { data: { type: 'FeatureCollection', features: [] } }; }, heights(i) { this.tiles(i); this.tiles(`${i}-3d`); }, heightAt: async () => 50, sizeLegendFollowsZoom() {},
     source: (i, s) => { sources[i] = s; }, geojson: (i, d) => { if (!d?.type) throw new Error(`source ${i} is not GeoJSON`); sources[i] = { data: d }; },
-    layer: s => { if (!sources[s.source]) throw new Error(`no source ${s.source}`); if (drawn[s.id]) throw new Error(`layer ${s.id} twice`); drawn[s.id] = { ...s, paint: { ...s.paint } }; },
+    layer: s => { if (!sources[s.source]) throw new Error(`no source ${s.source}`); if (drawn[s.id]) throw new Error(`layer ${s.id} twice`); for (const [k, v] of Object.entries({ ...s.paint, ...s.layout })) zoomOk(s.id, k, v); drawn[s.id] = { ...s, paint: { ...s.paint } }; },
     paint: (i, p) => { for (const [k, v] of Object.entries(p)) map.setPaintProperty(i, k, v); }, hover: (ls, f) => hovers.push([ls, f]), hatch: () => 'hatch', pick: () => null };
   ctx.geojson('nta', nta);
   try {

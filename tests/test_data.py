@@ -271,6 +271,18 @@ class DataTest(unittest.TestCase):
             if x["k"] < 4:
                 self.assertTrue(0 <= x["lo"] <= x["hi"] <= 12 and x["n"] > 0 and x["e"] + x["m"] + x["h"] > 0, x)
 
+    def test_libraries(self):
+        s, libs = load("summary")["libraries"], load("libraries")
+        self.assertEqual(len(libs), s["n"])
+        self.assertEqual([sum(b["sys"] == i for b in libs) for i in range(3)], s["by_system"])
+        self.assertTrue(all(b["name"] and in_city(*b["ll"]) for b in libs))
+        names = {b["name"] for b in libs}
+        for n in ("Stephen A. Schwarzman Building", "Central Library", "Central Library, Jamaica", "St. George Library Center"):
+            self.assertIn(n, names)
+        self.assertFalse(any("Learning Center" in n or "Future" in n for n in names))
+        self.assertTrue(s["quarter_pct"] < s["half_pct"] < 100)
+        self.assertEqual(load("libraries_far")["type"], "Feature")
+
     def test_groceries(self):
         d, s = load("groceries"), self.s["groceries"]
         self.assertEqual((len(d), sum(x["big"] for x in d)), (s["stores"], s["big"]))

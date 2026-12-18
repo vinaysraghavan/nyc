@@ -72,6 +72,7 @@ export async function run() {
   await a.activate('groceries', { walk: 'half' }); a.setPlace([-73.9857, 40.7484], null, true); check('grocery map names the closest store', await until(() => /away.+smaller food stores?.+Next closest/.test(says())), says());
   await a.activate('groceries', { walk: 'half', markets: true }); check('market toggle names the closest market', await until(() => /closest farmers market is .+(Greenmarket|Market|Farm ?stand).+away/i.test(says())), says());
   a.setPlace([-74.09, 40.638], null, true); check('grocery map finds a food desert', await until(() => /In a food desert.+poverty line/.test(says())), says()); a.setPlace([-73.9857, 40.7484], null, true);   // later checks use this place
+  await a.activate('libraries'); check('library map names the closest branch', await until(() => /away.+Public Library.+Next closest/.test(says())), says());
   await a.activate('represent'); check('five districts, each with a link', await until(() => document.querySelectorAll('#profile .answer li a').length === 5), says());
   await a.activate('land'); check('land map gives height and rock', await until(() => /About \d+ feet above sea level.+Glacial till.+Manhattan Formation/.test(says())), says()); a.clearPlace();
   a.setPlace([-73.98565, 40.74844], null, true); await wait(2500); await a.activate('age'); check('a place carries over to the next map', await until(() => /Built (in|around) 193/.test($('#profile .answer b')?.textContent)), says()); a.clearPlace();
