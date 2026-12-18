@@ -16,6 +16,7 @@
     .venv/bin/python scripts/build.py streets    # only the street map
     .venv/bin/python scripts/build.py votes      # only the voting map
     .venv/bin/python scripts/build.py safety     # only the police and fire map
+    .venv/bin/python scripts/build.py pollution  # only the pollution map
     .venv/bin/python scripts/build.py neighborhoods  # only the neighborhood measures
     .venv/bin/python scripts/build.py restrooms  # only public restrooms
     .venv/bin/python scripts/build.py districts  # only political districts
@@ -1121,6 +1122,148 @@ def districts():
     return {"asof": day, "counts": {k: sum(1 for f in v["features"] if k != "community" or f["id"] % 100 <= 18) for k, v in out.items()}}
 
 
+# ---------- pollution ----------
+def arc_grid(z, folder):
+    """Read one float grid in the ArcInfo binary format (the folder of .adf files ESRI wrote for years) from an open zip.
+    Rows run north to south. Returns the values, with NaN where there is none, and the upper left corner and cell size."""
+    import struct
+    rd = lambda n: z.read(f"{folder}/{n}")
+    hdr = rd("hdr.adf")
+    kind, = struct.unpack(">i", hdr[16:20])
+    assert kind == 2, f"{folder} holds whole numbers, not measurements"
+    cx, cy = struct.unpack(">dd", hdr[256:272])
+    per_row, per_col, bx = struct.unpack(">iii", hdr[288:300])
+    by, = struct.unpack(">i", hdr[304:308])
+    llx, lly, urx, ury = struct.unpack(">dddd", rd("dblbnd.adf"))
+    idx, data = rd("w001001x.adf"), rd("w001001.adf")
+    out = np.full((per_col * by, per_row * bx), np.nan, "f4")
+    for b in range((len(idx) - 100) // 8):
+        off, size = struct.unpack(">ii", idx[100 + 8 * b:108 + 8 * b])
+        if not size:
+            continue                                 # an empty block: all of it lies outside the city
+        assert size * 2 >= bx * by * 4, "a compressed block, which float grids never use"
+        r, c = divmod(b, per_row)
+        out[r * by:(r + 1) * by, c * bx:(c + 1) * bx] = np.frombuffer(data[off * 2 + 2:off * 2 + 2 + bx * by * 4], ">f4").reshape(by, bx)
+    out = out[:round((ury - lly) / cy), :round((urx - llx) / cx)]
+    out[out < -1e30] = np.nan
+    return out, (llx, ury, cx, cy)
+
+
+SITE_PROGRAM = {"HW": "State Superfund", "BCP": "Brownfield Cleanup Program", "VCP": "Voluntary Cleanup Program", "ERP": "Environmental Restoration Program",
+                "RCRA": "Hazardous waste facility", "SP": "Petroleum spill cleanup"}
+# The State's classes, gathered into what they mean for a neighbor. The first is the State Superfund's "significant threat".
+SITE_STATUS = {"02": 0, "A": 1, "03": 1, "P": 2, "PR": 2, "04": 3, "C": 3, "N": 4}
+WATER_USE = {"sa": 0, "sb": 0, "a": 0, "b": 0, "sc": 1, "i": 1, "c": 1, "sd": 2}   # swimming; fishing and boating; fish survival only
+
+
+def pollution():
+    """Air quality from the City's air survey, contaminated land from the State's cleanup sites, water quality and sewer overflows,
+    and federal Superfund sites."""
+    from pyproj import Transformer
+    geoms, _ = tracts()
+    land = shapely.union_all(shapely.buffer(geoms, 0))
+    city = shapely.union_all([shapely.make_valid(shape(f["geometry"])) for f in load("boroughs_water.geojson")["features"]])   # the city line, out into the water
+    near = shapely.buffer(land, 600 / KX)
+    shapely.prepare(near)
+
+    # air: the latest year of the survey, December 2023 to December 2024
+    z = zipfile.ZipFile(CACHE / "nyccas.zip")
+    pm, (x0, y0, cx, cy) = arc_grid(z, "aa16_pm300m")
+    no2, corner = arc_grid(z, "aa16_no2300m")
+    assert corner == (x0, y0, cx, cy) and pm.shape == no2.shape
+    h_, w_ = pm.shape
+    # The grid is square in the State's Long Island plane, in feet. Over one city, a second-order fit from row and column to
+    # longitude and latitude is within a metre or two, so the page can draw each cell from its row and column alone.
+    to_ll = Transformer.from_crs(2263, 4326, always_xy=True)
+    cc, rr = np.meshgrid(np.linspace(0, w_, 12), np.linspace(0, h_, 12))
+    lon, lat = to_ll.transform(x0 + cc.ravel() * cx, y0 - rr.ravel() * cy)
+    c_, r_ = cc.ravel() / w_, rr.ravel() / h_                 # scaled, so the squared terms stay well conditioned
+    A = np.column_stack([np.ones(cc.size), c_, r_, c_ * c_, c_ * r_, r_ * r_])
+    fx, fy = np.linalg.lstsq(A, lon, rcond=None)[0], np.linalg.lstsq(A, lat, rcond=None)[0]
+    err = np.hypot((A @ fx - lon) * KX, (A @ fy - lat) * KY).max()
+    assert err < 3, err
+    have = ~np.isnan(pm) & ~np.isnan(no2)
+    # every year of the survey, as the median over the same cells, so the trend compares like with like
+    folder = lambda y, k: next(f"{p}aa{y}_{k}300m" for p in ("", "AnnAvg_1_15_300m/") if f"{p}aa{y}_{k}300m/hdr.adf" in z.namelist())
+    years = sorted(int(n.split("_")[0][2:]) for n in {x.split("/")[-2] for x in z.namelist() if x.endswith("pm300m/hdr.adf")})
+    trend = {k: [round(float(np.nanmedian(np.where(have, arc_grid(z, folder(y, k))[0], np.nan))), 1) for y in years] for k in ("pm", "no2")}
+    assert years == list(range(1, len(years) + 1)) and years[-1] == 16, years
+    air = {"years": [2009 + y - 1 for y in years], "trend": trend, "w": w_, "h": h_, "fx": [round(float(v), 8) for v in fx], "fy": [round(float(v), 8) for v in fy],
+           "pm": [round(float(v), 1) if ok else None for v, ok in zip(pm.ravel(), have.ravel())],
+           "no2": [round(float(v), 1) if ok else None for v, ok in zip(no2.ravel(), have.ravel())]}
+
+    # contaminated land: one entry per site, from rows that repeat for each part of the work
+    by = defaultdict(list)
+    for r in load("remediation.json"):
+        by[r["program_number"]].append(r)
+    sites = []
+    for no, rs in by.items():
+        r = rs[0]
+        if not r.get("latitude") or r.get("siteclass") not in SITE_STATUS:
+            continue
+        ll = [round(num(r["longitude"]), 5), round(num(r["latitude"]), 5)]
+        if not near.contains(shapely.Point(ll)):
+            continue                                 # a few are placed far outside the county they name
+        site = {"name": school_name(" ".join(r["program_facility_name"].split())), "prog": r["program_type"], "st": SITE_STATUS[r["siteclass"]], "id": no, "ll": ll}
+        if r.get("address1"):
+            site["at"] = school_name(" ".join(r["address1"].split()))
+        sites.append(site)
+    sites.sort(key=lambda x: (x["st"], x["name"]))
+
+    # water: what each waterbody is meant to be fit for, and whether the State found it falls short
+    waters = []
+    for kind in ("estuaries", "lakes", "streams", "shorelines"):
+        for f in load(f"waters_{kind}.geojson")["features"]:
+            g, p = shapely.make_valid(shape(f["geometry"])), f["properties"]
+            cls = (p.get("CLASS") or "").lower().strip("()t ")
+            if g.is_empty or not near.intersects(g) or cls not in WATER_USE:
+                continue
+            g = g.intersection(city)                     # the city's share of waters it borders
+            if g.is_empty or ("Polygon" in g.geom_type and g.area * KX * KY < 20_000):
+                continue
+            g = shapely.simplify(g, 15 / KX)
+            props = {"name": " ".join(p["WATERBODY"].split()), "cls": cls.upper(), "use": WATER_USE[cls], "impaired": int(p["WATERBODY_CATEGORY"] == "Impaired"),
+                     "kind": kind[0], "url": p.get("FACTSHEET")}
+            waters.append({"type": "Feature", "id": len(waters), "properties": props, "geometry": geo(g)})
+    outfalls = [{"id": r["unitid"], "into": " ".join(r["receiving_"].split()).title().replace("(Class I)", "").strip(), "ll": [round(num(r["longitude"]), 5), round(num(r["latitude"]), 5)]}
+                for r in load("cso_outfalls.json") if r.get("latitude")]
+
+    # federal Superfund sites (the National Priorities List), with their boundaries
+    npl = defaultdict(list)
+    for f in load("superfund.geojson")["features"]:
+        g = shapely.make_valid(shape(f["geometry"]))
+        if f["geometry"] and near.intersects(g):
+            npl[f["properties"]["EPA_ID"]].append((f["properties"], g))
+    superfund = []
+    for eid, parts in npl.items():
+        p, g = parts[0][0], shapely.union_all([x[1] for x in parts])
+        if not g.intersects(land):
+            g = g.intersection(near)                 # a river site that reaches the city: keep only the city's stretch
+            if g.area * KX * KY < 1e6:
+                continue                             # a plume next door, on Long Island, that stops short of the city line
+        if g.geom_type == "Point" or g.area * KX * KY < 2000:
+            g = shapely.buffer(g.centroid, 60 / KX)     # a site the EPA records only as a point
+        listed = p["NPL_STATUS_CODE"] != "D"
+        superfund.append({"type": "Feature", "id": len(superfund), "properties": {"name": school_name(p["SITE_NAME"]).replace("Co., Inc.", "Company").replace("Pcbs", "PCBs"), "listed": int(listed),
+                          "url": p.get("URL_ALIAS_TXT"), "at": [round(c, 5) for c in shapely.point_on_surface(g).coords[0]]}, "geometry": geo(shapely.simplify(g, 4 / KX))})
+    superfund.sort(key=lambda f: -f["properties"]["listed"])
+    for i, f in enumerate(superfund):
+        f["id"] = i
+    assert sum(f["properties"]["listed"] for f in superfund) >= 4, [f["properties"]["name"] for f in superfund]
+
+    write("pollution.json", {"air": air, "sites": sites, "waters": {"type": "FeatureCollection", "features": waters}, "outfalls": outfalls,
+                             "superfund": {"type": "FeatureCollection", "features": superfund}})
+    v = lambda a: np.array([x for x in a if x is not None])
+    P, N = v(air["pm"]), v(air["no2"])
+    st = Counter(x["st"] for x in sites)
+    return {"pm_median": round(float(np.median(P)), 1), "pm_range": [round(float(P.min()), 1), round(float(P.max()), 1)], "pm_p90": round(float(np.percentile(P, 90)), 1),
+            "no2_median": round(float(np.median(N)), 1), "no2_range": [round(float(N.min()), 1), round(float(N.max()), 1)], "no2_p90": round(float(np.percentile(N, 90)), 1),
+            "pm_first": trend["pm"][0], "no2_first": trend["no2"][0], "first": 2009, "last": 2008 + years[-1],
+            "cells": int(len(P)), "fit_m": round(float(err), 1), "sites": len(sites), "by_status": [st[i] for i in range(5)], "outfalls": len(outfalls),
+            "waters": len(waters), "impaired": sum(f["properties"]["impaired"] for f in waters), "swim": sum(f["properties"]["use"] == 0 for f in waters),
+            "superfund": [f["properties"]["name"] for f in superfund if f["properties"]["listed"]], "deleted": [f["properties"]["name"] for f in superfund if not f["properties"]["listed"]]}
+
+
 # ---------- police and fire ----------
 HOSPITAL_NAMES = {             # the State's register abbreviates; these are the names on the buildings
     "Montefiore Med Center - Jack D Weiler Hosp of A Einstein College Div": "Montefiore Einstein, Weiler Hospital",
@@ -1724,7 +1867,7 @@ def streets_plan():
             "landings": len(L["landings"]["features"])}
 
 
-EXTRAS = [votes, safety, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, land]
+EXTRAS = [votes, safety, pollution, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, land]
 
 
 def tracts():

@@ -311,6 +311,21 @@ def main():
     # food stores licensed by the State, which inspects every one
     get("food_stores.json", "https://data.ny.gov/resource/9a8c-vfzj.json", limit=50000, order="license_number",
         where="county in ('KINGS','QUEENS','NEW YORK','BRONX','RICHMOND') AND operation_type='Store'")
+    # pollution: modeled air quality, contaminated land, water quality, and Superfund sites
+    blob = requests.get("https://data.cityofnewyork.us/api/views/q68s-8qxv.json", headers=HEADERS, timeout=60).json()["blobId"]
+    get("nyccas.zip", f"https://data.cityofnewyork.us/api/views/q68s-8qxv/files/{blob}", filename="nyccas.zip")
+    get("remediation.json", NYS + "c6ci-rzpg.json", limit=50000, order="program_number,ou",
+        select="program_number,program_type,program_facility_name,siteclass,address1,locality,county,latitude,longitude,ou,project_name,project_completion_date",
+        where="county in ('Bronx','Kings','New York','Queens','Richmond')")
+    get("cso_outfalls.json", NYC + "8rjn-kpsh.json", limit=5000, order="unitid", select="unitid,outfall_ty,of_size,receiving_,location,latitude,longitude,ownership",
+        where="outfall_ty='CSO'")                             # where sewers carry rain and sewage together, and overflow in storms
+    box = dict(geometry="-74.26,40.49,-73.69,40.92", geometryType="esriGeometryEnvelope", inSR=4326, outSR=4326, spatialRel="esriSpatialRelIntersects", f="geojson")
+    get("superfund.geojson", "https://services.arcgis.com/cJ9YHowT8TU7DUyn/arcgis/rest/services/FAC_Superfund_Site_Boundaries_EPA_Public/FeatureServer/0/query",
+        outFields="EPA_ID,SITE_NAME,SITE_FEATURE_NAME,NPL_STATUS_CODE,CITY_NAME,STATE_CODE,URL_ALIAS_TXT", where="STATE_CODE='NY'", **box)
+    get("boroughs_water.geojson", DCP + "NYC_Borough_Boundary_Water_Included/FeatureServer/0/query", where="1=1", outFields="BoroName", outSR=4326, f="geojson")
+    for layer, kind in ((2, "lakes"), (3, "estuaries"), (4, "streams"), (5, "shorelines")):
+        get(f"waters_{kind}.geojson", f"https://services6.arcgis.com/DZHaqZm9cxOD4CWM/arcgis/rest/services/Waterbody_Inventory_List/FeatureServer/{layer}/query",
+            outFields="WIN,WATERBODY,CLASS,WATERBODY_CATEGORY,CYCLE_LAST_ASSESSED,FACTSHEET", where="1=1", **box)
     # police and fire: stations, the areas each serves, and how long help took to arrive in the last twelve months of data
     get("safety_stations.json", NYC + "ji82-xba5.json", limit=1000, order="uid", select="uid,facname,address,boro,factype,opname,latitude,longitude",
         where="factype in ('POLICE STATION','FIREHOUSE','AMBULANCE STATION','EMERGENCY MEDICAL STATION','EMERGENCY MEDICL STN')")

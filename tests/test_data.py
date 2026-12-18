@@ -316,6 +316,28 @@ class DataTest(unittest.TestCase):
         # a sanity range around the FDNY's own published figures, not a pinned value
         self.assertTrue(220 < s["fire_median"] < 330 and 380 < s["ems_median"] < 600)
 
+    def test_pollution(self):
+        d, s = load("pollution"), self.s["pollution"]
+        a = d["air"]
+        self.assertEqual(len(a["pm"]), a["w"] * a["h"])
+        self.assertEqual(len(a["years"]), 16)
+        cell = lambda c, r: [sum(k * t for k, t in zip(f, [1, c / a["w"], r / a["h"], (c / a["w"]) ** 2, c * r / a["w"] / a["h"], (r / a["h"]) ** 2])) for f in (a["fx"], a["fy"])]
+        for i, v in enumerate(a["pm"]):                                          # every surveyed square lies in the city
+            if v is not None:
+                self.assertTrue(in_city(*cell(i % a["w"] + .5, i // a["w"] + .5)), i)
+                self.assertTrue(3 < v < 15 and 5 < a["no2"][i] < 40, i)
+        self.assertLess(s["pm_median"], s["pm_first"])                           # the air has improved since 2009
+        # the highest fine particles are in Midtown Manhattan
+        top = max(range(len(a["pm"])), key=lambda i: a["pm"][i] or 0)
+        lng, lat = cell(top % a["w"] + .5, top // a["w"] + .5)
+        self.assertTrue(-74.0 < lng < -73.96 and 40.74 < lat < 40.77, (lng, lat))
+        self.assertEqual(sorted(f["properties"]["name"] for f in d["superfund"]["features"] if f["properties"]["listed"]),
+                         ["Gowanus Canal", "Hudson River PCBs", "Meeker Avenue Plume", "Newtown Creek", "Wolff-Alport Chemical Company"])
+        for x in d["sites"]:
+            self.assertTrue(in_city(*x["ll"]) and 0 <= x["st"] <= 4, x["name"])
+        self.assertIn("Gowanus Canal", {f["properties"]["name"] for f in d["waters"]["features"] if f["properties"]["use"] == 2})
+        self.assertGreater(len(d["outfalls"]), 350)
+
     def test_votes(self):
         races, s = load("votes")["races"], self.s["votes"]
         self.assertEqual(len(races), s["races"])
