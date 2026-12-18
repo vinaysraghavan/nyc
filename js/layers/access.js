@@ -6,7 +6,7 @@ import { nearest } from './pulse.js';
 const label = ['Stairs required', 'Step-free', 'Step-free in one direction only'];
 const order = [1, 2, 0];
 export default {
-  id: 'access', bullet: 'J', topic: 'moving',
+  id: 'access', icon: 'elevator', topic: 'moving',
   question: 'Can I use the subway without stairs?', form: 'Network map of step-free stations', placeZoom: 13.5,
   controls: [{ id: 'walk', type: 'toggle', label: 'Show a half-mile circle around step-free stations', default: false }, { id: 'only', type: 'hidden', default: null }],
   async load(ctx) { const d = await ctx.data('subway'); return { ada: d.ada, lines: d.lines }; },

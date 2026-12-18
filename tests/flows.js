@@ -85,7 +85,7 @@ export async function run() {
   await a.activate('people'); for (const [z, n] of [[10, '20 people'], [13, '5 people'], [15.5, 'one person']]) { a.map.jumpTo({ center: [-73.948, 40.787], zoom: z }); check(`one dot is ${n} at zoom ${z}`, await until(() => document.querySelector('#panel, body').textContent.includes(`One dot is ${n}`) && a.map.queryRenderedFeatures({ layers: ['dots-8', 'dots-12', 'dots-14'] }).length > 10)); }
   await a.activate('people', { only: '2' }); click('#tools button[aria-label^="Switch"]'); await wait(2500);
   check('theme switch keeps the picked group', await until(() => a.ctx?.state.only === 2 && a.map.getLayer('dots-8'))); click('#tools button[aria-label^="Switch"]'); await wait(2500); await until(() => a.ctx);
-  await Promise.all([a.activate('age'), a.activate('trees'), a.activate('crashes')]);
+  await Promise.all([a.activate('age'), a.activate('parks'), a.activate('crashes')]);
   check('fast switching ends on the last map', a.ctx?.def.id === 'crashes' && !a.map.getLayer('age') && !a.map.getLayer('areas'));
   // A shared link must open exactly what was shared, in a fresh page.
   const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;inset:0;width:1200px;height:800px;z-index:999';

@@ -9,7 +9,7 @@ const FROM = { 8: 0, 12: 12, 14: 14.5 };
 const size = { 8: [9, .58, 12, 1.1], 12: [12, .75, 14.5, 1.5], 14: [14.5, .8, 16, 1.5, 18, 3.6, 20, 7] };
 const step = (ctx, d) => Object.keys(d.tiles).filter(z => ctx.map.getZoom() >= FROM[z]).at(-1);
 export default {
-  id: 'people', bullet: 'B', topic: 'people',
+  id: 'people', icon: 'people', topic: 'people',
   question: 'Who lives where?', form: 'Zoom in to see one dot per person', placeZoom: 15,
   controls: [{ id: 'only', type: 'hidden', default: null }],
   load: ctx => ctx.data('dots'),

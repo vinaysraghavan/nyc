@@ -1,4 +1,5 @@
 import { collections, layers, topics } from './layers/index.js';
+import { icon as drawing } from './core/icons.js';
 import { createMap, loadStyle, LayerContext, HOME, pin } from './core/map.js';
 import { h, contains, parseHash, toHash, toCSV, fmt } from './core/util.js';
 import { data } from './core/data.js';
@@ -86,10 +87,18 @@ function refresh(light) {
 }
 
 // ---------- panel ----------
+/** A map's drawing, or the number of a Streets Plan map. */
+const badge = l => l.icon ? drawing(l.icon) : l.bullet;
+/** Menu options, under headings when they have a group. */
+const choices = (options, v) => {
+  const opt = o => h('option', { value: o.value, selected: o.value === v }, o.label);
+  if (!options.some(o => o.group)) return options.map(opt);
+  return [...new Set(options.map(o => o.group))].map(g => h('optgroup', { label: g }, options.filter(o => o.group === g).map(opt)));
+};
 function renderSign(kids) { $('sign').replaceChildren(...kids); }
 const go = id => ({ href: `#map=${id}`, onclick: e => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); activate(id); } });
 const mapList = (topic, color) => h('ul', { class: 'index' }, layers.filter(l => l.topic === topic).map(l =>
-  h('li', {}, h('a', go(l.id), h('span', { class: 'bullet s', c: color, 'aria-hidden': true }, l.bullet), h('span', {}, l.question, h('small', {}, l.form))))));
+  h('li', {}, h('a', go(l.id), h('span', { class: 'bullet s', c: color, 'aria-hidden': true }, badge(l)), h('span', {}, l.question, h('small', {}, l.form))))));
 async function renderPage(c, mine) {
   document.title = `${c.name} · Legible City`;
   $('timebar').hidden = true;
@@ -117,7 +126,7 @@ function renderPanel(layer, d) {
   document.title = `${layer.question} · Legible City`;
   document.documentElement.style.setProperty('--topic', topic.color);
   renderSign([h('button', { class: 'back', onclick: () => activate(group?.id || null) }, group ? `← ${group.name}` : '← All maps'),
-    h('div', { class: 'head' }, h('span', { class: 'bullet', c: topic.color, 'aria-hidden': true }, layer.bullet), h('h1', {}, layer.question))]);
+    h('div', { class: 'head' }, h('span', { class: 'bullet', c: topic.color, 'aria-hidden': true }, badge(layer)), h('h1', {}, layer.question))]);
   if (!d) { $('timebar').hidden = true; $('body').replaceChildren(h('p', { class: 'finding dim' }, 'Loading…')); return; }
   $('body').replaceChildren(
     h('div', { id: 'guess' }), h('div', { id: 'answer' }), h('div', { id: 'controls' }), h('div', { id: 'dynamic' }),
@@ -157,7 +166,7 @@ function renderControls(layer) {
   $('controls').replaceChildren(...(layer.controls || []).filter(c => c.type !== 'time' && c.type !== 'hidden').map(c => {
     const v = ctx.state[c.id];
     if (c.type === 'select') return h('div', { class: 'control' }, h('label', { for: 'c-' + c.id }, c.label),
-      h('select', { id: 'c-' + c.id, onchange: e => set({ [c.id]: e.target.value }) }, c.options.map(o => h('option', { value: o.value, selected: o.value === v }, o.label))));
+      h('select', { id: 'c-' + c.id, onchange: e => set({ [c.id]: e.target.value }) }, choices(c.options, v)));
     if (c.type === 'toggle') return h('div', { class: 'control' }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: v, onchange: e => set({ [c.id]: e.target.checked }) }), c.label));
     if (c.type === 'range') {
       const out = h('span', {}, c.fmt(v));

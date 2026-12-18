@@ -1,0 +1,36 @@
+// One small line drawing per map, shown in its colored circle in place of a letter.
+// Drawn on a 24-unit grid with a 2-unit round stroke, so they read as one family at 28 pixels.
+import { h } from './util.js';
+
+const P = d => ['path', { d }], C = (cx, cy, r) => ['circle', { cx, cy, r }], R = (x, y, width, height, rx = 0) => ['rect', { x, y, width, height, rx }];
+
+export const icons = {
+  compare: [P('M5 20v-7M12 20V5M19 20v-10M3 20h18')],                                          // bars of different heights
+  people: [C(9, 8, 3.2), P('M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6'), C(17, 9, 2.4), P('M16.5 14.1A5 5 0 0 1 21.5 19')],
+  tree: [C(12, 9, 6), P('M12 15v7M9 22h6')],
+  park: [C(8, 10, 3.6), P('M8 13.6V20'), C(16, 8, 3.6), P('M16 11.6V20M3 20h18')],
+  mountain: [P('M2 20 9 8l4 6 3-4 6 10Z')],
+  wave: [P('M2 9c2.5-2.5 4.5-2.5 6.7 0s4.3 2.5 6.6 0 4.2-2.5 6.7 0M2 15c2.5-2.5 4.5-2.5 6.7 0s4.3 2.5 6.6 0 4.2-2.5 6.7 0')],
+  clock: [C(12, 12, 9), P('M12 7v5l3.5 2')],
+  flow: [C(5.5, 18.5, 2.2), P('M7.3 17C10 10.5 14 7 20 6M16 3.5 20 6l-2.6 3.8')],
+  elevator: [R(5, 3, 14, 18, 2), P('M9 10l3-3 3 3M9 14l3 3 3-3')],
+  bus: [R(5, 3, 14, 15, 3), P('M5 11h14M7.5 18v3M16.5 18v3'), C(8.5, 14.5, .6), C(15.5, 14.5, .6)],
+  warning: [P('M12 3.5 21.5 20h-19ZM12 10v4.5M12 17.4v.1')],
+  bike: [C(6, 16, 3.6), C(18, 16, 3.6), P('M6 16l4-7h5l3 7M10 9l3 7M13.5 6h3')],
+  road: [P('M8.5 3 5 21M15.5 3 19 21M12 4v2.5M12 10.5v3M12 17.5v3')],
+  buildings: [P('M3 21V10h5v11M8 21V4h8v17M16 21v-8h5v8M2 21h20M11 8h2M11 12h2M11 16h2')],
+  calendar: [R(3, 5, 18, 16, 2), P('M3 10h18M8 3v4M16 3v4')],
+  blocks: [R(3.5, 3.5, 7, 7, 1), R(13.5, 3.5, 7, 7, 1), R(3.5, 13.5, 7, 7, 1), R(13.5, 13.5, 7, 7, 1)],
+  'house-plus': [P('M3 11.5 12 4l9 7.5M5.5 10v10h13V10M12 12.5v5M9.5 15h5')],
+  drop: [P('M12 3c3.2 4.6 6 8 6 11.2a6 6 0 0 1-12 0C6 11 8.8 7.6 12 3Z')],
+  speech: [P('M4 5h16v11H10l-5 4v-4H4Z')],
+  restroom: [C(6.5, 5.5, 2), R(4.5, 10, 4, 10, 2), P('M12 3v18'), C(17.5, 5.5, 2), P('M17.5 10l-3.5 8h7Z')],
+  cap: [P('M2 9l10-5 10 5-10 5ZM6 11v5c3 2.5 9 2.5 12 0v-5M22 9v6')],
+  cart: [P('M2.5 4h2.6l2.3 11h10.7l2-8H6.2'), C(9, 19, 1.4), C(17, 19, 1.4)],
+  book: [P('M12 6.5C10 5 7 4.5 3 4.5v13.5c4 0 7 .5 9 2 2-1.5 5-2 9-2V4.5c-4 0-7 .5-9 2ZM12 6.5V20')],
+  columns: [P('M3 21h18M4 18h16M6 18v-7M10 18v-7M14 18v-7M18 18v-7M3 10l9-6 9 6Z')],
+};
+
+/** The drawing for a map, sized to its circle. */
+export const icon = name => h('svg', { viewBox: '0 0 24 24', class: 'icon', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' },
+  icons[name].map(([tag, attrs]) => h(tag, attrs)));

@@ -22,7 +22,7 @@ const size = r => r.k === 4 ? r.size || '' : `${fmt.int(r.n)} ${r.n === 1 ? 'stu
 const about = r => [type(r) + (r.who ? `, ${r.who}` : '') + (r.sp ? ', special education' : ''), grades(r), size(r)].filter(Boolean).join('. ') + '.';
 
 export default {
-  id: 'school-finder', bullet: 'V', topic: 'services',
+  id: 'school-finder', icon: 'cap', topic: 'services',
   question: 'Which schools are near me?', form: 'Every school and college, public and private', placeZoom: 14.5,
   controls: [
     { id: 'level', type: 'segmented', label: 'Show', default: 'all', options: [{ value: 'all', label: 'All' }, { value: 'e', label: 'Elementary' }, { value: 'm', label: 'Middle' }, { value: 'h', label: 'High' }, { value: 'c', label: 'College' }] },

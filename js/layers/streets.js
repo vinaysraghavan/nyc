@@ -23,7 +23,7 @@ const zooms = d => d.zooms;
 export const sides = (l, r) => l && r ? `${ft(l)} and ${ft(r)}` : l || r ? `${ft(l || r)} on one side, none found on the other` : 'None found';
 
 export default {
-  id: 'streets', bullet: 'N', topic: 'moving',
+  id: 'streets', icon: 'road', topic: 'moving',
   question: 'How is my street shared?', form: 'Every street’s width, sidewalks, bike lanes, and bus lanes', placeZoom: 17,
   controls: [{ id: 'show', type: 'segmented', label: 'Show', default: 'width', options: SHOW }],
   load: ctx => ctx.data('streets'),

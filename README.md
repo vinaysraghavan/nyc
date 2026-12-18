@@ -1,6 +1,6 @@
 # Legible City
 
-An interactive atlas of New York City for everyday questions: thirty-two maps built from
+An interactive atlas of New York City for everyday questions: thirty-one maps built from
 public data, each with a question to guess at, a plain-language finding, and an honest
 list of what it can't tell you.
 
@@ -17,33 +17,32 @@ host, such as GitHub Pages.
 
 ## The maps
 
-| | Question | Form |
-|---|---|---|
-| A | How does my neighborhood compare? | Choropleth, seven measures |
-| B | Who lives where? | Dot density |
-| C | Do richer neighborhoods have more trees? | Bivariate map and scatterplot |
-| D | What trees grow on my block? | One dot per tree |
-| E | Can I walk to a park? | Category map with gaps shaded |
-| F | What is the ground beneath me? | Elevation, water depth, contours, 3D hills, surface deposits, and bedrock |
-| G | Would I have to evacuate for a hurricane? | Category map and address lookup |
-| H | When does each part of the city wake up? | Symbols over 24 hours |
-| I | Where do people go from this station? | Flow map |
-| J | Can I use the subway without stairs? | Network map |
-| K | How slow is my bus? | Route lines by speed, with an hour slider |
-| L | Where do people get hurt on our streets? | Heatmap to single events |
-| M | Is there a bike near me right now? | Live feed |
-| N | How is my street shared? | Streets at their true width, with sidewalks, bike lanes, or bus lanes |
-| O | How tall is the city? | 3D buildings |
-| P | When was my block built? | Hexagons, then every building, over time |
-| Q | What can be built on my block? | Category map, or size allowed |
-| R | Where is housing being built? | Sized circles, with a year slider |
-| S | Is there a lead pipe into my building? | Every building, by the pipe that serves it |
-| T | What do neighbors complain about? | Diverging choropleth |
-| U | Where can I find a restroom? | Dots, with a nearest-to-me lookup |
-| V | Which schools are near me? | Marks by who runs the school and its grades, with a nearest-to-me lookup |
-| W | Can I walk to a grocery store? | Store dots over shaded food deserts, with a distance switch |
-| X | How close is my library? | Branches colored by library system, over homes more than half a mile from one, with bookstores to switch on |
-| Y | Who decides what happens here? | Five overlapping districts, with an address lookup |
+| Question | Form |
+|---|---|
+| How does my neighborhood compare? | Choropleth, nineteen measures in four groups |
+| Who lives where? | Dot density |
+| What trees grow on my block? | One dot per tree |
+| Can I walk to a park? | Category map with gaps shaded |
+| What is the ground beneath me? | Elevation, water depth, contours, 3D hills, surface deposits, and bedrock |
+| Would I have to evacuate for a hurricane? | Category map and address lookup |
+| When does each part of the city wake up? | Symbols over 24 hours |
+| Where do people go from this station? | Flow map |
+| Can I use the subway without stairs? | Network map |
+| How slow is my bus? | Route lines by speed, with an hour slider |
+| Where do people get hurt on our streets? | Heatmap to single events |
+| Is there a bike near me right now? | Live feed |
+| How is my street shared? | Streets at their true width, with sidewalks, bike lanes, or bus lanes |
+| How tall is the city? | 3D buildings |
+| When was my block built? | Hexagons, then every building, over time |
+| What can be built on my block? | Category map, or size allowed |
+| Where is housing being built? | Sized circles, with a year slider |
+| Is there a lead pipe into my building? | Every building, by the pipe that serves it |
+| What do neighbors complain about? | Diverging choropleth |
+| Where can I find a restroom? | Dots, with a nearest-to-me lookup |
+| Which schools are near me? | Marks by who runs the school and its grades, with a nearest-to-me lookup |
+| Can I walk to a grocery store? | Store dots over shaded food deserts, with a distance switch |
+| How close is my library? | Branches colored by library system, over homes more than half a mile from one, with bookstores to switch on |
+| Who decides what happens here? | Five overlapping districts, with an address lookup |
 
 Seven more maps come from the City's *NYC Streets Plan 2027–2031*. They sit behind one card on
 the home page, on a page that also holds the plan's goals, promises, and city comparisons.
@@ -117,9 +116,9 @@ That covers the data, the logic, and every Streets Plan map in every setting, wi
 
 ## Outside services used while browsing
 
-- **OpenFreeMap**: background map and building shapes. Without it, data still draws on a plain background, except map O.
+- **OpenFreeMap**: background map and building shapes. Without it, data still draws on a plain background, except the map of building heights.
 - **NYC GeoSearch**: receives the text typed into address search.
-- **Citi Bike (Lyft)**: live station feed, map M only.
+- **Citi Bike (Lyft)**: live station feed, the bike map only.
 
 ## Credits
 

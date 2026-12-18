@@ -82,12 +82,25 @@ class DataTest(unittest.TestCase):
 
     def test_measures_are_in_range(self):
         for p in self.ok:
-            for k in ("burden", "nocar", "transit", "college"):
+            for k in ("burden", "nocar", "transit", "college", "poverty", "owners", "crowded", "offline", "foreign", "english", "children", "seniors", "walkbike", "home", "longtrip", "grocery"):
+                self.assertIn(k, p, (p["name"], k))
                 if k in p:
                     self.assertTrue(0 <= p[k] <= 100, (p["name"], k, p[k]))
             if "income" in p:
                 self.assertTrue(10_000 <= p["income"] <= 200_000, p["name"])
             self.assertAlmostEqual(sum(p["race"]), 100, delta=0.5)
+
+    def test_new_measures(self):
+        c = self.s["city"]
+        # the citywide grocery figure is the grocery map's, seen from the other side
+        self.assertAlmostEqual(c["grocery"], 100 - self.s["groceries"]["quarter"]["away_pct"], delta=0.2)
+        # published citywide figures, rounded: about 1 in 3 homes owned, about 1 in 3 people born abroad, about 1 in 6 people 65+
+        for k, lo, hi in [("owners", 28, 38), ("foreign", 32, 40), ("seniors", 14, 20), ("children", 17, 23), ("poverty", 14, 22), ("home", 8, 25)]:
+            self.assertTrue(lo <= c[k] <= hi, (k, c[k]))
+        # each neighborhood's age groups and commutes cannot add to more than everyone
+        for p in self.ok:
+            self.assertLessEqual(p["children"] + p["seniors"], 100)
+            self.assertLessEqual(p["transit"] + p["walkbike"] + p["home"], 100.1)
 
     def test_dots_match_population(self):
         d, s = load("dots"), self.s["dots"]
@@ -113,7 +126,7 @@ class DataTest(unittest.TestCase):
 
     def test_every_tree(self):
         d, s = load("trees"), self.s["street_trees"]
-        self.assertEqual(s["total"], self.s["trees_total"])                       # maps A, C, and D count the same trees
+        self.assertEqual(s["total"], self.s["trees_total"])                       # the neighborhood and tree maps count the same trees
         for k in ("kinds", "sizes"):
             self.assertEqual(sum(d[k]), s["total"])
         far, near = d["tiles"]

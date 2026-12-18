@@ -15,7 +15,7 @@ const kind = p => p.n || (p.g === 1 ? 'Garage' : p.g ? 'Other structure' : 'Buil
 const standing = t => [ramps.amber[t][2], ramps.amber[t][5]];
 
 export default {
-  id: 'age', bullet: 'P', topic: 'buildings',
+  id: 'age', icon: 'calendar', topic: 'buildings',
   question: 'When was my block built?', form: 'Every building in the city, by year built', placeZoom: 16,
   controls: [
     { id: 'show', type: 'segmented', label: 'Show', default: 'grow', options: [{ value: 'grow', label: 'Built by a given decade' }, { value: 'typical', label: 'Year built' }] },

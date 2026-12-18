@@ -13,7 +13,7 @@ const tidy = s => s.split(' ').map(w => /^\d/.test(w) ? w.toLowerCase() : w[0] +
 const HALF = 805;
 
 export default {
-  id: 'housing', bullet: 'R', topic: 'buildings',
+  id: 'housing', icon: 'house-plus', topic: 'buildings',
   question: 'Where is housing being built?', form: 'New homes since 2010, and those on the way', placeZoom: 14,
   controls: [
     { id: 'show', type: 'segmented', label: 'Show', default: 'done', options: [{ value: 'done', label: 'Finished' }, { value: 'soon', label: 'Being built now' }] },

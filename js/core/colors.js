@@ -16,5 +16,3 @@ export const categories = {
 };
 export const other = { light: '#8b9096', dark: '#8b9096' };
 export const noData = { light: '#c9ccd0', dark: '#4a4f56' };
-// rows: second variable low to high; columns: first variable low to high
-export const bivariate = [['#e4e4e6', '#a5dcd8', '#5ac8c0'], ['#dcb0d2', '#a4a4ca', '#5698b9'], ['#be64ac', '#8c62aa', '#3b4994']];

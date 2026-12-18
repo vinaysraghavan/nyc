@@ -14,6 +14,7 @@
     .venv/bin/python scripts/build.py groceries  # only grocery stores and food deserts
     .venv/bin/python scripts/build.py libraries  # only public libraries
     .venv/bin/python scripts/build.py streets    # only the street map
+    .venv/bin/python scripts/build.py neighborhoods  # only the neighborhood measures
     .venv/bin/python scripts/build.py restrooms  # only public restrooms
     .venv/bin/python scripts/build.py districts  # only political districts
     .venv/bin/python scripts/build.py land       # only elevation and geology
@@ -144,6 +145,17 @@ def survey(est, moe):
     v["nocar"], v["nocar_moe"] = ratio(est, moe, t("B25044", 3, 10), "B25044001")
     v["transit"], v["transit_moe"] = ratio(est, moe, t("B08301", 10), "B08301001")
     v["college"], v["college_moe"] = ratio(est, moe, t("B15003", 22, 23, 24, 25), "B15003001")
+    v["poverty"], v["poverty_moe"] = ratio(est, moe, t("C17002", 2, 3), "C17002001")
+    v["owners"], v["owners_moe"] = ratio(est, moe, t("B25003", 2), "B25003001")
+    v["crowded"], v["crowded_moe"] = ratio(est, moe, t("B25014", 5, 6, 7, 11, 12, 13), "B25014001")      # more than one person per room
+    v["offline"], v["offline_moe"] = ratio(est, moe, t("B28002", 12, 13), "B28002001")                   # no internet subscription at home
+    v["foreign"], v["foreign_moe"] = ratio(est, moe, t("B05002", 13), "B05002001")
+    v["english"], v["english_moe"] = ratio(est, moe, t("C16002", 4, 7, 10, 13), "C16002001")              # no one 14 or older speaks English very well
+    v["children"], v["children_moe"] = ratio(est, moe, t("B01001", 3, 4, 5, 6, 27, 28, 29, 30), "B01001001")
+    v["seniors"], v["seniors_moe"] = ratio(est, moe, t("B01001", *range(20, 26), *range(44, 50)), "B01001001")
+    v["walkbike"], v["walkbike_moe"] = ratio(est, moe, t("B08301", 18, 19), "B08301001")
+    v["home"], v["home_moe"] = ratio(est, moe, t("B08301", 21), "B08301001")
+    v["longtrip"], v["longtrip_moe"] = ratio(est, moe, t("B08303", 12, 13), "B08303001")                 # an hour or more each way
     return v
 
 
@@ -154,11 +166,12 @@ def race(est):
 
 def acs():
     tracts, release = {}, None
-    for f in sorted(CACHE.glob("acs_0*.json")):
+    for f in sorted(CACHE.glob("acs_0*.json")) + sorted(CACHE.glob("acsmore_0*.json")):     # two downloads of the same tracts, merged
         d = load(f.name)
+        assert release in (None, d["release"]), "the ACS downloads are from different years: run fetch.py --refresh"
         release = d["release"]
         for gid, tables in d["data"].items():
-            est, moe = {}, {}
+            est, moe = tracts.get(gid[-11:], ({}, {}))
             for t in tables.values():
                 est |= {k: v or 0 for k, v in t["estimate"].items()}
                 moe |= {k: v or 0 for k, v in t["error"].items()}
@@ -1388,18 +1401,8 @@ def dots():
     return people_dots(geoms, ids, acs()[0])
 
 
-def main():
-    OUT.mkdir(exist_ok=True)
-    only = {"plan": ("plan", streets_plan), "buildings": ("age", buildings), "trees": ("street_trees", every_tree), "parks": ("parks", parks), "zoning": ("zoning", zoning)} | {f.__name__: (f.__name__, f) for f in [dots, *EXTRAS]}
-    only = only.get("".join(sys.argv[1:]))
-    if only:
-        summary = json.loads((OUT / "summary.json").read_text())
-        summary[only[0]] = only[1]()
-        print(json.dumps(summary[only[0]], indent=1))
-        return write("summary.json", summary)
-    periods = load("periods.json")
-    summary = {"built": dt.date.today().isoformat(), "periods": periods}
-
+def neighborhoods(summary):
+    """Every measure for every neighborhood, into nta.json, with the citywide values in summary. Needs groceries.json."""
     nta = sorted(load("nta.geojson")["features"], key=lambda f: f["properties"]["nta2020"])
     geoms = shapely.make_valid(np.array([shape(f["geometry"]) for f in nta]))
     index = {f["properties"]["nta2020"]: i for i, f in enumerate(nta)}
@@ -1407,7 +1410,6 @@ def main():
 
     tr = load("tracts.geojson")["features"]
     tract_nta = {f["properties"]["geoid"]: index[f["properties"]["nta2020"]] for f in tr}
-    tract_geom, tract_ids = tracts()
 
     data, release = acs()
     summary["acs"] = release["name"]
@@ -1425,10 +1427,10 @@ def main():
     values = [survey(e, {k: math.sqrt(v) for k, v in m.items()}) for e, m in zip(est, moe2)]
     pop = np.array([e["B01003001"] for e in est])
 
-    city = load("acs_city.json")["data"]["16000US3651000"]
     ce, cm = {}, {}
-    for t in city.values():
-        ce |= t["estimate"]; cm |= t["error"]
+    for name in ("acs_city.json", "acsmore_city.json"):
+        for t in load(name)["data"]["16000US3651000"].values():
+            ce |= {k: v or 0 for k, v in t["estimate"].items()}; cm |= {k: v or 0 for k, v in t["error"].items()}
     city_vals = survey(ce, cm)
     city_vals["income_published"] = ce["B19013001"]
     city_vals["race"] = [round(100 * v / ce["B03002001"], 1) for v in race(ce)]
@@ -1457,6 +1459,15 @@ def main():
         city_vals["c_" + k] = round(1000 * calls[:, j].sum() / cpop, 1)
     city_vals["density"] = round(cpop / (area.sum() / SQM_PER_SQMI))
     city_vals["trees"] = round(trees.sum() / (area.sum() / SQM_PER_SQMI))
+
+    # homes within a quarter mile, in a straight line, of a full-size grocery store, as on the grocery map
+    big = np.array([s["ll"] for s in json.loads((OUT / "groceries.json").read_text()) if s["big"]]) * [KX, KY]
+    H = np.array([(num(r["longitude"]), num(r["latitude"]), num(r["unitsres"])) for r in rows("lot_homes.csv") if r["latitude"]])
+    _, dist = shapely.STRtree(shapely.points(big)).query_nearest(shapely.points(H[:, :2] * [KX, KY]), return_distance=True, all_matches=False)
+    where, close = locate(geoms, H[:, 0], H[:, 1]), dist <= WALKS["quarter"]
+    homes_in = np.bincount(where[where >= 0], weights=H[where >= 0, 2], minlength=len(nta))
+    homes_near = np.bincount(where[where >= 0], weights=(H[:, 2] * close)[where >= 0], minlength=len(nta))
+    city_vals["grocery"] = round(100 * float(H[close, 2].sum() / H[:, 2].sum()), 1)
     summary["city"] = city_vals | {"pop": cpop}
 
     cent = np.array([[p.x, p.y] for p in shapely.point_on_surface(geoms)])
@@ -1472,15 +1483,33 @@ def main():
             props |= {k: v for k, v in values[i].items() if v is not None}
             props["density"] = round(pop[i] / (area[i] / SQM_PER_SQMI))
             props["trees"] = round(trees[i] / (area[i] / SQM_PER_SQMI))
+            if homes_in[i]:
+                props["grocery"] = round(100 * homes_near[i] / homes_in[i], 1)
             props |= {"c_" + k: round(1000 * calls[i, j] / pop[i], 1) for j, k in enumerate(kinds)}
             props["race"] = [round(100 * v / max(1, est[i]["B03002001"]), 1) for v in race(est[i])]
         feats.append({"type": "Feature", "id": i, "properties": props, "geometry": geo(g)})
     write("nta.json", {"type": "FeatureCollection", "features": feats})
 
-    inc = np.array([f["properties"]["income"] for f in feats if f["properties"]["ok"]])
-    tre = np.array([f["properties"]["trees"] for f in feats if f["properties"]["ok"]])
-    rank = lambda a: np.argsort(np.argsort(a))
-    summary["tree_income_rho"] = round(float(np.corrcoef(rank(inc), rank(tre))[0, 1]), 2)
+
+
+def main():
+    OUT.mkdir(exist_ok=True)
+    only = {"plan": ("plan", streets_plan), "buildings": ("age", buildings), "trees": ("street_trees", every_tree), "parks": ("parks", parks), "zoning": ("zoning", zoning)} | {f.__name__: (f.__name__, f) for f in [dots, *EXTRAS]}
+    if sys.argv[1:] == ["neighborhoods"]:
+        summary = json.loads((OUT / "summary.json").read_text())
+        neighborhoods(summary)
+        return write("summary.json", summary)
+    only = only.get("".join(sys.argv[1:]))
+    if only:
+        summary = json.loads((OUT / "summary.json").read_text())
+        summary[only[0]] = only[1]()
+        print(json.dumps(summary[only[0]], indent=1))
+        return write("summary.json", summary)
+    periods = load("periods.json")
+    summary = {"built": dt.date.today().isoformat(), "periods": periods}
+
+    data, release = acs()
+    tract_geom, tract_ids = tracts()
 
     # ---------- lots: dot density ----------
     L = np.array([[num(r["longitude"]), num(r["latitude"]), num(r["yearbuilt"]), num(r["numbldgs"]), num(r["unitsres"])]
@@ -1495,6 +1524,7 @@ def main():
     summary["zoning"] = zoning()
     for f in EXTRAS:
         summary[f.__name__] = f()
+    neighborhoods(summary)                 # after groceries, which it reads
 
     # ---------- evacuation zones ----------
     ev = sorted(load("evac.geojson")["features"], key=lambda f: f["properties"]["hurricane_"])

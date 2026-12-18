@@ -7,6 +7,7 @@ import { meaning } from '../js/layers/zoning.js';
 import { kinds } from '../js/layers/land.js';
 import { label, named } from '../js/layers/represent.js';
 import { radiusAt } from '../js/layers/pulse.js';
+import { icons } from '../js/core/icons.js';
 
 let failed = 0, n = 0;
 const out = globalThis.print || console.log;
@@ -29,7 +30,7 @@ if (globalThis.URLSearchParams) eq('hash round trip', U.parseHash(U.toHash({ map
 eq('size key matches map scale', [9, 11, 14, 18].map(z => +radiusAt(z).toFixed(4)), [.22, .42, 1, 1]);
 
 // Every layer keeps the contract in docs/ADDING_A_MAP.md
-for (const k of ['id', 'bullet']) t(`unique ${k}`, new Set(layers.map(l => l[k])).size === layers.length);
+t('unique id', new Set(layers.map(l => l.id)).size === layers.length);
 for (const l of layers) {
   for (const k of ['question', 'form', 'read']) t(`${l.id} has ${k}`, typeof l[k] === 'string' && l[k].length > 5);
   for (const k of ['load', 'mount', 'finding', 'legend', 'sources']) t(`${l.id} has ${k}()`, typeof l[k] === 'function');
@@ -65,10 +66,12 @@ for (const [map, set] of Object.entries(kinds)) { const c = Object.entries(set);
 for (const [name, r] of Object.entries(ramps)) for (const mode of ['light', 'dark']) { const L = r[mode].map(c => lab(lin(c))[0]), s = mode === 'light' ? -1 : 1; t(`${name} ${mode} ramp is ordered by lightness`, L.every((v, i) => !i || s * (v - L[i - 1]) > .03), L.map(x => x.toFixed(2))); }
 t('diverging scales have five steps', diverging.light.length === 5 && diverging.dark.length === 5);
 
-// Letters run A, B, C... with no gaps, in the order the home page lists the maps: by topic, then as listed in index.js.
-const lettered = topics.flatMap(tp => layers.filter(l => l.topic === tp.id && /^[A-Z]$/.test(l.bullet)));
-eq('map letters follow the home page order', lettered.map(l => l.bullet).join(''), lettered.map((_, i) => String.fromCharCode(65 + i)).join(''));
-t('every lettered map is on the home page', layers.filter(l => /^[A-Z]$/.test(l.bullet)).length === lettered.length);
+// Maps on the home page carry a drawing, each its own. Maps inside a collection carry its number instead.
+const home = layers.filter(l => topics.some(tp => tp.id === l.topic)), inside = layers.filter(l => !home.includes(l));
+t('every home page map has a drawing that exists', home.every(l => icons[l.icon]), home.filter(l => !icons[l.icon]).map(l => l.id));
+t('no two maps share a drawing', new Set(home.map(l => l.icon)).size === home.length);
+t('every drawing is used', Object.keys(icons).every(k => home.some(l => l.icon === k)), Object.keys(icons).filter(k => !home.some(l => l.icon === k)));
+t('collection maps are numbered 1, 2, 3...', collections.every(c => inside.filter(l => l.topic === c.id).map(l => l.bullet).join('') === inside.filter(l => l.topic === c.id).map((_, i) => i + 1).join('')));
 
 out(`${n - failed} of ${n} logic checks passed`);
 if (failed) throw new Error(`${failed} failed`);

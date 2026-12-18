@@ -8,7 +8,7 @@ const kinds = [{ value: 'noise', label: 'Loud neighbors' }, { value: 'heat', lab
 const b = [.5, .8, 1.25, 2], names = ['Less than half the city rate', 'Half to 0.8 times', 'About the city rate', '1.25 to 2 times', 'More than double'];
 const times = r => r >= 1.05 || r <= .95 ? `${r.toFixed(1)} times the city rate` : 'About the city rate';
 export default {
-  id: 'complaints', bullet: 'T', topic: 'services',
+  id: 'complaints', icon: 'speech', topic: 'services',
   question: 'What do neighbors complain about?', form: '311 requests compared with the city average',
   controls: [{ id: 'k', type: 'select', label: 'Complaint', default: 'heat', options: kinds }, { id: 'only', type: 'hidden', default: null }],
   load: async ctx => settled(ctx),

@@ -25,6 +25,8 @@ DEM_BOX, DEM_STEP, DEM_BLOCK = (-8268000, 4936000, -8204000, 5000000), 16, 1000 
 SEA_BOX = (-8284000, 4920000, -8188000, 5016000)                                   # wider by one block, so the sea does not stop at the city line
 COUNTIES = {"005": "Bronx", "047": "Brooklyn", "061": "Manhattan", "081": "Queens", "085": "Staten Island"}
 ACS_TABLES = "B01003,B19001,B19013,B03002,B25070,B25044,B08301,B15003"
+# more neighborhood measures: poverty, birthplace, language, age, owning, crowding, commute time, internet
+ACS_MORE = "C17002,B05002,C16002,B01001,B25003,B25014,B08303,B28002"
 COMPLAINTS = ["Noise - Residential", "HEAT/HOT WATER", "Illegal Parking", "Rodent", "Street Condition",
               "Dirty Condition", "Illegal Dumping"]
 
@@ -147,6 +149,11 @@ def main():
             table_ids="C17002", geo_ids=f"140|05000US36{fips}")
     get("acs_city.json", "https://api.censusreporter.org/1.0/data/show/latest",
         table_ids=ACS_TABLES, geo_ids="16000US3651000")
+    for fips in COUNTIES:
+        get(f"acsmore_{fips}.json", "https://api.censusreporter.org/1.0/data/show/latest",
+            table_ids=ACS_MORE, geo_ids=f"140|05000US36{fips}")
+    get("acsmore_city.json", "https://api.censusreporter.org/1.0/data/show/latest",
+        table_ids=ACS_MORE, geo_ids="16000US3651000")
     day, end = (dt.date.fromisoformat(d) for d in (RIDE_START, RIDE_END))
     while day < end:   # one request per day: the same query over a whole month times out
         get(f"hourly_{day}.csv", NYS + "5wq4-mkjj.csv", limit=20000,

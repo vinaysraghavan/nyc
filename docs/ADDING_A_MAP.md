@@ -1,6 +1,7 @@
 # Adding a map
 
-1. Create `js/layers/yourmap.js` exporting the object below.
+1. Create `js/layers/yourmap.js` exporting the object below, and add a drawing for it to `js/core/icons.js`:
+   a few strokes on a 24-unit grid, in the style of the others, and not one another map already uses.
 2. Import it in `js/layers/index.js` and add it to `layers`.
 3. If it needs data, add a download to `scripts/fetch.py` and an output to `scripts/build.py`.
 4. Run `./tests/run.sh`, then the browser suites described in the README.
@@ -9,7 +10,7 @@
 import { keys } from '../core/legend.js';
 
 export default {
-  id: 'fountains', bullet: 'Z', topic: 'services',       // topic ids are in index.js
+  id: 'fountains', icon: 'fountain', topic: 'services', // topic ids are in index.js; draw the icon in js/core/icons.js
   question: 'Where can I fill a water bottle?',           // what a person would ask
   form: 'Every public drinking fountain',                 // one line for the index
   controls: [{ id: 'open', type: 'toggle', label: 'Only fountains open today', default: true }],
@@ -56,7 +57,7 @@ Register timers and animation frames with `ctx.onDispose`. `ctx.layer(spec, 'roa
 area fills beneath streets, the default puts marks beneath labels, and `'top'` goes over everything.
 
 To add a neighborhood measure instead of a map, add one entry to `js/core/metrics.js` and
-compute it in `scripts/build.py`. Map A picks it up.
+compute it in `scripts/build.py`. The neighborhood map picks it up.
 
 ## Very large datasets
 

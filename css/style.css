@@ -1,5 +1,5 @@
 /* Legible City. The interface borrows from New York's own wayfinding: a black
-   sign with a white rule, lettered bullets, and Helvetica. Everything else stays quiet
+   sign with a white rule, round bullets with a drawing for each map, and Helvetica. Everything else stays quiet
    so the map carries the color. */
 :root {
   color-scheme: light;
@@ -54,6 +54,7 @@ a { color: var(--accent); text-underline-offset: 2px; }
 #sign .back:focus-visible { outline-color: #fff; }
 .bullet { flex: none; display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--c); color: #fff; font-weight: 700; font-size: 22px; line-height: 1; }
 .bullet.s { width: 28px; height: 28px; font-size: 16px; }
+.bullet .icon { width: 62%; height: 62%; }
 
 /* ---- search ---- */
 #finder { position: relative; padding: 14px 20px 0; flex: none; }

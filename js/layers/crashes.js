@@ -6,7 +6,7 @@ import { fmt, metres } from '../core/util.js';
 // Police code most e-bike, moped, and motorcycle riders outside the cyclist column, so group 0 is broad.
 const modes = ['Drivers, passengers, and motorized riders', 'Pedestrians', 'Cyclists'];
 export default {
-  id: 'crashes', bullet: 'L', topic: 'moving',
+  id: 'crashes', icon: 'warning', topic: 'moving',
   question: 'Where do people get hurt on our streets?', form: 'Heatmap that becomes single crashes as you zoom', placeZoom: 15,
   controls: [
     { id: 'who', type: 'segmented', label: 'Who was hurt', default: 'all', options: [{ value: 'all', label: 'Anyone' }, { value: '1', label: 'Pedestrians' }, { value: '2', label: 'Cyclists' }, { value: '0', label: 'Everyone else' }] },

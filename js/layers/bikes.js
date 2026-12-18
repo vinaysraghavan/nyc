@@ -12,7 +12,7 @@ async function pull(info) {
   return { at: new Date(s.last_updated * 1000), st: info.flatMap(i => { const x = st.get(i.station_id); return x && x.is_installed ? [{ name: i.name, ll: [i.lon, i.lat], cap: i.capacity, bikes: x.num_bikes_available, ebikes: x.num_ebikes_available || 0, docks: x.num_docks_available }] : []; }) };
 }
 export default {
-  id: 'bikes', bullet: 'M', topic: 'moving',
+  id: 'bikes', icon: 'bike', topic: 'moving',
   question: 'Is there a bike near me right now?', form: 'Live Citi Bike stations', placeZoom: 15,
   controls: [{ id: 'what', type: 'segmented', label: 'I need', default: 'bikes', options: [{ value: 'bikes', label: 'Any bike' }, { value: 'ebikes', label: 'An e-bike' }, { value: 'docks', label: 'An empty dock' }] }, { id: 'only', type: 'hidden', default: null }],
   async load() { const info = (await get('station_information')).data.stations.filter(s => s.lat > 40 && s.lon < -73); return { info, ...await pull(info) }; },
