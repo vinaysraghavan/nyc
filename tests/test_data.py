@@ -338,6 +338,31 @@ class DataTest(unittest.TestCase):
         self.assertIn("Gowanus Canal", {f["properties"]["name"] for f in d["waters"]["features"] if f["properties"]["use"] == 2})
         self.assertGreater(len(d["outfalls"]), 350)
 
+    def test_museums(self):
+        d, s = load("museums"), self.s["museums"]
+        names = {m["name"] for m in d}
+        for must in ("Metropolitan Museum of Art", "Museum of Modern Art", "American Museum of Natural History", "Brooklyn Museum", "Queens Museum",
+                     "Bronx Museum of the Arts", "Staten Island Museum", "Cooper Hewitt, Smithsonian Design Museum", "Tenement Museum"):
+            self.assertIn(must, names)
+        for gone in ("Guggenheim Museum SoHo", "Paleozoic Museum", "Hayden Planetarium", "USS Intrepid"):    # closed, never built, or part of another
+            self.assertNotIn(gone, names)
+        self.assertEqual(len(names), len(d))
+        for m in d:
+            self.assertTrue(in_city(*m["ll"]) and 0 <= m["kind"] <= 4, m["name"])
+        self.assertEqual(sum(s["by_boro"].values()), s["n"])
+        self.assertGreaterEqual(s["cig"], 15)
+        self.assertEqual(next(m for m in d if m["name"] == "American Museum of Natural History")["kind"], 2)
+
+    def test_national_parks(self):
+        d = load("nps")
+        codes = {f["properties"]["code"] for f in d["units"]["features"]}
+        self.assertEqual(codes, {"GATE", "STLI", "GOIS", "CACL", "FEHA", "AFBG", "STON", "THRB", "HAGR", "GEGR"})
+        for f in d["units"]["features"]:
+            self.assertTrue(in_city(*f["properties"]["at"]), f["properties"]["name"])
+        self.assertEqual(len(d["gateway"]), 10)
+        units = re.findall(r"^  ([A-Z]{4}): \{ since", (DATA.parent / "js/layers/national-parks.js").read_text(), re.M)
+        self.assertEqual(set(units), codes)                                      # every site has its description
+
     def test_votes(self):
         races, s = load("votes")["races"], self.s["votes"]
         self.assertEqual(len(races), s["races"])

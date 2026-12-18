@@ -1,0 +1,13 @@
+# Museums with a location in a box around New York City (the build keeps those inside the city line).
+# Closed museums are left out. Types are given as their English names.
+SELECT ?m ?mLabel ?coord (SAMPLE(?site) AS ?web) (GROUP_CONCAT(DISTINCT ?typeName; separator="|") AS ?types) WHERE {
+  SERVICE wikibase:box { ?m wdt:P625 ?coord .
+    bd:serviceParam wikibase:cornerSouthWest "Point(-74.26 40.49)"^^geo:wktLiteral .
+    bd:serviceParam wikibase:cornerNorthEast "Point(-73.69 40.92)"^^geo:wktLiteral . }
+  ?m wdt:P31 ?type . ?type wdt:P279* wd:Q33506 .
+  FILTER NOT EXISTS { ?m wdt:P576 ?end }
+  FILTER NOT EXISTS { ?m wdt:P3999 ?closed }
+  OPTIONAL { ?m wdt:P856 ?site }
+  ?type rdfs:label ?typeName . FILTER(lang(?typeName) = "en")
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+} GROUP BY ?m ?mLabel ?coord

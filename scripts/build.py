@@ -1122,6 +1122,146 @@ def districts():
     return {"asof": day, "counts": {k: sum(1 for f in v["features"] if k != "community" or f["id"] % 100 <= 18) for k, v in out.items()}}
 
 
+# ---------- museums and national parks ----------
+MUSEUM_KINDS = ["Art", "History and heritage", "Science, nature, and technology", "Children’s museums", "Other"]
+KIND_WORDS = [   # checked in order against Wikidata's types, OpenStreetMap's tag, and the name
+    (3, r"children"),
+    (2, r"science|natural history|planetarium|technology|transport|transit|aviation|mathematic|museum ship|maritime|intrepid|hall of science|nature"),
+    (0, r"\bart\b|arts\b|sculpture|gallery|modern|contemporary|design|photograph|drawing|kunst|craft|plaster cast|moma|guggenheim|whitney|frick|noguchi|neue galerie"),
+    (1, r"histor|heritage|house|mansion|farm|homestead|tenement|memorial|military|african-american|jewish|biograph|local|ethnograph|culture|police|fire|tavern|cottage|hall\b|richmond town|weeksville|immigra"),
+]
+CIG_ALIASES = {"Queens Museum of Art": "Queens Museum", "Staten Island Historical Society": "Historic Richmond Town", "Weeksville": "Weeksville Heritage Center",
+               "The Metropolitan Museum of Art": "Metropolitan Museum of Art", "Snug Harbor Cultural Center & Botanical Garden": "Snug Harbor"}
+# Wikidata entries that are closed, merged into another museum, or commercial galleries, though not marked so there
+CLOSED_OR_NOT = {"Guggenheim Museum SoHo", "Museum of Biblical Art", "Deitch Projects", "Rivington Arms", "Henry Clay Frick House", "Master Apartments",
+                 "Bellwether Gallery", "Stux Gallery", "Wildenstein Galleries", "Microscope Gallery", "Paleozoic Museum", "New York Museum of Science and Industry",
+                 "9/11 Tribute Museum", "National Academy of Design", "Museum of African Art", "World Trade Center Educational Tribute",
+                 # not museums: a bus tour, a shop, offices and study rooms, and map labels for exhibits inside parks
+                 "Ride of Fame", "House of Cannabis", "Moving Image and Recorded Sound Division", "Henry Luce III Center for the Study of American Culture",
+                 "Steere Herbarium", "Commanding Officer's Quarters", "Tractor Exhibit", "Vistor Center", "Historical Museum", "Transportation Museum",
+                 "Salvator Mundi Museum of Art", "June 4th Memorial Exhibit"}
+# where the words mislead: a city history museum with "art" in its types, and culture museums with no telling word
+KIND_OF = {"Museum of the City of New York": 1, "Museum of Chinese in America": 1, "Museum at Eldridge Street": 1, "Mount Vernon Hotel Museum": 1,
+           "King Manor Museum": 1, "Italian American Museum": 1, "National Museum of the American Indian George Gustav Heye Center": 1, "Fort Schuyler": 1,
+           "Jackie Robinson Museum": 1, "Yeshiva University Museum": 1, "Lesbian Herstory Archives": 1, "Universal Hip Hop Museum": 1,
+           "Eyebeam Art and Technology Center": 0, "Mercer Labs Museum of Art and Technology": 0, "Lewis H. Latimer House": 1}
+SAME_MUSEUM = {"National September 11 Memorial & Museum": "9/11 Memorial & Museum", "USS Intrepid": "Intrepid Sea, Air & Space Museum",
+               "Intrepid Museum": "Intrepid Sea, Air & Space Museum", "USS Growler": "Intrepid Sea, Air & Space Museum", "Brooklyn Historical Society": "Center for Brooklyn History",
+               "The AKC Museum of the Dog": "Museum of the Dog", "Rose Center for Earth and Space": "American Museum of Natural History",
+               "Richard Gilder Center for Science, Education, and Innovation": "American Museum of Natural History", "Hayden Planetarium": "American Museum of Natural History",
+               "MĒRCER LABS": "Mercer Labs Museum of Art and Technology", "Sandy Ground Historical Society": "Sandy Ground Historical Museum",
+               "Sugar Hill Children's Museum of Art and Story Telling": "Sugar Hill Children's Museum of Art & Storytelling", "The Cloisters": "The Met Cloisters"}
+NOT_MUSEUMS = r"roof garden|libraries and archives|archive$|^gagosian|visitor center$|^the trust for|garden$|cinematheque|film archive"
+
+
+def museum_key(name):
+    return re.sub(r"[^a-z0-9]", "", re.sub(r"^the |, new york$| nyc$|&", " ", name.lower().replace("’", "'")))
+
+
+def museums():
+    """Every museum in the city, from Wikidata and OpenStreetMap together, sorted into a few kinds."""
+    geoms, _ = tracts()
+    land = shapely.union_all(shapely.buffer(geoms, 0))
+    city = shapely.union_all([shapely.make_valid(shape(f["geometry"])) for f in load("boroughs_water.geojson")["features"]])
+    ok = shapely.intersection(shapely.buffer(land, 300 / KX), city)     # piers count: the Intrepid is moored in the Hudson
+    shapely.prepare(ok)
+    found = {}
+    for b in load("museums_wikidata.json")["results"]["bindings"]:
+        lon, lat = map(float, re.findall(r"-?\d+\.?\d*", b["coord"]["value"])[:2])
+        qid = b["m"]["value"].rsplit("/", 1)[1]
+        name = b["mLabel"]["value"]
+        if re.fullmatch(r"Q\d+", name):
+            continue                                 # no English name: not one a visitor would look for
+        found[qid] = {"name": name, "ll": [lon, lat], "types": b["types"]["value"].lower(), "web": b.get("web", {}).get("value"), "wd": qid, "osm": False}
+    for e in load("museums_osm.json")["elements"]:
+        t, at = e.get("tags", {}), e.get("center") or e
+        if not t.get("name"):
+            continue
+        qid = t.get("wikidata")
+        m = found.get(qid) if qid else None
+        if m is None:                                # the same museum under a slightly different name, or a new one
+            k = museum_key(t["name"])
+            m = next((x for x in found.values() if museum_key(x["name"]) == k and metres_between(x["ll"], [at["lon"], at["lat"]]) < 400), None)
+        if m is None:
+            m = found[f"osm{e['id']}"] = {"name": t["name"], "ll": [at["lon"], at["lat"]], "types": "", "web": t.get("website"), "osm": True}
+        m["types"] += " " + t.get("museum", "").replace(";", " ")
+        m["osm"] = True
+        m["web"] = m.get("web") or t.get("website")
+        if t.get("fee") in ("no", "yes", "donation"):
+            m["fee"] = t["fee"]
+    cig = {r["cultural_institutions_group_cig"] for r in load("cig.json") if r.get("fiscal_year_fy") == max(x.get("fiscal_year_fy") or "" for x in load("cig.json"))}
+    cig_keys = {museum_key(CIG_ALIASES.get(n, n)) for n in cig}
+    out = []
+    for m in found.values():
+        name = " ".join(m["name"].split())
+        if re.search(NOT_MUSEUMS, name.lower()) or not ok.contains(shapely.Point(m["ll"])):
+            continue
+        if not m["osm"] and not m.get("web"):
+            continue                                 # in Wikidata alone, with no website: often closed, never built, or a building, not a museum
+        if name in CLOSED_OR_NOT:
+            continue
+        text = f"{m['types']} {name}".lower()
+        kind = KIND_OF.get(name, next((k for k, pat in KIND_WORDS if re.search(pat, text)), 4))
+        name = {"National Museum of the American Indian George Gustav Heye Center": "National Museum of the American Indian", "The Cloisters": "The Met Cloisters",
+                "Vistor Center": "Visitor Center"}.get(name, name)
+        x = {"name": name, "kind": kind, "ll": [round(m["ll"][0], 5), round(m["ll"][1], 5)]}
+        if museum_key(name) in cig_keys:
+            x["cig"] = 1
+        if m.get("web"):
+            x["web"] = m["web"]
+        if m.get("fee") == "no":
+            x["free"] = 1
+        out.append(x)
+    # one museum listed twice, or a part of a museum listed on its own, such as a planetarium inside a museum, goes
+    names = {x["name"] for x in out}
+    out = [x for x in out if SAME_MUSEUM.get(x["name"]) not in names]
+    out.sort(key=lambda x: len(x["name"]))
+    kept = []
+    for x in out:
+        if not any((x["name"].startswith(y["name"]) or museum_key(x["name"]) == museum_key(y["name"])) and metres_between(x["ll"], y["ll"]) < 400 for y in kept):
+            kept.append(x)
+    kept.sort(key=lambda x: x["name"].lower().removeprefix("the "))
+    missing = cig_keys - {museum_key(x["name"]) for x in kept if "cig" in x}
+    boro = {}
+    for f in load("boroughs_water.geojson")["features"]:
+        g = shapely.make_valid(shape(f["geometry"]))
+        boro[f["properties"]["BoroName"]] = sum(1 for x in kept if g.contains(shapely.Point(x["ll"])))
+    write("museums.json", kept)
+    return {"n": len(kept), "by_kind": [sum(x["kind"] == k for x in kept) for k in range(len(MUSEUM_KINDS))], "cig": sum("cig" in x for x in kept),
+            "cig_unmatched": sorted(missing), "by_boro": boro, "free": sum("free" in x for x in kept)}
+
+
+def metres_between(a, b):
+    return math.hypot((a[0] - b[0]) * KX, (a[1] - b[1]) * KY)
+
+
+def parks_federal():
+    """The National Park Service's units in the city, with the main places inside Gateway named."""
+    city = shapely.union_all([shapely.make_valid(shape(f["geometry"])) for f in load("boroughs_water.geojson")["features"]])
+    units = []
+    for f in load("nps.geojson")["features"]:
+        p, g = f["properties"], shapely.make_valid(shape(f["geometry"]))
+        if not g.intersects(city):
+            continue                                 # elsewhere in the state, or just over the city line, like Saint Paul's Church
+        if p["UNIT_CODE"] == "GATE":
+            g = g.intersection(city)                 # Gateway's Sandy Hook unit is in New Jersey
+        c = shapely.point_on_surface(g)
+        props = {"code": p["UNIT_CODE"], "name": p["UNIT_NAME"], "type": p["UNIT_TYPE"], "at": [round(c.x, 5), round(c.y, 5)], "acres": round(g.area * KX * KY / 4046.86)}
+        if p["UNIT_CODE"] == "STLI":
+            # two islands: the statue stands on the southern one, Liberty Island; Ellis Island is to the north
+            isles = sorted((x for x in getattr(g, "geoms", [g]) if x.area * KX * KY > 5000), key=lambda x: x.centroid.y)
+            assert len(isles) == 2, len(isles)
+            props["parts"] = [[label, [round(q, 5) for q in shapely.point_on_surface(x).coords[0]]] for label, x in zip(("Statue of Liberty", "Ellis Island"), isles)]
+        units.append({"type": "Feature", "id": len(units), "properties": props, "geometry": geo(shapely.simplify(g, 3 / KX))})
+    gate = next(shape(f["geometry"]) for f in units if f["properties"]["code"] == "GATE")
+    places = [{"name": x["name"], "ll": [round(x["ll"][0], 5), round(x["ll"][1], 5)]} for x in load("gateway_places.json") if x["ll"]]
+    for x in places:
+        assert gate.distance(shapely.Point(x["ll"])) * KX < 1500, x      # the address search found the place in Gateway, not one with the same name
+    write("nps.json", {"units": {"type": "FeatureCollection", "features": units}, "gateway": places})
+    return {"units": [f["properties"]["code"] for f in units], "acres": sum(f["properties"]["acres"] for f in units),
+            "gateway_acres": next(f["properties"]["acres"] for f in units if f["properties"]["code"] == "GATE")}
+
+
 # ---------- pollution ----------
 def arc_grid(z, folder):
     """Read one float grid in the ArcInfo binary format (the folder of .adf files ESRI wrote for years) from an open zip.
@@ -1867,7 +2007,7 @@ def streets_plan():
             "landings": len(L["landings"]["features"])}
 
 
-EXTRAS = [votes, safety, pollution, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, land]
+EXTRAS = [votes, safety, pollution, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, land]
 
 
 def tracts():

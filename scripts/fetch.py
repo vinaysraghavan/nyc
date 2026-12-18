@@ -59,7 +59,14 @@ def get(name, url, **params):
     if path.exists() and "--refresh" not in sys.argv:
         return print(f"  have {name}")
     params = {"$" + k: v for k, v in params.items()} if "/resource/" in url else params
-    with requests.get(url, params=params, headers=HEADERS, stream=True, timeout=900) as r:
+    for wait in (20, 60, 180, None):                 # busy public servers ask to be retried, waiting longer each time
+        r = requests.get(url, params=params, headers=HEADERS, stream=True, timeout=900)
+        if r.status_code not in (429, 502, 503, 504) or wait is None:
+            break
+        r.close()
+        print(f"  busy {name}: retrying in {wait} s", flush=True)
+        time.sleep(wait)
+    with r:
         if r.status_code != 200:
             raise SystemExit(f"{name}: HTTP {r.status_code} {r.text[:400]}")
         tmp = path.with_suffix(".part")
@@ -68,6 +75,24 @@ def get(name, url, **params):
                 f.write(chunk)
         tmp.rename(path)
     print(f"  got  {name}  {path.stat().st_size / 1e6:.1f} MB", flush=True)
+
+
+GATEWAY = ["Floyd Bennett Field", "Jamaica Bay Wildlife Refuge", "Jacob Riis Park", "Fort Tilden", "Breezy Point", "Canarsie Pier",
+           "Plumb Beach", "Fort Wadsworth", "Great Kills Park", "Miller Field"]
+
+
+def gateway_places():
+    """Where the main parts of Gateway National Recreation Area are, from the City's address search, to name them on the map."""
+    path = CACHE / "gateway_places.json"
+    if path.exists() and "--refresh" not in sys.argv:
+        return print("  have gateway_places.json")
+    out = []
+    for name in GATEWAY:
+        f = requests.get("https://geosearch.planninglabs.nyc/v2/search", params={"text": name, "size": 1}, headers=HEADERS, timeout=60).json()["features"]
+        out.append({"name": name, "ll": f[0]["geometry"]["coordinates"] if f else None, "found": f[0]["properties"]["label"] if f else None})
+        time.sleep(0.2)
+    path.write_text(json.dumps(out, indent=1))
+    print(f"  got  gateway_places.json  {sum(1 for x in out if x['ll'])} of {len(out)} places")
 
 
 def placed(name, address):
@@ -311,6 +336,15 @@ def main():
     # food stores licensed by the State, which inspects every one
     get("food_stores.json", "https://data.ny.gov/resource/9a8c-vfzj.json", limit=50000, order="license_number",
         where="county in ('KINGS','QUEENS','NEW YORK','BRONX','RICHMOND') AND operation_type='Store'")
+    # museums: Wikidata and OpenStreetMap, which each miss some, and the City's Cultural Institutions Group
+    get("museums_wikidata.json", "https://query.wikidata.org/sparql", query=(CACHE.parent / "scripts/queries/museums.rq").read_text(), format="json")
+    get("museums_osm.json", "https://overpass-api.de/api/interpreter",
+        data='[out:json][timeout:120];area["wikidata"="Q60"]->.c;nwr["tourism"="museum"](area.c);out center tags;')
+    get("cig.json", NYC + "ka27-qx5k.json", limit=2000, order="fiscal_year_fy DESC")
+    # the National Park Service: the boundary of every unit in and around the city
+    get("nps.geojson", "https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/NPS_Land_Resources_Division_Boundary_and_Tract_Data_Service/FeatureServer/2/query",
+        where="STATE LIKE '%NY%'", outFields="UNIT_CODE,UNIT_NAME,UNIT_TYPE,STATE", outSR=4326, f="geojson")
+    gateway_places()
     # pollution: modeled air quality, contaminated land, water quality, and Superfund sites
     blob = requests.get("https://data.cityofnewyork.us/api/views/q68s-8qxv.json", headers=HEADERS, timeout=60).json()["blobId"]
     get("nyccas.zip", f"https://data.cityofnewyork.us/api/views/q68s-8qxv/files/{blob}", filename="nyccas.zip")

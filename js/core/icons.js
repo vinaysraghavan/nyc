@@ -28,6 +28,8 @@ export const icons = {
   cap: [P('M2 9l10-5 10 5-10 5ZM6 11v5c3 2.5 9 2.5 12 0v-5M22 9v6')],
   cart: [P('M2.5 4h2.6l2.3 11h10.7l2-8H6.2'), C(9, 19, 1.4), C(17, 19, 1.4)],
   smoke: [P('M3 21V12l5 3v-3l5 3V8h4v13ZM2 21h20M15 5.5a2 2 0 0 1 3-1.7A2.5 2.5 0 0 1 22 5'), C(13.2, 4.2, 1.2)],   // a factory with smoke drifting from its stack
+  frame: [R(3, 4, 18, 16, 1.5), P('M3 16l5-5 4 4 3-3 6 6'), C(15.5, 8.5, 1.5)],   // a framed picture
+  arrowhead: [P('M12 2C8 5 4 7 4 12c0 5 4 8.5 8 10 4-1.5 8-5 8-10 0-5-4-7-8-10Z'), P('M12 7l-3.5 6h7ZM12 13v5')],   // the Park Service’s arrowhead, with a tree
   siren: [P('M6 18v-6a6 6 0 0 1 12 0v6M4 18h16v3H4ZM12 2v2M4.2 5.2l1.4 1.4M19.8 5.2l-1.4 1.4M12 10v4')],   // an emergency light on its base
   book: [P('M12 6.5C10 5 7 4.5 3 4.5v13.5c4 0 7 .5 9 2 2-1.5 5-2 9-2V4.5c-4 0-7 .5-9 2ZM12 6.5V20')],
   ballot: [P('M3 12h18v9H3Z'), P('M7 12V3h10v9'), P('M9.5 7.5l2 2 3.5-3.5')],
