@@ -35,7 +35,13 @@ ELECTIONS = [
     ("gov22", "2022/20221108General Election/00000200000Citywide Governor Lieutenant Governor Citywide EDLevel.csv", "22c"),
     ("mayor21", "2021/20211102General Election/00000200000Citywide Mayor Citywide EDLevel.csv", "21d"),
     ("pres20", "2020/20201103General Election/00000100000Citywide President Vice President Citywide EDLevel.csv", "20d"),
-]
+] + [(f"prop25_{i}", f"2025/20251104General Election/0005{i:02}00000Citywide {name} Citywide EDLevel.csv", "25c") for i, name in enumerate([
+    "Amendment to Allow Olympic Sports Complex In Essex County on State Forest Preserve Land",
+    "Proposed Charter Amendment_ Fast Track Affordable Housing to Build More Affordable Housing Across the City",
+    "Proposed Charter Amendment_ Simplify Review of Modest Housing and Infrastructure Projects",
+    "Proposed Charter Amendment_ Establish an Affordable Housing Appeals Board with Council, Borough, and Citywide Representation ",
+    "Proposed Charter Amendment_ Create a Digital City Map to Modernize City Operations",
+    "Proposed Charter Amendment_ Move Local Elections to Presidential Election Years to Increase Voter Participation"], 1)]   # the 2025 ballot proposals
 ACS_MORE = "C17002,B05002,C16002,B01001,B25003,B25014,B08303,B28002"
 COMPLAINTS = ["Noise - Residential", "HEAT/HOT WATER", "Illegal Parking", "Rodent", "Street Condition",
               "Dirty Condition", "Illegal Dumping"]

@@ -286,8 +286,18 @@ class DataTest(unittest.TestCase):
         by = {r["id"]: r for r in races}
         for key, i, want in [("pres24", 0, 68.1), ("pres24", 1, 30.0), ("pres20", 0, 76.2), ("mayor25", 0, 50.8)]:
             self.assertAlmostEqual(share(by[key], i), want, delta=0.3, msg=key)
+        props = load("votes/prop25")
+        self.assertEqual(props["ids"], [r["id"] for r in races if r["kind"] == "question"])
+        self.assertEqual(len(props["ids"]), 6)
+        # citywide Yes shares of the 2025 proposals, pinned from the first build so a changed download shows up: 2 to 5 passed in the city, 1 and 6 did not
+        for k, want in zip(props["ids"], [45.5, 58.5, 56.9, 58.5, 73.6, 47.2]):
+            self.assertAlmostEqual(share(by[k], 0), want, delta=0.3, msg=k)
         for r in races:
-            eds = load(f"votes/{r['id']}")["eds"]
+            if r["kind"] == "question":
+                j = props["ids"].index(r["id"])
+                eds = [e | {"v": e["vs"][j] + [0]} for e in props["eds"]]
+            else:
+                eds = load(f"votes/{r['id']}")["eds"]
             self.assertEqual(len(eds), r["eds"])
             self.assertEqual([sum(e["v"][i] for e in eds) for i in range(len(r["city"]))], r["city"], r["id"])      # districts add up to the city
             self.assertEqual(sum(e["b"] for e in eds), r["ballots"])

@@ -1124,6 +1124,7 @@ def districts():
 # office, election day, and the earlier race for the same office it is compared with (same two parties at the top)
 RACES = {"gov26": ("Governor", "2026-11-03", "gov22"), "mayor25": ("Mayor", "2025-11-04", None), "pres24": ("President", "2024-11-05", "pres20"),
          "gov22": ("Governor", "2022-11-08", None), "mayor21": ("Mayor", "2021-11-02", None), "pres20": ("President", "2020-11-03", None)}
+RACES |= {f"prop25_{i}": (f"Proposal {i}", "2025-11-04", None) for i in range(1, 7)}     # ballot proposals: Yes or No
 COUNTY_BORO = {"New York": "Manhattan", "Bronx": "Bronx", "Kings": "Brooklyn", "Queens": "Queens", "Richmond": "Staten Island"}
 BALLOTS = {"Public Counter", "Absentee / Military", "Affidavit", "Federal", "Manually Counted Emergency", "Special Presidential"}
 KEEP_PCT = 2       # candidates with less of the citywide vote are grouped as "others", with write-ins
@@ -1163,6 +1164,8 @@ def ed_shapes(version):
 
 def candidate(unit):
     """'Kamala D. Harris / Tim Walz (Working Families)' -> ('Kamala D. Harris', 'Working Families')"""
+    if unit in ("Yes", "No"):
+        return unit, unit
     m = re.match(r"(.+?)(?: / .+?)? \((.+)\)$", unit)
     return (m[1], m[2]) if m else (None, None)
 
@@ -1202,6 +1205,8 @@ def votes():
                     lines[who][line] += n
         total = sum(sum(c[u] for u in c if u not in BALLOTS) for c in res.values())        # every vote for the office, write-ins included
         names = sorted([w for w in lines if 100 * sum(lines[w].values()) / total >= KEEP_PCT], key=lambda w: -sum(lines[w].values()))
+        if key.startswith("prop"):
+            names = ["Yes", "No"]
         party = {w: lines[w].most_common(1)[0][0] for w in names}
         # outlines: fold districts into the ones that counted their votes
         keys, geoms = ed_shapes(maps)
@@ -1229,7 +1234,7 @@ def votes():
         boro = defaultdict(lambda: np.zeros(len(names) + 1))
         for i, k in enumerate(eds):
             boro[county.get(k, "")] += V[i]
-        races.append({"id": key, "office": office, "day": day, "before": before, "maps": maps,
+        races.append({"id": key, "office": office, "kind": "question" if key.startswith("prop") else "office", "day": day, "before": before, "maps": maps,
                       "names": names, "party": [party[w] for w in names], "lines": line_votes,
                       "city": [int(x) for x in V.sum(0)], "boros": {b: [int(x) for x in boro[b]] for b in COUNTY_BORO.values()}, "ballots": int(B.sum()), "lost": int(lost), "eds": len(eds),
                       "src": "https://www.vote.nyc/sites/default/files/pdf/election_results/" + path})
@@ -1265,13 +1270,23 @@ def votes():
                 f["properties"]["s"] = round(100 * (V[i, rep_new] / a - OVn[i, rep_old] / b), 1)
         r["moved"] = round(100 * float(OV.sum() and OVn.sum() / OV.sum()), 1)       # share of the earlier votes that found a new district
     for r in races:
-        feats = kept[r["id"]][4]
-        write(f"votes/{r['id']}.json", {"eds": [f["properties"] | {"g": f["g"]} for f in feats]})
+        if r["kind"] == "office":
+            feats = kept[r["id"]][4]
+            write(f"votes/{r['id']}.json", {"eds": [f["properties"] | {"g": f["g"]} for f in feats]})
+    # The proposals were on one ballot, so they share one map: one file, with each district's Yes and No for every proposal.
+    props = [r["id"] for r in races if r["kind"] == "question"]
+    first = kept[props[0]][4]
+    assert all([f["properties"]["ed"] for f in kept[p][4]] == [f["properties"]["ed"] for f in first] for p in props)
+    write("votes/prop25.json", {"ids": props, "eds": [{k: v for k, v in f["properties"].items() if k != "v"} | {"vs": [kept[p][4][i]["properties"]["v"][:2] for p in props], "g": f["g"]}
+                                                     for i, f in enumerate(first)]})
     write("votes.json", {"races": races})
     p24, p20 = (next(r for r in races if r["id"] == k) for k in ("pres24", "pres20"))
     rep = lambda r: round(100 * r["city"][r["party"].index("Republican")] / sum(r["city"]), 1)
     shifts = [f["properties"]["s"] for f in kept["pres24"][4] if "s" in f["properties"]]
-    return {"races": len(races), "eds": {r["id"]: r["eds"] for r in races}, "rep_pct": {r["id"]: rep(r) for r in races},
+    blank = lambda r: round(100 * (1 - sum(r["city"]) / r["ballots"]), 1)
+    return {"races": len(races), "eds": {r["id"]: r["eds"] for r in races}, "rep_pct": {r["id"]: rep(r) for r in races if r["kind"] == "office"},
+            "yes_pct": {r["id"]: round(100 * r["city"][0] / sum(r["city"]), 1) for r in races if r["kind"] == "question"},
+            "blank_pct": {r["id"]: blank(r) for r in races if r["kind"] == "question"},
             "pres_shift_toward_rep_pct": round(100 * sum(s > 0 for s in shifts) / len(shifts), 1)}
 
 
