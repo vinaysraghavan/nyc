@@ -278,6 +278,30 @@ class DataTest(unittest.TestCase):
             if x["k"] < 4:
                 self.assertTrue(0 <= x["lo"] <= x["hi"] <= 12 and x["n"] > 0 and x["e"] + x["m"] + x["h"] > 0, x)
 
+    def test_votes(self):
+        races, s = load("votes")["races"], self.s["votes"]
+        self.assertEqual(len(races), s["races"])
+        # published citywide results, rounded: Harris 68%, Trump 30% (2024); Biden 76% (2020); Mamdani 51% (2025)
+        share = lambda r, i: 100 * r["city"][i] / sum(r["city"])
+        by = {r["id"]: r for r in races}
+        for key, i, want in [("pres24", 0, 68.1), ("pres24", 1, 30.0), ("pres20", 0, 76.2), ("mayor25", 0, 50.8)]:
+            self.assertAlmostEqual(share(by[key], i), want, delta=0.3, msg=key)
+        for r in races:
+            eds = load(f"votes/{r['id']}")["eds"]
+            self.assertEqual(len(eds), r["eds"])
+            self.assertEqual([sum(e["v"][i] for e in eds) for i in range(len(r["city"]))], r["city"], r["id"])      # districts add up to the city
+            self.assertEqual(sum(e["b"] for e in eds), r["ballots"])
+            self.assertLess(r["lost"] / sum(r["city"]), 0.001, r["id"])                                            # votes in districts with no outline
+            self.assertEqual({sum(r["boros"][b]) > 0 for b in r["boros"]}, {True})
+            for e in eds:
+                self.assertTrue(e["g"] and all(len(ring) >= 8 for poly in e["g"] for ring in poly), (r["id"], e["ad"], e["ed"]))
+                self.assertLessEqual(sum(e["v"]), e["b"] + 5, (r["id"], e["ad"], e["ed"]))                          # no more votes than ballots
+                if "s" in e:
+                    self.assertTrue(-100 < e["s"] < 100)
+            if r["before"]:
+                self.assertGreater(r["moved"], 99)                                                                  # the earlier votes all land somewhere
+                self.assertGreater(sum("s" in e for e in eds) / len(eds), 0.9)
+
     def test_streets(self):
         s, d = load("summary")["streets"], load("streets")
         self.assertEqual(len(d["streets"]), s["segments"])

@@ -7,6 +7,7 @@ import { meaning } from '../js/layers/zoning.js';
 import { kinds } from '../js/layers/land.js';
 import { label, named } from '../js/layers/represent.js';
 import { radiusAt } from '../js/layers/pulse.js';
+import { unpack, tally, hues, surname } from '../js/layers/votes.js';
 import { icons } from '../js/core/icons.js';
 
 let failed = 0, n = 0;
@@ -72,6 +73,13 @@ t('every home page map has a drawing that exists', home.every(l => icons[l.icon]
 t('no two maps share a drawing', new Set(home.map(l => l.icon)).size === home.length);
 t('every drawing is used', Object.keys(icons).every(k => home.some(l => l.icon === k)), Object.keys(icons).filter(k => !home.some(l => l.icon === k)));
 t('collection maps are numbered 1, 2, 3...', collections.every(c => inside.filter(l => l.topic === c.id).map(l => l.bullet).join('') === inside.filter(l => l.topic === c.id).map((_, i) => i + 1).join('')));
+
+// Voting map: outlines are stored as steps from the last point; shares and leads come from raw votes.
+eq('unpack adds up the steps', unpack([[[-7398000, 4075000, 5, 0, 0, 5, -5, -5]]]).coordinates, [[[[-73.98, 40.75], [-73.97995, 40.75], [-73.97995, 40.75005], [-73.98, 40.75]]]]);
+eq('tally finds the leader and the margin', (({ lead, ahead }) => [lead, Math.round(ahead)])(tally([30, 60, 5, 5])), [1, 30]);
+eq('tally of an empty district', tally([0, 0, 0]).n, 0);
+eq('party colors', hues({ party: ['Democratic', 'Fight and Deliver', 'Republican', 'Socialism & Lib'] }), ['blue', 'green', 'heat', 'amber']);
+eq('surname', surname('Kathy C. Hochul'), 'Hochul');
 
 out(`${n - failed} of ${n} logic checks passed`);
 if (failed) throw new Error(`${failed} failed`);

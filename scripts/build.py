@@ -14,6 +14,7 @@
     .venv/bin/python scripts/build.py groceries  # only grocery stores and food deserts
     .venv/bin/python scripts/build.py libraries  # only public libraries
     .venv/bin/python scripts/build.py streets    # only the street map
+    .venv/bin/python scripts/build.py votes      # only the voting map
     .venv/bin/python scripts/build.py neighborhoods  # only the neighborhood measures
     .venv/bin/python scripts/build.py restrooms  # only public restrooms
     .venv/bin/python scripts/build.py districts  # only political districts
@@ -31,7 +32,7 @@ import numpy as np
 import shapely
 from shapely.geometry import shape, mapping
 
-from fetch import DEM_STEP
+from fetch import DEM_STEP, ELECTIONS
 from tiles import TileWriter, write_dots, write_points
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -1119,6 +1120,161 @@ def districts():
     return {"asof": day, "counts": {k: sum(1 for f in v["features"] if k != "community" or f["id"] % 100 <= 18) for k, v in out.items()}}
 
 
+# ---------- elections ----------
+# office, election day, and the earlier race for the same office it is compared with (same two parties at the top)
+RACES = {"gov26": ("Governor", "2026-11-03", "gov22"), "mayor25": ("Mayor", "2025-11-04", None), "pres24": ("President", "2024-11-05", "pres20"),
+         "gov22": ("Governor", "2022-11-08", None), "mayor21": ("Mayor", "2021-11-02", None), "pres20": ("President", "2020-11-03", None)}
+COUNTY_BORO = {"New York": "Manhattan", "Bronx": "Bronx", "Kings": "Brooklyn", "Queens": "Queens", "Richmond": "Staten Island"}
+BALLOTS = {"Public Counter", "Absentee / Military", "Affidavit", "Federal", "Manually Counted Emergency", "Special Presidential"}
+KEEP_PCT = 2       # candidates with less of the citywide vote are grouped as "others", with write-ins
+
+
+def ed_results(key):
+    """Ballots and votes on each party line, by election district (assembly district x 1000 + district).
+    Districts the Board folded into a neighbor have no votes of their own, so they are returned as a map to that neighbor."""
+    out, into, county = defaultdict(Counter), {}, {}
+    with open(CACHE / f"votes_{key}.csv", encoding="utf-8-sig", newline="") as f:
+        for r in csv.reader(f):
+            ad, ed, cty, status, _, _, _, _, _, unit, tally = r[11:22]
+            k, n = int(ad) * 1000 + int(ed), int(tally.replace(",", "") or 0)
+            if status != "IN-PLAY":
+                m = re.match(r"COMBINED INTO (\d+)/(\d+)", status)
+                assert m and n == 0, (key, status, n)
+                into[k] = int(m[2]) * 1000 + int(m[1])
+                continue
+            out[k][unit] += n
+            county[k] = COUNTY_BORO[cty]
+    return out, into, county
+
+
+def ed_shapes(version):
+    """Election district outlines from one City Planning release, in lon/lat."""
+    import shapefile
+    from pyproj import CRS, Transformer
+    with zipfile.ZipFile(CACHE / f"nyed_{version}.zip") as zf:
+        part = {n.rsplit(".", 1)[1].lower(): io.BytesIO(zf.read(n)) for n in zf.namelist() if n.rsplit(".", 1)[1].lower() in ("shp", "dbf", "shx", "prj")}
+    to = Transformer.from_crs(CRS.from_wkt(part["prj"].read().decode()), 4326, always_xy=True)
+    keys, geoms = [], []
+    for s in shapefile.Reader(shp=part["shp"], dbf=part["dbf"], shx=part["shx"]).iterShapeRecords():
+        keys.append(int(s.record["ElectDist"]))
+        geoms.append(shapely.transform(shape(s.shape.__geo_interface__), lambda c: np.column_stack(to.transform(c[:, 0], c[:, 1]))))
+    return keys, shapely.make_valid(np.array(geoms))
+
+
+def candidate(unit):
+    """'Kamala D. Harris / Tim Walz (Working Families)' -> ('Kamala D. Harris', 'Working Families')"""
+    m = re.match(r"(.+?)(?: / .+?)? \((.+)\)$", unit)
+    return (m[1], m[2]) if m else (None, None)
+
+
+def packed(g):
+    """A polygon as rings of whole 1e-5 degree steps (about a metre), each point stored as its step from the last.
+    About a third the size of GeoJSON. js/layers/votes.js unpacks it."""
+    out = []
+    for poly in shapely.get_parts(shapely.force_2d(g)):
+        if poly.geom_type != "Polygon" or poly.is_empty:
+            continue
+        rings = []
+        for ring in [poly.exterior, *poly.interiors]:
+            q = np.round(np.asarray(ring.coords) * 1e5).astype(np.int64)
+            q = q[np.r_[True, np.any(np.diff(q, axis=0) != 0, axis=1)]]          # drop repeats made by rounding
+            if len(q) >= 4:
+                rings.append(np.r_[q[:1], np.diff(q, axis=0)].ravel().tolist())
+        if rings:
+            out.append(rings)
+    return out
+
+
+def votes():
+    """Each race: a file of election districts with votes per candidate, and an index with the citywide results."""
+    H = np.array([(num(r["longitude"]), num(r["latitude"]), num(r["unitsres"])) for r in rows("lot_homes.csv") if r["latitude"]])
+    (OUT / "votes").mkdir(exist_ok=True)
+    races, kept = [], {}
+    for key, (office, day, before) in RACES.items():
+        res, into, county = ed_results(key)
+        _, path, maps = next(e for e in ELECTIONS if e[0] == key)
+        # candidates, their lines, and who is kept by name
+        lines = defaultdict(Counter)
+        for c in res.values():
+            for unit, n in c.items():
+                who, line = candidate(unit)
+                if who:
+                    lines[who][line] += n
+        total = sum(sum(c[u] for u in c if u not in BALLOTS) for c in res.values())        # every vote for the office, write-ins included
+        names = sorted([w for w in lines if 100 * sum(lines[w].values()) / total >= KEEP_PCT], key=lambda w: -sum(lines[w].values()))
+        party = {w: lines[w].most_common(1)[0][0] for w in names}
+        # outlines: fold districts into the ones that counted their votes
+        keys, geoms = ed_shapes(maps)
+        groups = defaultdict(list)
+        for k, g in zip(keys, geoms):
+            host = k
+            while host in into:
+                host = into[host]
+            groups[host].append(g)
+        eds = sorted(groups)
+        merged = shapely.make_valid(np.array([shapely.union_all(groups[k]) for k in eds]))
+        simple = coverage(merged, 5)
+        lost = sum(sum(c[u] for u in c if u not in BALLOTS) for k, c in res.items() if k not in groups)
+        assert lost / total < 0.01, (key, lost / total)
+        V = np.zeros((len(eds), len(names) + 1)); B = np.zeros(len(eds))
+        for i, k in enumerate(eds):
+            for unit, n in res.get(k, {}).items():
+                if unit in BALLOTS:
+                    B[i] += n
+                    continue
+                who, _ = candidate(unit)
+                V[i, names.index(who) if who in names else len(names)] += n
+        kept[key] = (eds, merged, V, names)
+        line_votes = {w: [[l, n] for l, n in lines[w].most_common()] for w in names}
+        boro = defaultdict(lambda: np.zeros(len(names) + 1))
+        for i, k in enumerate(eds):
+            boro[county.get(k, "")] += V[i]
+        races.append({"id": key, "office": office, "day": day, "before": before, "maps": maps,
+                      "names": names, "party": [party[w] for w in names], "lines": line_votes,
+                      "city": [int(x) for x in V.sum(0)], "boros": {b: [int(x) for x in boro[b]] for b in COUNTY_BORO.values()}, "ballots": int(B.sum()), "lost": int(lost), "eds": len(eds),
+                      "src": "https://www.vote.nyc/sites/default/files/pdf/election_results/" + path})
+        feats = []
+        for i, (k, g) in enumerate(zip(eds, simple)):
+            p = {"ad": k // 1000, "ed": k % 1000, "boro": county.get(k, ""), "v": [int(x) for x in V[i]], "b": int(B[i])}
+            feats.append({"properties": p, "g": packed(g)})
+        kept[key] += (feats,)
+    # Shift from the earlier race: spread its votes over the homes in each old district, then add them up in the new districts.
+    # The parties' candidates are matched by their main line.
+    pt = shapely.points(H[:, :2])
+    for r in races:
+        if not r["before"]:
+            continue
+        eds, merged, V, names, feats = kept[r["id"]]
+        oe, om, OV, onames, _ = kept[r["before"]]
+        here_new, here_old = locate(merged, H[:, 0], H[:, 1]), locate(om, H[:, 0], H[:, 1])
+        ok = (here_new >= 0) & (here_old >= 0)
+        units_old = np.bincount(here_old[ok], weights=H[ok, 2], minlength=len(oe))
+        share = H[ok, 2] / units_old[here_old[ok]]
+        OVn = np.zeros((len(eds), OV.shape[1]))
+        np.add.at(OVn, here_new[ok], OV[here_old[ok]] * share[:, None])
+        # old districts with no homes (parks, airports) go to the new district at their center
+        empty = np.where(units_old == 0)[0]
+        at = locate(merged, *np.array([[p.x, p.y] for p in shapely.point_on_surface(om[empty])]).T) if len(empty) else []
+        for j, i in zip(empty, at):
+            if i >= 0:
+                OVn[i] += OV[j]
+        rep_new, rep_old = r["party"].index("Republican"), next(x for x in races if x["id"] == r["before"])["party"].index("Republican")
+        for i, f in enumerate(feats):
+            a, b = V[i].sum(), OVn[i].sum()
+            if a >= 50 and b >= 50:
+                f["properties"]["s"] = round(100 * (V[i, rep_new] / a - OVn[i, rep_old] / b), 1)
+        r["moved"] = round(100 * float(OV.sum() and OVn.sum() / OV.sum()), 1)       # share of the earlier votes that found a new district
+    for r in races:
+        feats = kept[r["id"]][4]
+        write(f"votes/{r['id']}.json", {"eds": [f["properties"] | {"g": f["g"]} for f in feats]})
+    write("votes.json", {"races": races})
+    p24, p20 = (next(r for r in races if r["id"] == k) for k in ("pres24", "pres20"))
+    rep = lambda r: round(100 * r["city"][r["party"].index("Republican")] / sum(r["city"]), 1)
+    shifts = [f["properties"]["s"] for f in kept["pres24"][4] if "s" in f["properties"]]
+    return {"races": len(races), "eds": {r["id"]: r["eds"] for r in races}, "rep_pct": {r["id"]: rep(r) for r in races},
+            "pres_shift_toward_rep_pct": round(100 * sum(s > 0 for s in shifts) / len(shifts), 1)}
+
+
 # ---------- the land: height, surface, and bedrock ----------
 
 SURFACE = ["t", "tm", "og", "k", "ls", "ld", "bi", "pm", "af", "r"]         # in the order the legend lists them, with related ones together
@@ -1387,7 +1543,7 @@ def streets_plan():
             "landings": len(L["landings"]["features"])}
 
 
-EXTRAS = [lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, land]
+EXTRAS = [votes, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, land]
 
 
 def tracts():

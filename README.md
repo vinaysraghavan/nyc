@@ -1,6 +1,6 @@
 # Legible City
 
-An interactive atlas of New York City for everyday questions: thirty-one maps built from
+An interactive atlas of New York City for everyday questions: thirty-two maps built from
 public data, each with a question to guess at, a plain-language finding, and an honest
 list of what it can't tell you.
 
@@ -43,6 +43,7 @@ host, such as GitHub Pages.
 | Can I walk to a grocery store? | Store dots over shaded food deserts, with a distance switch |
 | How close is my library? | Branches colored by library system, over homes more than half a mile from one, with bookstores to switch on |
 | Who decides what happens here? | Five overlapping districts, with an address lookup |
+| How did my neighborhood vote? | Six elections, district by district, with change between races |
 
 Seven more maps come from the City's *NYC Streets Plan 2027–2031*. They sit behind one card on
 the home page, on a page that also holds the plan's goals, promises, and city comparisons.

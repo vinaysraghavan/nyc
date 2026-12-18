@@ -32,6 +32,7 @@ today, in the order the home page lists them.
 | Can I walk to a grocery store? | Dots over shaded areas | A food desert depends on the distance you choose, so the map lets you switch between the national half mile and a five-minute quarter mile and watch the shading grow. Smaller stores stay on the map in gray, because they are where many people do shop. |
 | How close is my library? | Dots colored by system over shaded areas | Few people know the city has three library systems, so color carries that surprise. The shading uses the same half mile as the grocery map, so the two can be compared. Research libraries are drawn hollow and left out of distances, because their books are read on site. Bookstores can be switched on in plain ink, smaller than the libraries, so the contrast (two mapped in the Bronx) shows without crowding the main story. |
 | Who decides what happens here? | Overlapping districts + address lookup | One layer at a time keeps the map readable; the answer lists all five at once. Names disappear when a term ends, so the map cannot go quietly out of date. |
+| How did my neighborhood vote? | Choropleth of about 4,000 election districts | Districts are small enough to show real neighborhood patterns. Who led uses party hues with lightness for the margin, not a winner-take-all fill, so a close district looks close. Change compares races only across redrawn lines by spreading old votes over homes. |
 
 ### From the Streets Plan
 

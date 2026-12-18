@@ -26,6 +26,16 @@ SEA_BOX = (-8284000, 4920000, -8188000, 5016000)                                
 COUNTIES = {"005": "Bronx", "047": "Brooklyn", "061": "Manhattan", "081": "Queens", "085": "Staten Island"}
 ACS_TABLES = "B01003,B19001,B19013,B03002,B25070,B25044,B08301,B15003"
 # more neighborhood measures: poverty, birthplace, language, age, owning, crowding, commute time, internet
+# General elections with results by election district, and the district map in use that year (City Planning's release letter).
+# Ranked-choice primaries are left out: the Board publishes those only as citywide rounds.
+ELECTIONS = [
+    ("gov26", "2026/20261103General Election/00000500000Citywide Governor Lieutenant Governor Citywide EDLevel.csv", "26c"),
+    ("mayor25", "2025/20251104General Election/00000100000Citywide Mayor Citywide EDLevel.csv", "25c"),
+    ("pres24", "2024/20241105General Election/00000100000Citywide President Vice President Citywide EDLevel.csv", "24c"),
+    ("gov22", "2022/20221108General Election/00000200000Citywide Governor Lieutenant Governor Citywide EDLevel.csv", "22c"),
+    ("mayor21", "2021/20211102General Election/00000200000Citywide Mayor Citywide EDLevel.csv", "21d"),
+    ("pres20", "2020/20201103General Election/00000100000Citywide President Vice President Citywide EDLevel.csv", "20d"),
+]
 ACS_MORE = "C17002,B05002,C16002,B01001,B25003,B25014,B08303,B28002"
 COMPLAINTS = ["Noise - Residential", "HEAT/HOT WATER", "Illegal Parking", "Rodent", "Street Condition",
               "Dirty Condition", "Illegal Dumping"]
@@ -193,6 +203,9 @@ def main():
         get(f"district_{name}.geojson", f"{NYC}{data}.geojson", limit=500)
     # who holds each office today: the Council's own page, Open States (public domain), and the congress-legislators project (public domain)
     get("council_page.html", "https://council.nyc.gov/districts/")
+    for key, path, maps in ELECTIONS:
+        get(f"votes_{key}.csv", "https://www.vote.nyc/sites/default/files/pdf/election_results/" + path)
+        get(f"nyed_{maps}.zip", f"https://s-media.nyc.gov/agencies/dcp/assets/files/zip/data-tools/bytes/election-districts/nyed_{maps}.zip")
     get("state_legislators.csv", "https://data.openstates.org/people/current/ny.csv")
     get("congress.json", "https://unitedstates.github.io/congress-legislators/legislators-current.json")
     # weekday bus speeds between major stops, by hour, for the same month as the subway counts; and the shape of every route
