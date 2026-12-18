@@ -136,6 +136,13 @@ export default {
   race: (ctx, id = ctx.state.race) => ctx._votes?.byId[id],
   update(ctx, d, s, patch) {
     ctx._votes = d;
+    if (!d.byId[s.race]) {                      // a link or a stale race list may name a vote this data does not have
+      ctx.status?.(`${RACES[s.race] || 'That vote'} is not in the loaded results. Reload the page to get the latest.`);
+      s.race = d.byId[this.controls[0].default] ? this.controls[0].default : d.races[0].id;
+      setTimeout(() => ctx.alive && ctx.status?.(''), 8000);
+      queueMicrotask(() => ctx.alive && ctx.set?.({ race: s.race }));     // after the change in progress, so the menu shows the vote drawn
+      return;
+    }
     const race = d.byId[s.race];
     if (patch?.race && !patch.who) s.who = 0;
     if (s.who >= race.names.length + 1) s.who = 0;
