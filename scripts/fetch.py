@@ -41,7 +41,13 @@ ELECTIONS = [
     "Proposed Charter Amendment_ Simplify Review of Modest Housing and Infrastructure Projects",
     "Proposed Charter Amendment_ Establish an Affordable Housing Appeals Board with Council, Borough, and Citywide Representation ",
     "Proposed Charter Amendment_ Create a Digital City Map to Modernize City Operations",
-    "Proposed Charter Amendment_ Move Local Elections to Presidential Election Years to Increase Voter Participation"], 1)]   # the 2025 ballot proposals
+    "Proposed Charter Amendment_ Move Local Elections to Presidential Election Years to Increase Voter Participation"], 1)   # the 2025 ballot proposals
+] + [(f"prop26_{i}", f"2026/20261103General Election/0005{i:02}00000Citywide {name} Citywide EDLevel.csv", "26c") for i, name in enumerate([
+    "Proposed Charter Amendment Speed Up Process for Granting a Revocable Consent to Use Public Space",
+    "Proposed Charter Amendment Reduce City Contractor Paperwork; Require Regular Meetings of Procurement Policy Board",
+    "Proposed Charter Amendment Speed Up Street Safety Projects, Disposition of Unused City Property, Office Leasing",
+    "Proposed Charter Amendment Simplify Building Permitting and Move Waterfront Permitting to Department of Buildings",
+    "Proposed Charter Amendment Set Contribution Targets for Rainy Day Fund to Promote Sufficient Budgetary Reserves"], 1)]   # the 2026 charter amendments
 ACS_MORE = "C17002,B05002,C16002,B01001,B25003,B25014,B08303,B28002"
 COMPLAINTS = ["Noise - Residential", "HEAT/HOT WATER", "Illegal Parking", "Rodent", "Street Condition",
               "Dirty Condition", "Illegal Dumping"]

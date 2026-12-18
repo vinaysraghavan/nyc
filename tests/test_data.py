@@ -286,16 +286,18 @@ class DataTest(unittest.TestCase):
         by = {r["id"]: r for r in races}
         for key, i, want in [("pres24", 0, 68.1), ("pres24", 1, 30.0), ("pres20", 0, 76.2), ("mayor25", 0, 50.8)]:
             self.assertAlmostEqual(share(by[key], i), want, delta=0.3, msg=key)
-        props = load("votes/prop25")
-        self.assertEqual(props["ids"], [r["id"] for r in races if r["kind"] == "question"])
-        self.assertEqual(len(props["ids"]), 6)
-        # citywide Yes shares of the 2025 proposals, pinned from the first build so a changed download shows up: 2 to 5 passed in the city, 1 and 6 did not
-        for k, want in zip(props["ids"], [45.5, 58.5, 56.9, 58.5, 73.6, 47.2]):
+        props = {y: load(f"votes/{y}") for y in ("prop25", "prop26")}
+        self.assertEqual([k for p in props.values() for k in p["ids"]], [r["id"] for r in races if r["kind"] == "question"])
+        self.assertEqual([len(p["ids"]) for p in props.values()], [6, 5])
+        # citywide Yes shares, pinned from the first build so a changed download shows up.
+        # 2025: 2 to 5 passed in the city, 1 and 6 did not. 2026: all five charter amendments passed.
+        for k, want in zip(props["prop25"]["ids"] + props["prop26"]["ids"], [45.5, 58.5, 56.9, 58.5, 73.6, 47.2, 63.6, 62.0, 65.9, 67.9, 72.7]):
             self.assertAlmostEqual(share(by[k], 0), want, delta=0.3, msg=k)
         for r in races:
             if r["kind"] == "question":
-                j = props["ids"].index(r["id"])
-                eds = [e | {"v": e["vs"][j] + [0]} for e in props["eds"]]
+                p = props[r["id"].split("_")[0]]
+                j = p["ids"].index(r["id"])
+                eds = [e | {"v": e["vs"][j] + [0]} for e in p["eds"]]
             else:
                 eds = load(f"votes/{r['id']}")["eds"]
             self.assertEqual(len(eds), r["eds"])

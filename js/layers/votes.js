@@ -4,7 +4,7 @@ import { ramp, keys } from '../core/legend.js';
 import { bars } from '../core/charts.js';
 
 const OFFICES = { gov26: 'Governor, 2026', mayor25: 'Mayor, 2025', pres24: 'President, 2024', gov22: 'Governor, 2022', mayor21: 'Mayor, 2021', pres20: 'President, 2020' };
-// The 2025 ballot proposals, in short. The official ballot text is longer.
+// Ballot proposals, in short. The official ballot text is longer. The 2026 summaries follow the ballot titles.
 export const QUESTIONS = {
   prop25_1: ['Olympic sports complex', 'A change to the state constitution allowing an Olympic sports and training complex on state Forest Preserve land in the Adirondacks, with other land added to the preserve in exchange.'],
   prop25_2: ['Fast-track affordable housing', 'Speed up approval of publicly funded affordable housing, with the fastest path in the community districts that build the least of it.'],
@@ -12,8 +12,14 @@ export const QUESTIONS = {
   prop25_4: ['Affordable housing appeals board', 'A board of the Council Speaker, the borough president, and the mayor that could overturn a City Council vote rejecting affordable housing.'],
   prop25_5: ['A digital city map', 'Replace the separate maps of streets that each borough keeps with one digital map of the city.'],
   prop25_6: ['City elections in presidential years', 'Hold city elections, such as for mayor and City Council, in the same years as presidential elections, if state law allows it.'],
+  prop26_1: ['Faster permits for using public space', 'Speed up how the City grants revocable consents: permission to use public space, such as streets and sidewalks, for private purposes.'],
+  prop26_2: ['Less paperwork for City contractors', 'Cut paperwork for companies that do business with the City, and require the Procurement Policy Board to meet regularly.'],
+  prop26_3: ['Faster street safety projects', 'Speed up street safety projects, and change how the City disposes of property it no longer uses and leases office space.'],
+  prop26_4: ['Simpler building permits', 'Simplify building permits, and move permits for building on the waterfront to the Department of Buildings.'],
+  prop26_5: ['Rainy day fund targets', 'Set targets for how much the City puts into its rainy day fund, the savings it keeps for hard times.'],
 };
-const RACES = { ...OFFICES, ...Object.fromEntries(Object.entries(QUESTIONS).map(([k, [title]]) => [k, `Proposal ${k.at(-1)}: ${title}`])) };
+const year = k => `20${k.slice(4, 6)}`;
+const RACES = { ...OFFICES, ...Object.fromEntries(Object.entries(QUESTIONS).map(([k, [title]]) => [k, `Proposal ${k.at(-1)}, ${year(k)}: ${title}`])) };
 const asked = race => race.kind === 'question';
 const onWhat = race => asked(race) ? `on Proposal ${race.id.at(-1)}` : `for ${race.office.toLowerCase()}`;
 const AHEAD = [10, 30, 50];                 // points ahead of the runner-up
@@ -61,18 +67,19 @@ function districts(rows, outlines, votes = e => e.v) {
     return { type: 'Feature', id: i, properties: p, geometry: outlines[i].g, box: outlines[i].box, v };
   }) };
 }
-// Each office's districts are a file of their own. The proposals were on one ballot, so one file holds all six.
+// Each office's districts are a file of their own. A year's proposals were on one ballot, so one file holds them all.
 function get(ctx, d, id) {
   if (d.got[id]) return Promise.resolve(d.got[id]);
   if (!asked(d.byId[id])) return ctx.data(`votes/${id}`).then(r => (d.got[id] = districts(r.eds, shapes(r.eds))));
-  return ctx.data('votes/prop25').then(r => {
+  return ctx.data(`votes/${id.split('_')[0]}`).then(r => {
     const outlines = shapes(r.eds);
     r.ids.forEach((k, j) => { d.got[k] ??= districts(r.eds, outlines, e => [...e.vs[j], 0]); });
     return d.got[id];
   });
 }
-/** Fetch every race of the same kind, offices or proposals, for the answer's list. */
-const kin = (ctx, d, race) => Promise.all(d.races.filter(r => r.kind === race.kind).map(r => get(ctx, d, r.id))).then(() => { if (ctx.alive) ctx.updatePlace?.(); });
+/** The races the answer lists beside this one: every office, or the other proposals on the same ballot. */
+const alike = (race, r) => r.kind === race.kind && (race.kind === 'office' || r.day === race.day);
+const kin = (ctx, d, race) => Promise.all(d.races.filter(r => alike(race, r)).map(r => get(ctx, d, r.id))).then(() => { if (ctx.alive) ctx.updatePlace?.(); });
 const at = (fc, ll) => fc?.features.find(f => ll[0] >= f.box[0] && ll[0] <= f.box[2] && ll[1] >= f.box[1] && ll[1] <= f.box[3] && contains(f.geometry, ll));
 const where = p => `Election district ${p.ed}, Assembly District ${p.ad}`, inside = p => `election district ${p.ed} of Assembly District ${p.ad}`;
 const candidates = race => [...race.names.map(surname), 'Others'];
@@ -90,9 +97,9 @@ function colors(ctx, race, s) {
 
 export default {
   id: 'votes', icon: 'ballot', topic: 'services',
-  question: 'How did my neighborhood vote?', form: 'Six elections and six ballot proposals, district by district', placeZoom: 14,
+  question: 'How did my neighborhood vote?', form: `Six elections and ${Object.keys(QUESTIONS).length} ballot proposals, district by district`, placeZoom: 14,
   controls: [
-    { id: 'race', type: 'select', label: 'Election', default: 'pres24', options: Object.entries(RACES).map(([value, label]) => ({ value, label, group: value in QUESTIONS ? 'Ballot proposals, 2025' : 'Offices' })) },
+    { id: 'race', type: 'select', label: 'Election', default: 'pres24', options: Object.entries(RACES).map(([value, label]) => ({ value, label, group: value in QUESTIONS ? `Ballot proposals, ${year(value)}` : 'Offices' })) },
     { id: 'show', type: 'segmented', label: 'Show', default: 'lead', options: [{ value: 'lead', label: 'Who led' }, { value: 'share', label: 'Each candidate' }, { value: 'shift', label: 'Change' }] },
     { id: 'who', type: 'hidden', default: 0 },
   ],
@@ -155,7 +162,7 @@ export default {
     const p = f.properties, names = race.names, t = tally(f.v);
     if (!p.n) return { headline: `No votes in ${inside(p)}`, text: 'Nobody votes here, likely because nobody lives here.' };
     const before = race.before && p.s != null ? [[`Republican’s share since ${d.byId[race.before].day.slice(0, 4)}`, `${p.s > 0 ? 'up' : 'down'} ${pts(p.s)}`]] : [];
-    const others = d.races.filter(r => r.id !== race.id && r.kind === race.kind && d.got[r.id]).map(r => {
+    const others = d.races.filter(r => r.id !== race.id && alike(race, r) && d.got[r.id]).map(r => {
       const g = at(d.got[r.id], place.ll); if (!g?.properties.n) return null;
       const x = tally(g.v); return [RACES[r.id], `${surname(r.names[x.lead])} ${pct(x.share[x.lead])}`];
     }).filter(Boolean);
@@ -169,7 +176,7 @@ export default {
   },
   legend(ctx, d, s) {
     const race = d.byId[s.race];
-    return [asked(race) && h('p', { class: 'dim' }, h('b', {}, `Proposal ${race.id.at(-1)} would: `), QUESTIONS[race.id][1]), ...this.keys(ctx, d, s)].filter(Boolean);
+    return [asked(race) && h('p', { class: 'dim' }, h('b', {}, `Proposal ${race.id.at(-1)} of ${year(race.id)} would: `), QUESTIONS[race.id][1]), ...this.keys(ctx, d, s)].filter(Boolean);
   },
   keys(ctx, d, s) {
     const race = d.byId[s.race], h = hues(race), t = ctx.theme, names = candidates(race);
@@ -202,9 +209,10 @@ export default {
     { label: 'Governor, 2022 to 2026', text: 'Four years later, the Republican for governor did worse than in 2022 in most districts. Kathy Hochul’s share rose from 70% to 76%.', camera: { center: [-73.95, 40.66], zoom: 10.8 }, state: { race: 'gov26', show: 'shift' } },
     { label: 'The housing proposals', text: 'Proposal 2, to fast-track affordable housing, passed with 59% of the city’s votes. About 70% of Bronx voters said yes. Staten Island voted no.', camera: { center: [-73.93, 40.72], zoom: 10.2 }, state: { race: 'prop25_2', show: 'share', who: 0 } },
     { label: 'Moving city elections', text: 'Proposal 6, to hold city elections in presidential years, lost with 47% voting yes. Manhattan was the only borough where most voters said yes.', camera: { center: [-73.94, 40.72], zoom: 10.2 }, state: { race: 'prop25_6', show: 'lead' } },
+    { label: 'The 2026 charter amendments', text: 'All five passed, with 62% to 73% voting yes. Staten Island voted no on every one. The rainy day fund came closest there, at 48% yes.', camera: { center: [-73.95, 40.68], zoom: 10 }, state: { race: 'prop26_5', show: 'share', who: 0 } },
     { label: 'Staten Island', text: 'Republicans carried Staten Island in five of these six races. In the sixth, the 2025 race for mayor, Andrew Cuomo led there.', camera: { center: [-74.15, 40.58], zoom: 11 }, state: { race: 'gov26', show: 'lead' } },
   ],
-  read: 'Each shape is an election district, the few blocks that vote at one poll site: about 4,000 of them. Pick an election or a 2025 ballot proposal, then see who led each district, any one candidate’s or answer’s share, or how the vote changed since the last race for the same office. Click anywhere, or search for an address, for the full result there and how the same spot voted in the other races.',
+  read: 'Each shape is an election district, the few blocks that vote at one poll site: about 4,000 of them. Pick an election or a ballot proposal, then see who led each district, any one candidate’s or answer’s share, or how the vote changed since the last race for the same office. Click anywhere, or search for an address, for the full result there and how the same spot voted in the other races.',
   caveats: [
     'Votes count where each voter is registered, whether they voted in person, early, or by mail.',
     'Many candidates run on more than one party’s line. Their votes on every line are added together, as the official count does. The answer for a spot lists the lines.',
@@ -212,9 +220,9 @@ export default {
     'Turnout as a share of registered voters is not shown. The state’s counts of registered voters by district could not be downloaded automatically.',
     'Only general elections for president, governor, and mayor are here. Primaries for mayor use ranked-choice voting, and the Board publishes those rounds only for the whole city.',
     'Candidates with less than 2% of the citywide vote are grouped with write-ins as “others”.',
-    'Many voters skip ballot proposals: about one in six ballots in 2025 left each one blank. Shares here are of the Yes and No votes.',
-    'Proposal 1 changed the state constitution, so voters across the state decided it. This map shows only the city’s votes. Proposals 2 to 6 changed the City Charter and were decided by city voters.',
-    'The descriptions of the proposals are short summaries. The official ballot text is longer.',
+    'Many voters skip ballot proposals: about one in six ballots in 2025, and one in seven in 2026, left each one blank. Shares here are of the Yes and No votes.',
+    'Proposal 1 of 2025 changed the state constitution, so voters across the state decided it. This map shows only the city’s votes. The other proposals changed the City Charter and were decided by city voters.',
+    'The descriptions of the proposals are short summaries. The 2026 ones follow the titles on the ballot. The official ballot text is longer.',
   ],
   sources: (s, d) => [{ name: 'Election results by election district, Board of Elections in the City of New York', url: 'https://www.vote.nyc/page/election-results-summary', when: 'certified results, 2020 to 2026' },
     { name: 'Election districts, Department of City Planning, one release for each year', url: 'https://www.nyc.gov/content/planning/pages/resources/datasets/election-districts' },

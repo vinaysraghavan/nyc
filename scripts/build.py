@@ -1125,6 +1125,7 @@ def districts():
 RACES = {"gov26": ("Governor", "2026-11-03", "gov22"), "mayor25": ("Mayor", "2025-11-04", None), "pres24": ("President", "2024-11-05", "pres20"),
          "gov22": ("Governor", "2022-11-08", None), "mayor21": ("Mayor", "2021-11-02", None), "pres20": ("President", "2020-11-03", None)}
 RACES |= {f"prop25_{i}": (f"Proposal {i}", "2025-11-04", None) for i in range(1, 7)}     # ballot proposals: Yes or No
+RACES |= {f"prop26_{i}": (f"Proposal {i}", "2026-11-03", None) for i in range(1, 6)}
 COUNTY_BORO = {"New York": "Manhattan", "Bronx": "Bronx", "Kings": "Brooklyn", "Queens": "Queens", "Richmond": "Staten Island"}
 BALLOTS = {"Public Counter", "Absentee / Military", "Affidavit", "Federal", "Manually Counted Emergency", "Special Presidential"}
 KEEP_PCT = 2       # candidates with less of the citywide vote are grouped as "others", with write-ins
@@ -1273,12 +1274,13 @@ def votes():
         if r["kind"] == "office":
             feats = kept[r["id"]][4]
             write(f"votes/{r['id']}.json", {"eds": [f["properties"] | {"g": f["g"]} for f in feats]})
-    # The proposals were on one ballot, so they share one map: one file, with each district's Yes and No for every proposal.
-    props = [r["id"] for r in races if r["kind"] == "question"]
-    first = kept[props[0]][4]
-    assert all([f["properties"]["ed"] for f in kept[p][4]] == [f["properties"]["ed"] for f in first] for p in props)
-    write("votes/prop25.json", {"ids": props, "eds": [{k: v for k, v in f["properties"].items() if k != "v"} | {"vs": [kept[p][4][i]["properties"]["v"][:2] for p in props], "g": f["g"]}
-                                                     for i, f in enumerate(first)]})
+    # A year's proposals were on one ballot, so they share one map: one file a year, with each district's Yes and No for every proposal.
+    for year in sorted({r["id"].split("_")[0] for r in races if r["kind"] == "question"}):
+        props = [r["id"] for r in races if r["id"].startswith(year + "_")]
+        first = kept[props[0]][4]
+        assert all([(f["properties"]["ad"], f["properties"]["ed"]) for f in kept[p][4]] == [(f["properties"]["ad"], f["properties"]["ed"]) for f in first] for p in props)
+        write(f"votes/{year}.json", {"ids": props, "eds": [{k: v for k, v in f["properties"].items() if k != "v"} | {"vs": [kept[p][4][i]["properties"]["v"][:2] for p in props], "g": f["g"]}
+                                                          for i, f in enumerate(first)]})
     write("votes.json", {"races": races})
     p24, p20 = (next(r for r in races if r["id"] == k) for k in ("pres24", "pres20"))
     rep = lambda r: round(100 * r["city"][r["party"].index("Republican")] / sum(r["city"]), 1)
