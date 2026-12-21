@@ -5,12 +5,12 @@ const json = f => JSON.parse(globalThis.readFile ? read(`data/${f}.json`) : read
 class El {
   constructor(tag) { this.tagName = tag; this.children = []; this.attrs = {}; this.on = {}; this.style = { setProperty() {} }; this.dataset = {}; this.classList = { add() {}, remove() {}, toggle() {} }; }
   setAttribute(k, v) { this.attrs[k] = String(v); } getAttribute(k) { return this.attrs[k]; } removeAttribute(k) { delete this.attrs[k]; }
-  append(...k) { this.children.push(...k); } replaceChildren(...k) { this.children = k; } addEventListener(t, f) { this.on[t] = f; }
+  append(...k) { this.children.push(...k); } insertBefore(k) { this.children.push(k); } querySelector() { return null; } remove() {} replaceChildren(...k) { this.children = k; } addEventListener(t, f) { this.on[t] = f; }
   get textContent() { return this.children.map(c => c instanceof El ? c.textContent : String(c)).join(' '); } set textContent(v) { this.children = [v]; }
   all(f, o = []) { if (f(this)) o.push(this); for (const c of this.children) if (c instanceof El) c.all(f, o); return o; }
   getContext() { return { beginPath() {}, closePath() {}, arc() {}, fill() {}, moveTo() {}, lineTo() {}, stroke() {}, getImageData: () => ({}) }; }
 }
-globalThis.document = { createElement: t => new El(t), createElementNS: (_, t) => new El(t), getElementById: () => new El('div'), documentElement: new El('html'), querySelector: () => null, body: new El('body') };
+globalThis.document = { createElement: t => new El(t), createElementNS: (_, t) => new El(t), getElementById: () => new El('div'), documentElement: new El('html'), querySelector: () => null, body: new El('body'), head: new El('head') };
 globalThis.window ??= globalThis; globalThis.innerWidth = 1200; globalThis.innerHeight = 800;
 
 const { layers, collections } = await import('../js/layers/index.js');
@@ -22,13 +22,14 @@ const walk = (x, f) => { f(x); if (Array.isArray(x)) x.forEach(y => walk(y, f));
 
 const nta = json('nta'), summary = json('summary');
 const places = [[-73.9442, 40.6782], [-73.9857, 40.7484], [-74.15, 40.58], [-73.9654, 40.7829]].map(ll => ({ ll, label: null, nta: nta.features.find(f => contains(f.geometry, ll)) || null }));
-for (const theme of ['light', 'dark']) for (const l of layers.filter(l => collections.some(c => c.id === l.topic) || ['people', 'street-trees', 'lead', 'housing', 'bus-speed', 'restrooms', 'school-finder', 'groceries', 'libraries', 'streets', 'represent', 'votes', 'safety', 'pollution', 'museums', 'national-parks', 'land'].includes(l.id))) {
+for (const theme of ['light', 'dark']) for (const l of layers.filter(l => collections.some(c => c.id === l.topic) || ['people', 'street-trees', 'lead', 'housing', 'bus-speed', 'restrooms', 'school-finder', 'groceries', 'libraries', 'streets', 'represent', 'votes', 'safety', 'pollution', 'museums', 'national-parks', 'randel', 'land'].includes(l.id))) {
   const id = `${theme} ${l.id}`, sources = {}, drawn = {}, images = new Set(), hovers = [];
   // As in MapLibre: zoom may appear once, and only as the input of a top-level interpolate or step.
   const zooms = v => Array.isArray(v) ? (v.length === 1 && v[0] === 'zoom' ? 1 : v.reduce((n, x) => n + zooms(x), 0)) : 0;
   const zoomOk = (i, k, v) => { const n = zooms(v); if (n && !(n === 1 && ((v[0] === 'interpolate' && v[2]?.[0] === 'zoom') || (v[0] === 'step' && v[1]?.[0] === 'zoom')))) throw new Error(`${i} ${k}: zoom must be at the top of the expression`); };
   const map = { setPaintProperty: (i, k, v) => { if (!drawn[i]) throw new Error(`no layer ${i}`); zoomOk(i, k, v); walk(v, x => { if (x === undefined || Number.isNaN(x)) throw new Error(`bad ${i} ${k}`); }); drawn[i].paint[k] = v; },
-    setLayoutProperty: (i, k, v) => { if (!drawn[i]) throw new Error(`no layer ${i}`); (drawn[i].layout ??= {})[k] = v; }, setFilter: i => { if (!drawn[i]) throw new Error(`no layer ${i}`); }, once() {}, setTerrain() {}, easeTo() {}, getSource: i => sources[i] && { setData: d => { sources[i].data = d; } }, getLayer: i => drawn[i], hasImage: i => images.has(i), addImage: i => images.add(i), getZoom: () => 11 };
+    setLayoutProperty: (i, k, v) => { if (!drawn[i]) throw new Error(`no layer ${i}`); (drawn[i].layout ??= {})[k] = v; }, setFilter: i => { if (!drawn[i]) throw new Error(`no layer ${i}`); }, once() {}, setTerrain() {}, easeTo() {}, getSource: i => sources[i] && { setData: d => { sources[i].data = d; } }, getLayer: i => drawn[i], hasImage: i => images.has(i), addImage: i => images.add(i), getZoom: () => 11,
+    getContainer: () => new El('div'), project: ([x, y]) => ({ x: (x + 74) * 4000, y: (41 - y) * 5000 }), getBounds: () => ({ getWest: () => -74.05, getEast: () => -73.9, getNorth: () => 40.83, getSouth: () => 40.7 }) };
   const ctx = { map, theme, summary, ntas: nta, alive: true, place: null, state: Object.fromEntries((l.controls || []).map(c => [c.id, c.default])), data: async f => json(f), set() {}, refresh() {}, on() {}, onDispose() {}, hideStreetNames() {}, hideBasemapBuildings() {}, stripes: c => { images.add(c); return c; }, tiles: i => { sources[i] = { data: { type: 'FeatureCollection', features: [] } }; }, heights(i) { this.tiles(i); this.tiles(`${i}-3d`); }, heightAt: async () => 50, sizeLegendFollowsZoom() {},
     source: (i, s) => { sources[i] = s; }, geojson: (i, d) => { if (!d?.type) throw new Error(`source ${i} is not GeoJSON`); sources[i] = { data: d }; },
     layer: s => { if (!sources[s.source]) throw new Error(`no source ${s.source}`); if (drawn[s.id]) throw new Error(`layer ${s.id} twice`); for (const [k, v] of Object.entries({ ...s.paint, ...s.layout })) zoomOk(s.id, k, v); drawn[s.id] = { ...s, paint: { ...s.paint } }; },
@@ -45,7 +46,7 @@ for (const theme of ['light', 'dark']) for (const l of layers.filter(l => collec
       const nodes = [l.legend(ctx, d, ctx.state), l.chart?.(ctx, d, ctx.state)].flat().filter(Boolean), text = nodes.map(x => x.textContent).join(' ');
       t(`${id} ${JSON.stringify(patch)} has a legend`, nodes.length); t(`${id} ${JSON.stringify(patch)} text`, !bad.test(text), text.match(bad)?.input.slice(0, 200));
       t(`${id} ${JSON.stringify(patch)} marks`, nodes.every(x => x.all(e => Object.values(e.attrs).some(v => /NaN|undefined/.test(v))).length === 0));
-      t(`${id} ${JSON.stringify(patch)} shows something`, Object.values(drawn).some(x => x.layout?.visibility !== 'none'));
+      t(`${id} ${JSON.stringify(patch)} shows something`, Object.values(drawn).some(x => x.layout?.visibility !== 'none') || ctx._draw?.count > 0);
       for (const p of places) { const a = l.answer?.(ctx, d, p, ctx.state); t(`${id} answer`, a === null || a === undefined || a.headline && !bad.test(`${a.headline} ${a.text} ${(a.list || []).flat().join(' ')}`), a && `${a.headline} ${a.text}`); }
       for (const [ls, f] of hovers) for (const i of ls) { const x = drawn[i], fc = sources[x.source].data, fs = fc.features || [fc]; if (fs.length) for (const g of [fs[0], fs.at(-1), fs[Math.floor(fs.length / 2)]]) { const tip = f({ ...g, layer: { id: i }, properties: Object.fromEntries(Object.entries(g.properties).map(([k, v]) => [k, v && typeof v === 'object' ? JSON.stringify(v) : v])) }); t(`${id} tip on ${i}`, tip.title && !bad.test(Object.values(tip).join(' ')), JSON.stringify(tip)); } }
     }
