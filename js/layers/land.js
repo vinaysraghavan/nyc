@@ -4,7 +4,7 @@ import { keys, ramp } from '../core/legend.js';
 import { bars } from '../core/charts.js';
 
 const EDGE = ['interpolate', ['linear'], ['zoom'], 9, .6, 14, 2];                  // boundary lines
-const M = 3.28084, TILT = 5;                    // feet in a metre; how much 3D exaggerates height
+const M = 3.28084;                              // feet in a metre
 // Plain names for the State Museum's codes. Meanings come from the museum's legend and the USGS copies of both maps.
 export const surface = {
   t: 'Glacial till, a mix of clay, sand, and boulders left under an ice sheet', og: 'Sand and gravel washed out by melting ice', k: 'Sand and gravel piled up against melting ice', tm: 'Moraine, the ridge of rubble left where the ice sheet stopped', bi: 'Barrier island sand, built by waves', ls: 'Sand from the bed or shore of an ancient lake', ld: 'Gravel and sand from an ancient lake delta', pm: 'Marsh: peat, silt, and sand', af: 'Artificial fill, land made or raised by people', r: 'Bedrock, at or within about three feet of the surface' };
@@ -34,7 +34,7 @@ export default {
   controls: [
     { id: 'show', type: 'segmented', label: 'Color by', default: 'height', options: [{ value: 'height', label: 'Elevation' }, { value: 'watershed', label: 'Watershed' }, { value: 'surface', label: 'Surface' }, { value: 'bedrock', label: 'Bedrock' }] },
     { id: 'lines', type: 'toggle', label: 'Show lines of equal height or depth, every 20 feet', default: true },
-    { id: 'tilt', type: 'toggle', label: `Show hills in 3D, ${TILT} times their real height`, default: false },
+    { id: 'tilt', type: 'range', label: '3D hills:', min: 0, max: 10, step: 1, default: 0, fmt: v => v === 0 ? 'flat' : v === 1 ? 'real height' : `${v} times real height` },
     { id: 'only', type: 'hidden', default: null },
   ],
   load: async ctx => ({ ...await ctx.data('land'), ...await ctx.data('watersheds'), here: null, deep: null }),
@@ -61,7 +61,7 @@ export default {
     ctx.hover(['ponds'], f => ({ big: f.properties.s || 'Depth not published', title: f.properties.n || 'Pond' }), 0);
     ctx.hover(['land-surface', 'land-bedrock'], f => { const k = f.layer.id.slice(5); return { title: (k === 'surface' ? surface : bedrock)[f.properties.c], sub: k === 'surface' ? 'At the surface' : 'Under the surface' }; }, 0);
     ctx.hover(['land-watershed'], f => { const { c, n } = f.properties, [to] = kinds.watershed[c]; return { title: `Rain here runs toward ${the(to)}`, sub: n === to ? '' : `By way of ${the(n)}` }; }, 0);
-    this.tilted = false; ctx.onDispose(() => this.tilted && ctx.map.jumpTo({ pitch: 0 }));
+    this.tilted = 0; ctx.onDispose(() => this.tilted && ctx.map.jumpTo({ pitch: 0 }));
   },
   update(ctx, d, s) {
     const see = (id, v) => ctx.map.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none');
@@ -70,8 +70,9 @@ export default {
     for (const id of ['contours', 'contours-name']) see(id, s.lines);
     for (const k of AREAS) for (const id of [`land-${k}`, `land-${k}-edge`]) ctx.map.setFilter(id, s.only == null || s.show !== k ? null : ['==', ['get', 'g'], s.only]);
     if (s.tilt !== this.tilted) {
-      this.tilted = s.tilt; ctx.map.setTerrain(s.tilt ? { source: 'land-3d', exaggeration: TILT } : null);
-      ctx.map.easeTo({ pitch: s.tilt ? 60 : 0, duration: 800 });
+      const turned = !s.tilt !== !this.tilted;            // lean the view only when 3D starts or stops, so dragging the slider keeps the reader's angle
+      this.tilted = s.tilt; ctx.map.setTerrain(s.tilt ? { source: 'land-3d', exaggeration: s.tilt } : null);
+      if (turned) ctx.map.easeTo({ pitch: s.tilt ? 60 : 0, duration: 800 });
     }
   },
   onPlace(ctx, d, place) {
