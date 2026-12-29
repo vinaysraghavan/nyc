@@ -19,6 +19,7 @@
     .venv/bin/python scripts/build.py pollution  # only the pollution map
     .venv/bin/python scripts/build.py utilities  # only the utilities map
     .venv/bin/python scripts/build.py art        # only the art map
+    .venv/bin/python scripts/build.py subway     # only the subway maps
     .venv/bin/python scripts/build.py neighborhoods  # only the neighborhood measures
     .venv/bin/python scripts/build.py restrooms  # only public restrooms
     .venv/bin/python scripts/build.py districts  # only political districts
@@ -2374,9 +2375,74 @@ def neighborhoods(summary):
 
 
 
+def subway():
+    """Riders by hour, trips between stations, line shapes, and which stations can be used without stairs."""
+    periods = load("periods.json")
+    st = load("stations.json")
+    # 0: stairs, 1: step-free on every line and both ways, 2: only for some lines or one way
+    access = defaultdict(set)
+    for s in st:
+        access[s["complex_id"]].add(int(s["ada"]))
+    access = {c: v.pop() if len(v) == 1 else 2 for c, v in access.items()}
+    comp = {}
+    for s in st:
+        c = comp.setdefault(s["complex_id"], {"id": s["complex_id"], "name": s["stop_name"], "boro": s["borough"], "lon": [], "lat": [], "routes": []})
+        c["lon"].append(float(s["gtfs_longitude"])); c["lat"].append(float(s["gtfs_latitude"]))
+        c["routes"] += [q for q in s["daytime_routes"].split() if q not in c["routes"]]
+    start, end = (dt.date.fromisoformat(d) for d in periods["ride"])
+    days = [start + dt.timedelta(k) for k in range((end - start).days)]
+    nwk = sum(d.weekday() < 5 for d in days); nwe = len(days) - nwk
+    ride = defaultdict(lambda: [[0.0] * 24, [0.0] * 24])
+    for d in days:
+        wk = d.weekday() < 5
+        for r in rows(f"hourly_{d}.csv"):
+            ride[r["station_complex_id"]][0 if wk else 1][int(r["hour"])] += num(r["rides"]) / (nwk if wk else nwe)
+    stations = []
+    for cid, c in comp.items():
+        stations.append({"id": cid, "name": c["name"], "lon": round(float(np.mean(c["lon"])), 5), "lat": round(float(np.mean(c["lat"])), 5),
+            "routes": c["routes"], "free": access[cid], "wk": [round(v) for v in ride[cid][0]], "we": [round(v) for v in ride[cid][1]]})
+    sidx = {s["id"]: i for i, s in enumerate(stations)}
+    flows, totals, free, both = defaultdict(list), Counter(), Counter(), 0
+    for r in rows("od.csv"):
+        if r["o"] in sidx and r["d"] in sidx and r["o"] != r["d"]:
+            flows[sidx[r["o"]]].append((sidx[r["d"]], num(r["n"]))); totals[sidx[r["o"]]] += num(r["n"])
+            if access[r["d"]] == 1:
+                free[sidx[r["o"]]] += num(r["n"])
+                both += num(r["n"]) * (access[r["o"]] == 1)
+    od = {o: {"total": round(totals[o]), "free": round(free[o]), "top": [[d, round(n)] for d, n in sorted(v, key=lambda t: -t[1])[:40] if n >= 1]} for o, v in flows.items()}
+
+    lines = []
+    with zipfile.ZipFile(CACHE / "gtfs_subway.zip") as zf:
+        rd = lambda n: csv.DictReader(io.TextIOWrapper(zf.open(n), "utf-8-sig"))
+        routes = {r["route_id"]: r for r in rd("routes.txt")}
+        used = Counter((t["route_id"], t["shape_id"]) for t in rd("trips.txt") if t["shape_id"])
+        pts = defaultdict(list)
+        for p in rd("shapes.txt"):
+            pts[p["shape_id"]].append((int(p["shape_pt_sequence"]), float(p["shape_pt_lon"]), float(p["shape_pt_lat"])))
+    by_color = defaultdict(list)
+    for (rid, sid), _ in used.items():
+        if sid in pts and len(pts[sid]) > 1:
+            by_color["#" + (routes[rid]["route_color"] or "808183").upper()].append((rid, shapely.LineString([q[1:] for q in sorted(pts[sid])])))
+    for color, ls in by_color.items():
+        # dissolve repeated and opposite-direction shapes that run on the same track
+        merged = shapely.line_merge(shapely.unary_union(shapely.set_precision([l for _, l in ls], 1e-5)))
+        lines.append({"type": "Feature", "properties": {"color": color, "routes": " ".join(sorted({r for r, _ in ls}))},
+                      "geometry": geo(shapely.simplify(merged, 4 / KX))})
+    ada = [{"id": s["complex_id"], "routes": s["daytime_routes"].split(),
+            "ada": int(s["ada"]), "note": "" if s.get("ada_notes") in (None, "NaN") else s["ada_notes"]} for s in st]
+    write("subway.json", {"stations": stations, "ada": ada, "lines": {"type": "FeatureCollection", "features": lines}})
+    write("od.json", od)
+    tot = np.array([s["wk"] for s in stations]).sum(0)
+    return {"weekday_total": int(tot.sum()), "peak_hour": int(tot.argmax()), "weekdays": nwk,
+            "weekend_total": int(np.array([s["we"] for s in stations]).sum()),
+            "ada": Counter(str(a["ada"]) for a in ada), "n": len(ada),
+            "stations": len(stations), "free_stations": sum(s["free"] == 1 for s in stations), "part_stations": sum(s["free"] == 2 for s in stations),
+            "od_total": round(sum(totals.values())), "od_free_pct": round(100 * both / sum(totals.values()), 1)}
+
+
 def main():
     OUT.mkdir(exist_ok=True)
-    only = {"plan": ("plan", streets_plan), "buildings": ("age", buildings), "trees": ("street_trees", every_tree), "parks": ("parks", parks), "zoning": ("zoning", zoning)} | {f.__name__: (f.__name__, f) for f in [dots, *EXTRAS]}
+    only = {"subway": ("subway", subway), "plan": ("plan", streets_plan), "buildings": ("age", buildings), "trees": ("street_trees", every_tree), "parks": ("parks", parks), "zoning": ("zoning", zoning)} | {f.__name__: (f.__name__, f) for f in [dots, *EXTRAS]}
     if sys.argv[1:] == ["neighborhoods"]:
         summary = json.loads((OUT / "summary.json").read_text())
         neighborhoods(summary)
@@ -2419,57 +2485,7 @@ def main():
     units = [float(homes[z == i, 4].sum()) for i in range(len(ev))]
     summary["evac_home_pct"] = [round(100 * u / homes[:, 4].sum(), 1) for u in units]
 
-    # ---------- subway ----------
-    st = load("stations.json")
-    comp = {}
-    for s in st:
-        c = comp.setdefault(s["complex_id"], {"id": s["complex_id"], "name": s["stop_name"], "boro": s["borough"], "lon": [], "lat": [], "routes": []})
-        c["lon"].append(float(s["gtfs_longitude"])); c["lat"].append(float(s["gtfs_latitude"]))
-        c["routes"] += [q for q in s["daytime_routes"].split() if q not in c["routes"]]
-    start, end = (dt.date.fromisoformat(d) for d in periods["ride"])
-    days = [start + dt.timedelta(k) for k in range((end - start).days)]
-    nwk = sum(d.weekday() < 5 for d in days); nwe = len(days) - nwk
-    ride = defaultdict(lambda: [[0.0] * 24, [0.0] * 24])
-    for d in days:
-        wk = d.weekday() < 5
-        for r in rows(f"hourly_{d}.csv"):
-            ride[r["station_complex_id"]][0 if wk else 1][int(r["hour"])] += num(r["rides"]) / (nwk if wk else nwe)
-    stations = []
-    for cid, c in comp.items():
-        stations.append({"id": cid, "name": c["name"], "lon": round(float(np.mean(c["lon"])), 5), "lat": round(float(np.mean(c["lat"])), 5),
-                         "routes": c["routes"], "wk": [round(v) for v in ride[cid][0]], "we": [round(v) for v in ride[cid][1]]})
-    sidx = {s["id"]: i for i, s in enumerate(stations)}
-    flows, totals = defaultdict(list), Counter()
-    for r in rows("od.csv"):
-        if r["o"] in sidx and r["d"] in sidx and r["o"] != r["d"]:
-            flows[sidx[r["o"]]].append((sidx[r["d"]], num(r["n"]))); totals[sidx[r["o"]]] += num(r["n"])
-    od = {o: {"total": round(totals[o]), "top": [[d, round(n)] for d, n in sorted(v, key=lambda t: -t[1])[:40] if n >= 1]} for o, v in flows.items()}
-
-    lines = []
-    with zipfile.ZipFile(CACHE / "gtfs_subway.zip") as zf:
-        rd = lambda n: csv.DictReader(io.TextIOWrapper(zf.open(n), "utf-8-sig"))
-        routes = {r["route_id"]: r for r in rd("routes.txt")}
-        used = Counter((t["route_id"], t["shape_id"]) for t in rd("trips.txt") if t["shape_id"])
-        pts = defaultdict(list)
-        for p in rd("shapes.txt"):
-            pts[p["shape_id"]].append((int(p["shape_pt_sequence"]), float(p["shape_pt_lon"]), float(p["shape_pt_lat"])))
-    by_color = defaultdict(list)
-    for (rid, sid), _ in used.items():
-        if sid in pts and len(pts[sid]) > 1:
-            by_color["#" + (routes[rid]["route_color"] or "808183").upper()].append((rid, shapely.LineString([q[1:] for q in sorted(pts[sid])])))
-    for color, ls in by_color.items():
-        # dissolve repeated and opposite-direction shapes that run on the same track
-        merged = shapely.line_merge(shapely.unary_union(shapely.set_precision([l for _, l in ls], 1e-5)))
-        lines.append({"type": "Feature", "properties": {"color": color, "routes": " ".join(sorted({r for r, _ in ls}))},
-                      "geometry": geo(shapely.simplify(merged, 4 / KX))})
-    ada = [{"name": s["stop_name"], "lon": float(s["gtfs_longitude"]), "lat": float(s["gtfs_latitude"]), "routes": s["daytime_routes"].split(),
-            "ada": int(s["ada"]), "note": "" if s.get("ada_notes") in (None, "NaN") else s["ada_notes"]} for s in st]
-    write("subway.json", {"stations": stations, "ada": ada, "lines": {"type": "FeatureCollection", "features": lines}})
-    write("od.json", od)
-    tot = np.array([s["wk"] for s in stations]).sum(0)
-    summary["subway"] = {"weekday_total": int(tot.sum()), "peak_hour": int(tot.argmax()), "weekdays": nwk,
-                         "weekend_total": int(np.array([s["we"] for s in stations]).sum()),
-                         "ada": Counter(str(a["ada"]) for a in ada), "n": len(ada)}
+    summary["subway"] = subway()
 
     # ---------- crashes ----------
     C = {k: [] for k in ("lon", "lat", "mode", "killed", "hour")}

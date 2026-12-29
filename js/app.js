@@ -9,6 +9,8 @@ import { renderCollection } from './core/collection.js';
 
 const $ = id => document.getElementById(id);
 const byId = Object.fromEntries(layers.map(l => [l.id, l]));
+/** Links to a map since merged into another open that one, with the settings its `was` gives. */
+const moved = Object.fromEntries(layers.flatMap(l => Object.entries(l.was || {}).map(([old, state]) => [old, { map: l.id, ...state }])));
 const groups = Object.fromEntries(collections.map(c => [c.id, c]));
 let page = null;                   // the open collection page, if any
 const guesses = {};                // answers given this visit, by layer id
@@ -68,7 +70,7 @@ function parse(c, v) {
   // Settings with no list of choices, such as which legend entry is picked. Links carry them as text.
   if (!c.options) return v == null || v === '' ? c.default : typeof c.default !== 'string' && !Number.isNaN(+v) ? +v : v;
   const opts = typeof c.options === 'function' ? null : c.options.map(o => o.value);
-  return !opts || opts.includes(v) ? v : c.default;
+  return !opts || !opts.length || opts.includes(v) ? v : c.default;      // an empty list is filled, and the choice checked, once the map's data loads
 }
 
 /** Change layer state. Layers and controls both come through here. */
@@ -397,7 +399,8 @@ async function start() {
   bindPointer(); bindSearch(); bindTools(); bindSheet();
   dark.addEventListener('change', () => { if (!document.documentElement.dataset.theme) retheme(); });
   const open = async () => {
-    const s = parseHash(location.hash); ready = true;
+    let s = parseHash(location.hash); ready = true;
+    if (moved[s.map]) s = { ...s, ...moved[s.map] };
     const v = s.view?.split(',').map(Number);
     const ok = v?.length >= 3 && v.every(Number.isFinite);
     setLimits(map, byId[s.map]?.limits);        // before the camera moves, or a far view would be pulled back

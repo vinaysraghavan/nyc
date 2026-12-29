@@ -229,6 +229,13 @@ class DataTest(unittest.TestCase):
         for o, v in od.items():
             self.assertTrue(v["top"] and all(0 <= i < n and i != int(o) for i, _ in v["top"]))
             self.assertLessEqual(sum(k for _, k in v["top"]), v["total"] + 40)
+            self.assertLessEqual(v["free"], v["total"])
+        free, name = {s["id"]: s["free"] for s in d["stations"]}, {s["id"]: s["name"] for s in d["stations"]}
+        for i, f in free.items():                                                   # a complex is step-free only if every part of it is
+            self.assertEqual(f, (lambda a: a.pop() if len(a) == 1 else 2)({p["ada"] for p in d["ada"] if p["id"] == i}), name[i])
+        self.assertEqual((free["611"], free["602"], free["609"]), (1, 2, 0))         # Times Square, Union Square, Bryant Park
+        self.assertEqual(self.s["subway"]["free_stations"], list(free.values()).count(1))
+        self.assertTrue(15 < self.s["subway"]["od_free_pct"] < 60)
 
     def test_crashes(self):
         c, s = load("crashes"), self.s["crash"]

@@ -15,8 +15,7 @@ today, in the order the home page lists them.
 | What is the ground beneath me? | Shaded relief, water depth, contours, 3D, and category maps | Elevation and geology share one map because each explains the other: the ridge across Brooklyn and Queens is where the ice stopped. Each of the 23 rock and deposit types has its own color, more than other maps allow, so related types share a hue, thin lines divide them, and pointing at one names it. |
 | Would I have to evacuate for a hurricane? | Ordered category map + address lookup | A personal yes/no question needs an answer, not just a picture. |
 | When does each part of the city wake up? | Proportional symbols over 24 hours | Counts at points: area encodes riders, time is a slider you control. |
-| Where do people go from this station? | Origin–destination flow map | Shows connections, one origin at a time to avoid a hairball. |
-| Can I use the subway without stairs? | Network map with accessibility status | Infrastructure as a network. The gaps between accessible stations matter as much as the stations. |
+| Where do people go from this station? | Origin–destination flow map | Shows connections, one origin at a time to avoid a hairball. Filled ends are step-free and hollow ones are not, so access reads as part of the trip. A second switch shows every step-free station, where the gaps matter as much as the stations. |
 | How slow is my bus? | Route lines by speed + hour slider | The two directions sit side by side, since one is often slower. Slow stands out; fast recedes. |
 | Where do people get hurt on our streets? | Heatmap that resolves to individual crashes | Pattern from afar, individual events up close. |
 | Is there a bike near me right now? | Live symbols | The only live layer. Labeled with the time of its last update. |

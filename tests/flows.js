@@ -47,6 +47,9 @@ export async function run() {
   check('time plays', a.ctx.state.hour !== h0, `${h0} to ${a.ctx.state.hour}`); click('.play'); const h1 = a.ctx.state.hour; await wait(1200); check('time pauses', a.ctx.state.hour === h1);
 
   await a.activate('trips'); a.setPlace([-73.9442, 40.6782], null, false); check('trips follow the chosen place', a.ctx.state.from !== '611', $('#profile .answer b')?.textContent); a.clearPlace();
+  location.hash = '#map=access'; check('a link to the old stair-free map opens this one', await until(() => a.ctx?.state.all === true && /map=trips/.test(location.hash)), location.hash);
+  a.set({ from: '611', free: true }); const ends = a.map.getSource('ends').serialize().data.features; check('stair-free trips end only at step-free stations', ends.length > 5 && ends.every(f => f.properties.free === 1), ends.length);
+  a.set({ from: '609' }); check('a station with stairs says why no trips show', /is not step-free/.test($('.legend').textContent), $('.legend').textContent);
 
   await a.activate('age'); a.set({ show: 'typical' }); check('buttons follow a setting changed elsewhere', $('#controls input:checked').parentElement.textContent === 'Year built');
   a.map.jumpTo({ center: [-73.98565, 40.74844], zoom: 16 }); await until(() => a.map.areTilesLoaded() && a.map.queryRenderedFeatures({ layers: ['age-each'] }).length > 50);

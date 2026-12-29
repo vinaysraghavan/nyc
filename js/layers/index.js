@@ -7,7 +7,6 @@ import parks from './parks.js';
 import evacuation from './evacuation.js';
 import pulse from './pulse.js';
 import trips from './trips.js';
-import access from './access.js';
 import crashes from './crashes.js';
 import bikes from './bikes.js';
 import skyline from './skyline.js';
@@ -43,4 +42,4 @@ export const topics = [
 ];
 /** Groups of maps from one source. Each is a single card on the home page with a page of its own. */
 export const collections = [streetsPlan];
-export const layers = [neighborhoods, people, streetTrees, parks, nationalParks, land, pollution, evacuation, pulse, trips, access, busSpeed, crashes, bikes, streets, skyline, age, randel, zoning, housing, lead, complaints, restrooms, schoolFinder, groceries, libraries, museums, art, utilities, safety, represent, votes, ...planMaps];
+export const layers = [neighborhoods, people, streetTrees, parks, nationalParks, land, pollution, evacuation, pulse, trips, busSpeed, crashes, bikes, streets, skyline, age, randel, zoning, housing, lead, complaints, restrooms, schoolFinder, groceries, libraries, museums, art, utilities, safety, represent, votes, ...planMaps];

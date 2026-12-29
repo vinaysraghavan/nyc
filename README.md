@@ -1,6 +1,6 @@
 # Legible City
 
-An interactive atlas of New York City for everyday questions: thirty-nine maps built from
+An interactive atlas of New York City for everyday questions: thirty-eight maps built from
 public data, each with a question to guess at, a plain-language finding, and an honest
 list of what it can't tell you.
 
@@ -26,8 +26,7 @@ host, such as GitHub Pages.
 | What is the ground beneath me? | Elevation, water depth, contours, 3D hills, surface deposits, and bedrock |
 | Would I have to evacuate for a hurricane? | Category map and address lookup |
 | When does each part of the city wake up? | Symbols over 24 hours |
-| Where do people go from this station? | Flow map |
-| Can I use the subway without stairs? | Network map |
+| Where do people go from this station? | Flow map, with step-free stations and trips |
 | How slow is my bus? | Route lines by speed, with an hour slider |
 | Where do people get hurt on our streets? | Heatmap to single events |
 | Is there a bike near me right now? | Live feed |
