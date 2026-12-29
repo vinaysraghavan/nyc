@@ -24,7 +24,7 @@ host, such as GitHub Pages.
 | Where are the city’s ethnic enclaves? | Where 52 ethnic groups are concentrated, by one rule for all, and how names like Little Italy compare with who lives there now |
 | What trees grow on my block? | One dot per tree |
 | Can I walk to a park? | Category map with gaps shaded |
-| What is the ground beneath me? | Elevation, water depth, contours, 3D hills, surface deposits, and bedrock |
+| What is the ground beneath me? | Elevation, water depth, contours, 3D hills, ten watersheds, surface deposits, and bedrock |
 | Would I have to evacuate for a hurricane? | Category map and address lookup |
 | When does each part of the city wake up? | Symbols over 24 hours |
 | Where do people go from this station? | Flow map, with step-free stations and trips |

@@ -2344,9 +2344,9 @@ def name_case(s):
     return {"Reservoir": "Central Park Reservoir", "Ohrback Lake": "Ohrbach Lake"}.get(s, "" if s in ("Unset", "<Null>", "No Name", "Marsh", "Pond") else s)
 
 
-def land():
+def ground():
+    """Heights of the ground in metres on the web map's grid, which cells are in the city, and the longitude and latitude of each column and row."""
     import tifffile
-    from scipy.ndimage import gaussian_filter
     from fetch import DEM_BLOCK, DEM_BOX
     x0, y0, x1, y1 = DEM_BOX
     side = DEM_BLOCK * DEM_STEP
@@ -2361,6 +2361,109 @@ def land():
     lon, lat = lon_of(x0 + DEM_STEP * (np.arange(W) + .5)), lat_of(y1 - DEM_STEP * (np.arange(H) + .5))
     inside = np.vstack([shapely.contains_xy(city, lon, np.full(W, la)) for la in lat])
     dem = np.where((dem > -100) & (dem < 1000), dem, 0)
+    return dem, inside, lon, lat, N, city
+
+
+# Ten watersheds, each with the smaller waters that feed it, and the names the City's water outlines use for those.
+WATERSHEDS = {
+    "hudson": {"Hudson River": ["HUDSON RIVER"]},
+    "harlem": {"Harlem River": ["HARLEM RIVER", "BRONX KILL"], "Spuyten Duyvil Creek": ["SPUYTEN DUYVIL CREEK"]},
+    "bronx": {"Bronx River": ["BRONX RIVER"]},
+    "east": {"East River": ["EAST RIVER", "EAST CHANNEL", "BUSHWICK INLET", "LUYSTER CREEK"], "Wallabout Bay": ["WALLABOUT CHANNEL", "NAVY YARD BASIN"], "Bowery Bay": ["BOWERY BAY"],
+             "Newtown Creek": ["NEWTOWN CREEK", "ENGLISH KILLS", "MASPETH CREEK", "DUTCH KILLS", "WHALE CREEK"], "Flushing Creek and Bay": ["FLUSHING CREEK"], "Westchester and Pugsley Creeks": ["WESTCHESTER CREEK", "PUGSLEY'S CREEK"]},
+    "sound": {"Long Island Sound": ["LONG ISLAND SOUND"], "Eastchester Bay and the Hutchinson River": ["EASTCHESTER BAY"], "Little Neck Bay and Alley Creek": ["LITTLE NECK BAY", "ALLEY CREEK"]},
+    "upper": {"Upper New York Bay": ["UPPER NEW YORK BAY", "BUTTERMILK CHANNEL", "ERIE BASIN", "HENRY ST BASIN"], "Gowanus Canal and Bay": ["GOWANUS CANAL", "GOWANUS BAY", "4 ST. BASIN", "6 ST. BASIN", "7 ST. BASIN"]},
+    "lower": {"Lower New York Bay": ["LOWER NEW YORK BAY", "GREAT KILLS HARBOR"], "Raritan Bay": ["RARITAN BAY", "LEMON CREEK"], "Gravesend Bay": ["GRAVESEND BAY"], "Coney Island Creek": ["CONEY ISLAND CREEK"]},
+    "kills": {"Arthur Kill": ["ARTHUR KILL", "PRALL'S RIVER", "NECK CREEK", "SAWMILL CREEK", "OLD PLACE CREEK"], "Fresh Kills": ["FRESH KILLS"], "Kill Van Kull": ["KILL VAN KULL"]},
+    "jamaica": {"Jamaica Bay": ["JAMAICA BAY", "GRASSY BAY", "GRASS HASSOCK CHANNEL", "ISLAND CHANNEL", "BROAD CHANNEL", "NEGRO BAR CHANNEL", "SOMMERVILLE BASIN", "HORSE CHANNEL", "VERNAM BASIN", "BIG MUCKS CREEK",
+                "BIG FISHKILL CHANNEL", "CONCH BASIN", "BARBADOES BASIN", "STRAIGHT CR", "JACKSON HOLE CREEK"], "Head of Bay and Thurston Basin": ["HEAD OF BAY", "THURSTON BASIN", "HOOK CREEK"], "Paerdegat Basin": ["PAERDEGAT BASIN"],
+                "Spring Creek": ["OLD MILL CREEK"], "Fresh Creek": ["FRESH CREEK BASIN"], "Hendrix Creek": ["HENDRIX CREEK"], "Bergen, Hawtree, and Shellbank Basins": ["BERGEN BASIN", "HAWTREE BASIN", "SHELLBANK BASIN"],
+                "Mill Basin": ["MILL BASIN", "EAST MILL BASIN", "MILL CREEK"], "Gerritsen Creek and Sheepshead Bay": ["SHELL BANK CREEK", "MARINE PARK CREEK", "SHEEPSHEAD BAY", "PLUM BEACH CHANNEL"], "Rockaway Inlet": ["ROCKAWAY INLET"]},
+    "ocean": {"Atlantic Ocean": ["ATLANTIC OCEAN", "EAST ROCKAWAY INLET"]},
+}
+FRESH_KILLS = [(-74.1796, 40.5896), (-74.1995, 40.5759), (-74.1765, 40.5698)]           # the City's outlines leave these unnamed
+
+
+def watersheds():
+    """Which named water rain would reach from each spot, if it ran downhill over the ground.
+
+    Water rises from every named waterway at once. Each spot joins the first one to reach it, so a dip fills and spills over its lowest edge.
+    """
+    import tifffile
+    from scipy.ndimage import distance_transform_edt, label
+    from skimage.segmentation import watershed
+    from fetch import DEM_BLOCK, DEM_BOX, SEA_BOX
+    dem, inside, lon, lat, _, city = ground()
+    H, W = dem.shape
+    side = DEM_BLOCK * DEM_STEP
+    sea = np.vstack([np.hstack([tifffile.imread(CACHE / f"sea_{r}_{c}.tif") for c in range((SEA_BOX[2] - SEA_BOX[0]) // side)]) for r in reversed(range((SEA_BOX[3] - SEA_BOX[1]) // side))])
+    top, left = (SEA_BOX[3] - DEM_BOX[3]) // DEM_STEP, (DEM_BOX[0] - SEA_BOX[0]) // DEM_STEP
+    subs = [(b, n, raw) for b, group in WATERSHEDS.items() for n, raw in group.items()]
+    number = {r: i + 1 for i, (_, _, raw) in enumerate(subs) for r in raw}
+    mark, wet = np.zeros((H, W), "i4"), ~inside & (sea[top:top + H, left:left + W] < -.3)
+    unknown = set()
+    for f in load("water.geojson")["features"]:
+        if f["properties"]["feat_code"] not in ("2620", "2630", "2660") or not f["geometry"]:
+            continue
+        name, g = " ".join((f["properties"]["name"] or "").split()), shapely.make_valid(shape(f["geometry"])).buffer(8 / KX)
+        if any(shapely.contains_xy(g, *p) for p in FRESH_KILLS):
+            name = "FRESH KILLS"
+        shapely.prepare(g)
+        a, b, c, d = g.bounds
+        cols = slice(*np.searchsorted(lon, [a, c]))
+        for r in range(*np.searchsorted(-lat, [-d, -b])):
+            m = shapely.contains_xy(g, lon[cols], np.full(len(lon[cols]), lat[r]))
+            wet[r, cols] |= m
+            if name in number:
+                mark[r, cols][m] = number[name]
+                if name == "ROCKAWAY INLET":                         # its outline runs west along the beaches from Manhattan Beach to Coney Island, which face the ocean
+                    mark[r, cols][m & (lon[cols] < -73.935)] = number["ATLANTIC OCEAN"]
+        if name not in number and name.upper() not in ("", "UNSET", "NO NAME", "LAGOON"):
+            unknown.add(name)
+    assert not unknown, f"Put these in WATERSHEDS: {unknown}"
+    got = watershed(np.where(wet, -5, np.maximum(dem, -2)).astype("f4"), mark, connectivity=2)
+    # Scraps under about 5 acres are noise in the heights. Give each to the area around it.
+    for i in range(1, len(subs) + 1):
+        parts, _ = label(got == i)
+        size = np.bincount(parts.ravel())
+        got[(size[parts] < 140) & (parts > 0)] = 0
+    got = got[tuple(distance_transform_edt(got == 0, return_distances=False, return_indices=True))]
+    # Outline each area from its runs of cells, on the grid. A corner at every cell makes shared borders match, so smoothing the steps opens no gaps.
+    west, south, east, north = city.bounds
+    r0, r1 = np.searchsorted(-lat, [-north, -south]) + [-2, 2]
+    c0, c1 = np.searchsorted(lon, [west, east]) + [-2, 2]
+    runs = defaultdict(list)
+    for r, row in enumerate(got[r0:r1, c0:c1]):
+        cut = np.concatenate([[0], np.flatnonzero(np.diff(row)) + 1, [len(row)]])
+        for a, b in zip(cut[:-1], cut[1:]):
+            runs[int(row[a])].append((a, r, b, r + 1))
+    here = sorted(runs)
+    grid = [np.arange(q) for q in (W, H)]
+    place = lambda c: np.column_stack([np.interp(np.round(c[:, 0]) + c0 - .5, grid[0], lon), np.interp(np.round(c[:, 1]) + r0 - .5, grid[1], lat)])
+    shapes = np.array([shapely.transform(shapely.segmentize(shapely.union_all(shapely.box(*np.array(runs[i]).T)), 1), place) for i in here])
+    assert shapely.coverage_is_valid(shapes)
+    shapes = shapely.make_valid(shapely.coverage_simplify(shapes, 45 / KX))
+    shapes = shapely.intersection(shapes, shapely.simplify(city, 8 / KX))
+    order, feats, area = list(WATERSHEDS), [], defaultdict(float)
+    for i, g in zip(here, shapes):
+        size = 0 if g.is_empty else float(metric_area(np.array([g]))[0])
+        if size:
+            b, n, _ = subs[i - 1]
+            area[b] += size
+            feats.append({"type": "Feature", "properties": {"c": b, "g": order.index(b), "n": n}, "geometry": geo(g)})
+    feats.sort(key=lambda f: f["properties"]["g"])
+    total = sum(area.values())
+    pct = [round(100 * area[b] / total, 2) for b in order]
+    write("watersheds.json", {"watershed": {"type": "FeatureCollection", "features": feats}, "watershed_pct": pct})
+    return dict(zip(order, pct))
+
+
+def land():
+    import tifffile
+    from scipy.ndimage import gaussian_filter
+    from fetch import DEM_BLOCK, DEM_BOX
+    dem, inside, lon, lat, N, city = ground()
+    W = dem.shape[1]
     feet = np.maximum(dem, 0) * 3.28084
 
     # Water and New Jersey sit a little below zero, so they can be left clear.
@@ -2464,7 +2567,7 @@ def streets_plan():
             "landings": len(L["landings"]["features"])}
 
 
-EXTRAS = [enclaves, restaurants, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, land]
+EXTRAS = [enclaves, restaurants, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, watersheds, land]
 
 
 def tracts():

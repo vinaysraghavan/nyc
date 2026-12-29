@@ -570,6 +570,18 @@ class DataTest(unittest.TestCase):
         self.assertEqual(self.s["districts"]["counts"]["community"], 59)
         self.assertFalse([f for f in d["council"]["features"] if any(w in f["properties"]["who"] for w in ("Speaker", "Leader", "Whip", "Dr."))])
 
+    def test_watersheds(self):
+        d = load("watersheds")
+        F = d["watershed"]["features"]
+        self.assertEqual({f["properties"]["g"] for f in F}, set(range(10)))
+        self.assertAlmostEqual(sum(d["watershed_pct"]), 100, delta=.2)
+        for place, at, basin, by in (("Upper West Side", (-73.98, 40.785), "hudson", "Hudson"), ("Highbridge", (-73.926, 40.84), "harlem", "Harlem"), ("Botanical Garden", (-73.877, 40.862), "bronx", "Bronx"), ("Co-op City", (-73.828, 40.873), "sound", "Eastchester"),
+                                     ("Flushing Meadows", (-73.845, 40.745), "east", "Flushing"), ("Bushwick", (-73.92, 40.70), "east", "Newtown"), ("Gowanus", (-73.985, 40.678), "upper", "Gowanus"), ("St. Albans", (-73.765, 40.69), "jamaica", "Head of Bay"),
+                                     ("New Dorp", (-74.11, 40.57), "lower", "Lower"), ("Rossville", (-74.21, 40.555), "kills", "Arthur Kill"), ("Brighton Beach boardwalk", (-73.961, 40.5745), "ocean", "Atlantic")):
+            hit = [f["properties"] for f in F if contains(f["geometry"], at)]
+            self.assertEqual(len(hit), 1, place)                      # areas do not overlap
+            self.assertTrue(hit[0]["c"] == basin and by in hit[0]["n"], (place, hit))
+
     def test_land(self):
         d, s = load("land"), self.s["land"]
         self.assertTrue(395 < s["high_ft"] < 415, "Todt Hill is about 401 to 410 feet")
