@@ -373,6 +373,25 @@ class DataTest(unittest.TestCase):
         self.assertEqual(len(parts), 2)
         self.assertTrue(all(min(p[1] for p in part[0]) > 40.82 for part in parts))
 
+    def test_utilities(self):
+        d, s = load("utilities"), self.s["utilities"]
+        plants = {p["name"]: p for p in d["plants"]}
+        self.assertEqual(len(plants), len(d["plants"]))
+        self.assertGreater(plants["Ravenswood"]["mw"], 1500)
+        for p in d["plants"] + d["subs"] + d["steam"] + d["users"]:
+            self.assertTrue(in_city(*p["ll"]), p)
+        self.assertTrue({"Champlain Hudson Power Express"} <= {f["properties"].get("name") for f in d["lines"]["features"]})
+        self.assertTrue(all(f["properties"]["kv"] >= 69 for f in d["lines"]["features"]))
+        who = lambda k, ll: {f["properties"]["name"] for f in d[k]["features"] if contains(f["geometry"], ll)}
+        for ll, electric, gas in (([-73.985, 40.748], "Con Edison", "Con Edison"), ([-73.95, 40.65], "Con Edison", "National Grid"), ([-74.15, 40.58], "Con Edison", "National Grid"),
+                                  ([-73.755, 40.603], "PSEG Long Island", "National Grid"), ([-73.89, 40.85], "Con Edison", "Con Edison")):    # midtown, Flatbush, Staten Island, Far Rockaway, Bronx
+            self.assertEqual((who("electric", ll), who("gas", ll)), ({electric}, {gas}), ll)
+        self.assertEqual(len(d["steam"]), 6)
+        self.assertTrue(all(u["ll"][1] < 40.796 for u in d["users"]))               # Con Edison's steam stops at 96th Street
+        self.assertGreater(s["steam_users"], 1000)
+        self.assertEqual(s["reservoirs"], 19)
+        self.assertTrue({"City Tunnel 1", "City Tunnel 2", "City Tunnel 3"} <= {f["properties"]["name"] for f in d["tunnels"]["features"]})
+
     def test_votes(self):
         races, s = load("votes")["races"], self.s["votes"]
         self.assertEqual(len(races), s["races"])

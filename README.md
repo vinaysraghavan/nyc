@@ -1,6 +1,6 @@
 # Legible City
 
-An interactive atlas of New York City for everyday questions: thirty-seven maps built from
+An interactive atlas of New York City for everyday questions: thirty-eight maps built from
 public data, each with a question to guess at, a plain-language finding, and an honest
 list of what it can't tell you.
 
@@ -42,6 +42,7 @@ host, such as GitHub Pages.
 | Where can I find a restroom? | Dots, with a nearest-to-me lookup |
 | Which schools are near me? | Marks by who runs the school and its grades, with a nearest-to-me lookup |
 | Can I walk to a grocery store? | Store dots over shaded food deserts, with a distance switch |
+| Where do my power, gas, steam, and water come from? | Power plants, high-voltage lines, gas pipelines, steam plants and the buildings they heat, and the water tunnels back to the Catskills |
 | Which museums are near me? | About 180 museums colored by what they collect, with the City’s Cultural Institutions Group drawn larger |
 | How close is my library? | Branches colored by library system, over homes more than half a mile from one, with bookstores to switch on |
 | Where are the national and state parks? | The ten sites the National Park Service runs here, from Gateway to Stonewall, and New York State’s nine parks, with what each protects |

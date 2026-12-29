@@ -349,6 +349,23 @@ def main():
     get("state_parks.geojson", "https://gisservices.dec.ny.gov/arcgis/rest/services/hvnrm/hvnrm_scenic_and_recreation/MapServer/4/query",
         geometry="-74.26,40.49,-73.69,40.92", geometryType="esriGeometryEnvelope", inSR=4326, spatialRel="esriSpatialRelIntersects",
         outFields="NAME,CATEGORY,DESCRIPT,ORIG,URL,TOT_ACRE", outSR=4326, f="geojson")
+    # utilities: power plants, transmission lines, gas pipelines, who serves where, the water tunnels, and buildings on steam
+    eia, box = "https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/", dict(geometry="-74.27,40.48,-73.68,40.93", geometryType="esriGeometryEnvelope", inSR=4326, outSR=4326, f="geojson")
+    get("power_plants.geojson", eia + "Power_Plants_in_the_US/FeatureServer/0/query", where="State='New York'", outFields="*", **box)
+    get("gas_pipelines.geojson", eia + "Natural_Gas_Interstate_and_Intrastate_Pipelines_1/FeatureServer/0/query", where="1=1", outFields="TYPEPIPE,Operator,Status", **box)
+    get("power_osm.json", "https://overpass-api.de/api/interpreter",
+        data='[out:json][timeout:120][bbox:40.48,-74.27,40.93,-73.68];(nwr["power"="substation"];way["power"~"^(line|cable)$"];);out geom tags;')
+    get("gas_territories.geojson", NYS + "i7nm-ih89.geojson", limit=100)
+    get("electric_territories.geojson", NYS + "awza-4vgu.geojson", limit=100)
+    water = "https://services9.arcgis.com/jzHsRPm3d1aMJuBp/ArcGIS/rest/services/NYC_H2O_WaterSystemMap3/FeatureServer/"
+    get("water_tunnels.geojson", water + "2/query", where="1=1", outFields="OBJECTID,Name", outSR=4326, f="geojson")
+    get("water_reservoirs.geojson", water + "8/query", where="1=1", outFields="NAME,WATERSHED,Capacity,YearCompleted", outSR=4326, f="geojson")
+    get("water_sites.json", "https://overpass-api.de/api/interpreter",
+        data='[out:json][timeout:80][bbox:40.8,-74.0,41.2,-73.6];way["name"~"^(Hillview Reservoir|Jerome Park Reservoir|Catskill-Delaware Ultraviolet Light Disinfection Facility)$"];out center tags;')
+    for file, address in (("place_steam60.json", "514 East 60 Street, Manhattan"), ("place_newtown.json", "329 Greenpoint Avenue, Brooklyn"), ("place_croton.json", "3701 Jerome Avenue, Bronx")):
+        get(file, "https://geosearch.planninglabs.nyc/v2/search", text=address, size=1)
+    get("steam_buildings.json", NYC + "5zyy-y8am.json", limit=20000, select="property_id,property_name,address_1,report_year,year_ending,district_steam_use_kbtu,property_gfa_calculated,latitude,longitude",
+        where="district_steam_use_kbtu not in ('Not Available','0')", order="property_id")
     # pollution: modeled air quality, contaminated land, water quality, and Superfund sites
     blob = requests.get("https://data.cityofnewyork.us/api/views/q68s-8qxv.json", headers=HEADERS, timeout=60).json()["blobId"]
     get("nyccas.zip", f"https://data.cityofnewyork.us/api/views/q68s-8qxv/files/{blob}", filename="nyccas.zip")

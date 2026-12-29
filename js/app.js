@@ -1,6 +1,6 @@
 import { collections, layers, topics } from './layers/index.js';
 import { icon as drawing } from './core/icons.js';
-import { createMap, loadStyle, LayerContext, HOME, pin } from './core/map.js';
+import { createMap, loadStyle, LayerContext, HOME, pin, setLimits } from './core/map.js';
 import { h, contains, parseHash, toHash, toCSV, fmt } from './core/util.js';
 import { data } from './core/data.js';
 import { tip } from './core/tip.js';
@@ -38,7 +38,7 @@ const flyTo = v => map.flyTo({ ...v, duration: matchMedia('(prefers-reduced-moti
 async function activate(id, given = {}, { keepView = false } = {}) {
   const mine = ++token, layer = byId[id], closeUp = current?.camera?.zoom > 12;
   stopPlaying(); ctx?.dispose(); ctx = null; loaded = null; current = layer || null; page = layer ? null : groups[id] || null;
-  tip.hide(); status('');
+  tip.hide(); status(''); setLimits(map, layer?.limits);
   if (closeUp && !layer?.camera && !keepView && !place) flyTo({ center: [-73.977, 40.706], zoom: homeZoom, pitch: 0, bearing: 0 });
   if (!layer) { if (page) renderPage(page, mine); else renderIndex(); drawOutline(); renderPlace(); saveHash(); return; }
   const state = Object.fromEntries((layer.controls || []).map(c => [c.id, c.id in given ? parse(c, given[c.id]) : c.default]));
@@ -400,6 +400,7 @@ async function start() {
     const s = parseHash(location.hash); ready = true;
     const v = s.view?.split(',').map(Number);
     const ok = v?.length >= 3 && v.every(Number.isFinite);
+    setLimits(map, byId[s.map]?.limits);        // before the camera moves, or a far view would be pulled back
     if (ok) map.jumpTo({ center: [v[0], v[1]], zoom: v[2], pitch: v[3] || 0, bearing: v[4] || 0 });
     const at = s.at?.split(',').map(Number), vs = ntas.features.find(f => f.properties.nta === s.vs);
     await activate(s.map, s, { keepView: ok });

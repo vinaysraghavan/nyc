@@ -17,6 +17,7 @@
     .venv/bin/python scripts/build.py votes      # only the voting map
     .venv/bin/python scripts/build.py safety     # only the police and fire map
     .venv/bin/python scripts/build.py pollution  # only the pollution map
+    .venv/bin/python scripts/build.py utilities  # only the utilities map
     .venv/bin/python scripts/build.py neighborhoods  # only the neighborhood measures
     .venv/bin/python scripts/build.py restrooms  # only public restrooms
     .venv/bin/python scripts/build.py districts  # only political districts
@@ -25,7 +26,7 @@
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
 """
-import csv, datetime as dt, io, json, math, pathlib, re, shutil, sys, warnings, zipfile
+import csv, datetime as dt, html, io, json, math, pathlib, re, shutil, sys, warnings, zipfile
 from collections import Counter, defaultdict
 from itertools import islice
 
@@ -1292,6 +1293,112 @@ def parks_federal():
             "state_biggest": max((f["properties"] for f in state), key=lambda p: p["acres"])["name"]}
 
 
+# ---------- utilities ----------
+PIPE_OWNER = {"Brooklyn Union Gas Co": "National Grid", "Keyspan": "National Grid", "Consolidated Edison Co Of Ny": "Con Edison", "Transcontinental Gas PL": "Transco (Williams)",
+              "Texas Eastern Trans Co": "Texas Eastern (Enbridge)", "Iroquois Gas Trans Co": "Iroquois Gas Transmission"}
+# The state's water map leaves four lines unnamed. These names follow from where each one starts and ends.
+WATER_LINES = {4: "Aqueduct from Kensico to Hillview", 5: "Aqueduct from Kensico to Hillview", 7: "Croton supply into Manhattan", 15: "Delaware Aqueduct"}
+PLANT_NAMES = {"NYU LANGONE HEALTH": "NYU Langone Health", "NYC-HH - CONEY ISLAND HOSPITAL": "Coney Island Hospital", "NYC-HH-New Bellevue Hospital": "Bellevue Hospital", "Montefieor Medical Center Moses Division": "Montefiore Medical Center, Moses Division",
+               "New York Presbyterian Hospital- 68th Street": "NewYork-Presbyterian Hospital, 68th Street", "New York Presbyterian Hospital-168th St": "NewYork-Presbyterian Hospital, 168th Street", "Bayswater Peaking Facility LLC": "Bayswater Peaking Facility"}
+STEAM_KBTU_PER_SQFT = 500      # above this a building's report is an error, or one meter for several buildings
+
+
+def utilities():
+    """Where the city's electricity, gas, steam, and water come from, and the large public routes they take. Street mains are not published."""
+    city = shapely.union_all([shapely.make_valid(shape(f["geometry"])) for f in load("boroughs_water.geojson")["features"]])
+    near = shapely.buffer(city, 3000 / KX)
+    shapely.prepare(city), shapely.prepare(near)
+    pt = lambda x, y: [round(float(x), 5), round(float(y), 5)]
+    plants = []
+    for f in load("power_plants.geojson")["features"]:
+        p = f["properties"]
+        ll = pt(p["Longitude"], p["Latitude"])
+        if city.contains(shapely.Point(ll)):
+            plants.append({"name": PLANT_NAMES.get(p["Plant_Name"], p["Plant_Name"]), "ll": ll, "mw": p["Total_MW"], "fuel": {"natural gas": "gas", "petroleum": "oil"}.get(p["PrimSource"], p["PrimSource"])})
+    plants.sort(key=lambda p: -p["mw"])
+    lines, subs = [], []
+    for e in load("power_osm.json")["elements"]:
+        t = e["tags"]
+        kv = max([int(v) // 1000 for v in re.findall(r"\d+", t.get("voltage", ""))] or [0])
+        if t["power"] == "substation":
+            if e["type"] == "node":
+                x, y = e["lon"], e["lat"]
+            else:
+                b = e["bounds"]
+                x, y = (b["minlon"] + b["maxlon"]) / 2, (b["minlat"] + b["maxlat"]) / 2
+            if kv >= 69 and t.get("substation") not in ("traction", "converter", "industrial") and city.contains(shapely.Point(x, y)):
+                subs.append({"ll": pt(x, y), "kv": kv, **({"name": t["name"]} if t.get("name") else {})})
+        elif kv >= 69:
+            g = shapely.LineString([(q["lon"], q["lat"]) for q in e["geometry"]])
+            if g.intersects(city) and t.get("name") != "Neptune Cable":      # Neptune only passes offshore, on its way to Long Island
+                under = t["power"] == "cable" or t.get("location") in ("underground", "underwater")
+                lines.append({"type": "Feature", "properties": {"kv": kv, "under": int(under), **({"name": t["name"]} if t.get("name") else {})}, "geometry": geo(shapely.simplify(g, 5 / KX))})
+    pipes = []
+    for f in load("gas_pipelines.geojson")["features"]:
+        g = shapely.intersection(shape(f["geometry"]), near)
+        if not g.is_empty:
+            p = f["properties"]
+            pipes.append({"type": "Feature", "properties": {"owner": PIPE_OWNER.get(p["Operator"], p["Operator"]), "inter": int(p["TYPEPIPE"] == "Interstate")}, "geometry": geo(g)})
+    land = shapely.union_all(shapely.buffer(tracts()[0], 0))
+    def areas(file, names):
+        out = []
+        for f in load(file)["features"]:
+            g = shapely.intersection(shapely.make_valid(shape(f["geometry"])), land)
+            if g.area * KX * KY > 1e5:
+                out.append({"type": "Feature", "properties": {"name": names[f["properties"]["comp_short"]]}, "geometry": geo(shapely.simplify(g, 15 / KX))})
+        return {"type": "FeatureCollection", "features": out}
+    gas = areas("gas_territories.geojson", {"NGRID - NYC": "National Grid", "NGRID - LI": "National Grid", "CONED": "Con Edison"})
+    electric = areas("electric_territories.geojson", {"ConEd": "Con Edison", "LIPA": "PSEG Long Island"})
+    tunnels = [{"type": "Feature", "properties": {"name": f["properties"].get("Name") or WATER_LINES[f["properties"]["OBJECTID"]]}, "geometry": geo(shapely.simplify(shape(f["geometry"]), 30 / KX))}
+               for f in load("water_tunnels.geojson")["features"]]
+    pieces = {}
+    for f in load("water_reservoirs.geojson")["features"]:
+        p = f["properties"]
+        name = p["NAME"].replace("Muskoot", "Muscoot").replace("Lake Kirk", "Kirk Lake")
+        r = pieces.setdefault(name, {"g": [], "west": p["WATERSHED"] == "WOH", "bg": None, "year": None})
+        r["g"].append(shapely.make_valid(shape(f["geometry"])))
+        if p["Capacity"]:
+            r["bg"] = float(p["Capacity"])
+        if (p["YearCompleted"] or 0) > 1800:
+            r["year"] = p["YearCompleted"]
+    reservoirs = [{"type": "Feature", "properties": {"name": n if "Lake" in n else f"{'New Croton' if n == 'Croton' else n} Reservoir", "west": int(r["west"]), "bg": r["bg"], "year": r["year"]},
+                   "geometry": geo(shapely.simplify(shapely.union_all(r["g"]), 40 / KX))} for n, r in sorted(pieces.items())]
+    osm = {e["tags"]["name"]: pt(e["center"]["lon"], e["center"]["lat"]) for e in load("water_sites.json")["elements"]}
+    place = lambda f: pt(*load(f)["features"][0]["geometry"]["coordinates"])
+    plant = lambda n: next(p for p in plants if p["name"] == n)
+    water = [{"name": "Hillview Reservoir", "ll": osm["Hillview Reservoir"], "what": "hillview"}, {"name": "Jerome Park Reservoir", "ll": osm["Jerome Park Reservoir"], "what": "jerome"},
+             {"name": "Croton Filtration Plant", "ll": place("place_croton.json"), "what": "croton"},
+             {"name": "Ultraviolet disinfection plant", "ll": osm["Catskill-Delaware Ultraviolet Light Disinfection Facility"], "what": "uv"}]
+    steam = [{"name": "East River", "ll": plant("East River")["ll"], "power": 1}, {"name": "59th Street", "ll": plant("59th Street")["ll"], "power": 1}, {"name": "74th Street", "ll": plant("74th Street")["ll"], "power": 1},
+             {"name": "60th Street", "ll": place("place_steam60.json")}, {"name": "Ravenswood", "ll": plant("Ravenswood")["ll"]},
+             {"name": "Brooklyn Navy Yard", "ll": plant("Brooklyn Navy Yard Cogeneration")["ll"], "power": 1, "contract": 1}]
+    rows = load("steam_buildings.json")
+    year = max(r["year_ending"][:4] for r in rows)
+    users, elsewhere, odd = {}, 0, 0
+    for r in rows:
+        if r["year_ending"][:4] != year or "latitude" not in r:
+            continue
+        use, sqft = float(r["district_steam_use_kbtu"]), num(r.get("property_gfa_calculated")) or 0
+        ll = pt(r["longitude"], r["latitude"])
+        if ll[1] > 40.796 or not -74.02 < ll[0] < -73.94:
+            elsewhere += 1                            # a campus or a housing complex with a boiler plant of its own, not Con Edison's system
+        elif not sqft or use / sqft > STEAM_KBTU_PER_SQFT:
+            odd += 1
+        elif use > 0 and (tuple(ll) not in users or users[tuple(ll)]["sqft"] < sqft):
+            users[tuple(ll)] = {"name": " ".join(html.unescape(r["property_name"]).split()), "at": " ".join(r["address_1"].split()), "sqft": int(sqft), "ll": ll}    # one per spot: a complex and its parts report separately
+    users = sorted(users.values(), key=lambda u: -u["sqft"])
+    write("utilities.json", {"plants": plants, "lines": {"type": "FeatureCollection", "features": lines}, "subs": subs, "electric": electric, "pipes": {"type": "FeatureCollection", "features": pipes}, "gas": gas,
+                             "newtown": place("place_newtown.json"), "steam": steam, "users": users, "tunnels": {"type": "FeatureCollection", "features": tunnels},
+                             "reservoirs": {"type": "FeatureCollection", "features": reservoirs}, "water": water})
+    big = [p for p in plants if p["mw"] >= 20]
+    mw = sum(p["mw"] for p in plants)
+    return {"plants": len(plants), "big": len(big), "mw": round(mw), "gas_oil_pct": round(100 * sum(p["mw"] for p in plants if p["fuel"] in ("gas", "oil")) / mw, 1),
+            "queens_pct": round(100 * sum(p["mw"] for p in plants if p["name"] in ("Ravenswood", "Zeltmann", "Astoria Energy", "Astoria Energy II", "Astoria Generating Station")) / mw),
+            "lines": len(lines), "under_pct": round(100 * sum(shape(f["geometry"]).intersection(city).length for f in lines if f["properties"]["under"]) / sum(shape(f["geometry"]).intersection(city).length for f in lines)),
+            "subs": len(subs), "pipes": len(pipes), "steam_users": len(users), "steam_year": int(year), "steam_elsewhere": elsewhere, "steam_odd": odd, "reservoirs": sum("Reservoir" in f["properties"]["name"] for f in reservoirs),
+            "west_bg": round(sum(f["properties"]["bg"] for f in reservoirs if f["properties"]["west"]))}
+
+
 # ---------- pollution ----------
 def arc_grid(z, folder):
     """Read one float grid in the ArcInfo binary format (the folder of .adf files ESRI wrote for years) from an open zip.
@@ -2037,7 +2144,7 @@ def streets_plan():
             "landings": len(L["landings"]["features"])}
 
 
-EXTRAS = [votes, safety, pollution, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, land]
+EXTRAS = [votes, safety, pollution, utilities, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, land]
 
 
 def tracts():

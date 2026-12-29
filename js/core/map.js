@@ -43,10 +43,14 @@ export async function loadStyle(dark) {
   }
 }
 
+/** How far a visitor can wander. A map whose subject lies beyond the city can set its own `limits`. */
+const LIMITS = { bounds: [[-75.1, 40.1], [-72.9, 41.3]], minZoom: 8 };
+export function setLimits(map, { bounds, minZoom } = LIMITS) { map.setMaxBounds(bounds); map.setMinZoom(minZoom); }
+
 export function createMap(container, style) {
   const map = new gl.Map({
-    container, style, bounds: HOME, fitBoundsOptions: { padding: 20 }, minZoom: 8, maxZoom: 18, maxPitch: 70,
-    maxBounds: [[-75.1, 40.1], [-72.9, 41.3]], attributionControl: false, canvasContextAttributes: { preserveDrawingBuffer: false },
+    container, style, bounds: HOME, fitBoundsOptions: { padding: 20 }, minZoom: LIMITS.minZoom, maxZoom: 18, maxPitch: 70,
+    maxBounds: LIMITS.bounds, attributionControl: false, canvasContextAttributes: { preserveDrawingBuffer: false },
   });
   map.addControl(new gl.AttributionControl({ compact: true }), 'bottom-right');
   map.addControl(new gl.ScaleControl({ unit: 'imperial', maxWidth: 90 }), 'bottom-left');

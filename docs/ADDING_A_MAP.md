@@ -45,6 +45,7 @@ export default {
 | `onPlace(ctx, data, place, {opening})` | React when a place is chosen or cleared. Also runs when the map opens with a place already chosen, with `opening` set. |
 | `onClick(ctx, data, event)` | Handle a map click yourself. Return `true` to stop the profile opening. |
 | `views` | "Places to look": `{label, text, camera, state}`. |
+| `limits` | `{bounds, minZoom}`, only if the subject reaches beyond the city. |
 | `camera` | Starting view. Leave it out to keep the visitor's current view. |
 | `placeZoom` | How far to zoom in after a search. |
 
