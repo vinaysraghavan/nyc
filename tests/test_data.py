@@ -411,8 +411,14 @@ class DataTest(unittest.TestCase):
             self.assertNotIn(bad, text)
         at = {(k, x["name"]): x["ll"] for k, xs in d.items() for x in xs}
         for key, (lon, lat) in {("picture", "A Great Day in Harlem"): (-73.941, 40.807), ("picture", "Ramones"): (-73.991, 40.725), ("haunt", "Apollo Theater"): (-73.950, 40.810), ("outdoor", "Balto"): (-73.971, 40.770),
-                                ("film", "Joker"): (-73.924, 40.836), ("museum", "Museum of Modern Art"): (-73.978, 40.761), ("transit", "Times Sq-42 St"): (-73.987, 40.755)}.items():
+                                ("museum", "Museum of Modern Art"): (-73.978, 40.761), ("transit", "Times Sq-42 St"): (-73.987, 40.755)}.items():
             self.assertTrue(abs(at[key][0] - lon) < .003 and abs(at[key][1] - lat) < .003, (key, at[key]))
+        films = {(x["name"], tuple(x["ll"])) for x in d["film"]}
+        self.assertEqual(len({(x["name"], x["text"]) for x in d["film"]}), len(d["film"]))
+        self.assertGreater(len(films), 280)
+        self.assertGreater(sum(x["by"] == "TV series" for x in d["film"]), 30)
+        for name, lon, lat in (("Men in Black", -73.8444, 40.744), ("Seinfeld", -73.908, 40.773), ("Joker", -73.9239, 40.8359), ("Joker", -73.9943, 40.6463), ("The Godfather", -74.1267, 40.6044), ("Marty", -73.887, 40.855)):
+            self.assertTrue(any(n == name and abs(x - lon) < .002 and abs(y - lat) < .002 for n, (x, y) in films), name)      # one in each borough or more
         self.assertGreater(len(d["outdoor"]), 400)
         self.assertGreater(len(d["transit"]), 250)
 

@@ -17,7 +17,7 @@ const decade = x => +x.year.slice(0, 3) * 10;
 
 export default {
   id: 'art', icon: 'palette', topic: 'services',
-  question: 'What art and movies were made here?', form: 'Film scenes, famous photos, public art, and artists’ haunts', placeZoom: 15,
+  question: 'What art and movies were made here?', form: 'Film and TV scenes, famous photos, public art, and artists’ haunts', placeZoom: 15,
   controls: [{ id: 'only', type: 'hidden', default: null }],
   load: ctx => ctx.data('art'),
   guess: (d, s) => ({ prompt: 'The City once listed where well-known films and shows were shot. About what share of those spots are in Manhattan?', min: 0, max: 100, step: 5, start: 50, answer: Math.round(s.art.film_manhattan_pct / 5) * 5, close: 5, fmt: v => `${v}%` }),
@@ -66,12 +66,13 @@ export default {
     { label: 'Harlem', text: 'The stoop where 57 jazz musicians posed in 1958 is around the corner from Langston Hughes’s house. The Apollo and Minton’s Playhouse are within a mile.', camera: { center: [-73.946, 40.811], zoom: 13.6 }, state: { only: null } },
     { label: 'Central Park', text: 'Statues, from Balto to Alice in Wonderland, share the park with scenes from decades of films.', camera: { center: [-73.971, 40.774], zoom: 14 }, state: { only: null } },
     { label: 'Coney Island', text: 'Annie Hall, The Warriors, and Requiem for a Dream were all filmed by the boardwalk.', camera: { center: [-73.979, 40.5745], zoom: 14.7 }, state: { only: 0 } },
+    { label: 'Flushing Meadows, Queens', text: 'The World’s Fair towers are flying saucers in Men in Black and Munchkinland in The Wiz. The Unisphere is in Iron Man 2. The tennis club to the south is in Strangers on a Train and The Royal Tenenbaums.', camera: { center: [-73.8455, 40.7325], zoom: 13.2 }, state: { only: 0 } },
     { label: 'Art underground', text: 'Mosaics, glass, and sculpture in stations in every borough, from a program that began in the 1980s.', camera: { center: [-73.93, 40.74], zoom: 10.6 }, state: { only: 4 } },
   ],
   read: 'Each dot is a place tied to a work of art or an artist, colored by kind. Rings are stations with art inside. The larger, outlined dots are the best-known pictures, artists’ places, and museums. Search for an address to find the closest of each.',
   caveats: [
-    'Fame is a judgment. The famous pictures, the artists’ places, and films after 2006 were picked by hand for this map, and each location was checked against the page it links to. Many deserving ones are missing.',
-    'Most film scenes come from a list the City made in 2006 for its book Scenes from the City. Some spots are only approximate, and places given just as a neighborhood were left out. A few misprinted years were corrected.',
+    'Fame is a judgment. The famous pictures, the artists’ places, all the TV shows and films after 2006, and some older films were picked by hand for this map, and each location was checked against the page it links to. Many deserving ones are missing.',
+    'A place on screen is often playing somewhere else, and some shows filmed only the outside here. About 180 of the film and TV scenes come from a list the City made in 2006 for its book Scenes from the City. Some spots are only approximate, and places given just as a neighborhood were left out. A few misprinted years were corrected.',
     'Many buildings have changed or are gone. Some are private homes, so please look from the sidewalk.',
     'Outdoor art is mostly what the City owns, including war memorials with sculpture. Plaques, flagpoles, and markers were left out, and so is most privately owned art and street art.',
     'Museums are those with a painting or sculpture that has pages in at least eight languages or sister sites of Wikipedia. Works travel, so check that one is on view before you go.',
@@ -81,6 +82,6 @@ export default {
     { name: 'Outdoor public art inventory, Public Design Commission', url: 'https://data.cityofnewyork.us/d/2pg3-gcaa', when: 'September 2026' },
     { name: 'Permanent art catalog, MTA', url: 'https://data.ny.gov/d/4y8j-9pkd', when: 'September 2026' },
     { name: 'Works in museums, Wikidata', url: 'https://www.wikidata.org/', when: 'December 2026. Public domain' },
-    { name: 'Famous pictures and artists’ places, checked against Wikipedia', url: 'https://en.wikipedia.org/', when: 'December 2026' },
+    { name: 'Added film and TV scenes, famous pictures, and artists’ places, checked against Wikipedia', url: 'https://en.wikipedia.org/', when: 'December 2026' },
   ],
 };

@@ -1455,7 +1455,7 @@ def art():
         seen.add((name, at))
         at = at.replace("Bellmore", "Belmore").replace("Prospect Park South and 16th", "Prospect Park West and 16th")
         year = str(FILM_YEARS.get(name, r["Year"])).replace(" ", "").replace("-Today", "-").replace("-today", "-").replace("-?", "-2015").replace("-", "–")
-        out["film"].append({"name": name, "by": r.get("Director/Filmmaker Name", "") if r.get("Media") == "Film" else "TV series", "year": year, "text": at, "ll": ll, "city": 1})
+        out["film"].append({"name": name.replace("'", "’"), "by": r.get("Director/Filmmaker Name", "") if r.get("Media") == "Film" else "TV series", "year": year, "text": at, "ll": ll, "city": 1})
     # Outdoor art the City owns. Plaques, flagpoles, and markers are left out.
     clean = lambda v: "" if v in (None, "NULL") else " ".join(v.split())
     markers = 0
