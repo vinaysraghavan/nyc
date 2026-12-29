@@ -28,6 +28,7 @@ import museums from './museums.js';
 import utilities from './utilities.js';
 import art from './art.js';
 import venues from './venues.js';
+import restaurants from './restaurants.js';
 import nationalParks from './national-parks.js';
 import streets from './streets.js';
 import represent from './represent.js';
@@ -44,4 +45,4 @@ export const topics = [
 ];
 /** Groups of maps from one source. Each is a single card on the home page with a page of its own. */
 export const collections = [streetsPlan];
-export const layers = [neighborhoods, people, streetTrees, parks, nationalParks, land, pollution, evacuation, pulse, trips, busSpeed, crashes, bikes, streets, skyline, age, randel, zoning, housing, lead, venues, museums, art, libraries, complaints, restrooms, schoolFinder, groceries, utilities, safety, represent, votes, ...planMaps];
+export const layers = [neighborhoods, people, streetTrees, parks, nationalParks, land, pollution, evacuation, pulse, trips, busSpeed, crashes, bikes, streets, skyline, age, randel, zoning, housing, lead, venues, restaurants, museums, art, libraries, complaints, restrooms, schoolFinder, groceries, utilities, safety, represent, votes, ...planMaps];

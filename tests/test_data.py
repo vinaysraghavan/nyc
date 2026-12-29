@@ -361,6 +361,21 @@ class DataTest(unittest.TestCase):
         self.assertGreaterEqual(s["cig"], 15)
         self.assertEqual(next(m for m in d if m["name"] == "American Museum of Natural History")["kind"], 2)
 
+    def test_restaurants(self):
+        d, s = load("restaurants"), self.s["restaurants"]
+        by = {r["name"]: r for r in d}
+        self.assertEqual(len(by), len(d))
+        self.assertEqual(sorted(r["nyt"] for r in d if "nyt" in r), list(range(1, 101)))
+        self.assertEqual([sum(r.get("michelin") == k for r in d) for k in (3, 2, 1, 0)], [5, 15, 51, 76])     # as announced, less two upstate
+        self.assertEqual((sum("fifty" in r for r in d), sum("eater" in r for r in d)), (13, 38))
+        self.assertEqual((by["Kabawa"]["nyt"], by["Le Bernardin"]["michelin"], by["Atomix"]["fifty"], by["Le Bernardin"]["lists"]), (1, 3, 7, 4))
+        for gone in ("Blue Hill at Stone Barns", "La Bastide by Andrea Calstier", "Dubrovnik"):     # not in the city
+            self.assertNotIn(gone, by)
+        for r in d:
+            self.assertTrue(in_city(*r["ll"]) and r["cuisine"] and 1 <= r["lists"] <= 5, r["name"])
+        self.assertEqual(s["nyt_outside"], sum("nyt" in r and r["boro"] != "Manhattan" for r in d))
+        self.assertEqual({r["name"] for r in d if r["lists"] == 4}, {"Le Bernardin", "Kabawa", "Lei", "Le Veau d’Or"})     # named in a view
+
     def test_venues(self):
         d, s = load("venues"), self.s["venues"]
         names = {v["name"] for v in d}

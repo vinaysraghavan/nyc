@@ -441,6 +441,8 @@ def main():
         where="facgroup in ('SCHOOLS (K-12)','HIGHER EDUCATION')")
     get("colleges.json", NCES + "Postsecondary_School_Locations/EDGE_GEOCODE_POSTSECONDARYSCH_2526/MapServer/0/query", where=f"CNTY IN ({FIVE})", returnGeometry="false", f="json", outFields="UNITID,NAME,STREET,LAT,LON")
     get("colleges.zip", "https://nces.ed.gov/ipeds/datacenter/data/HD2024.zip")
+    # Michelin Guide restaurants with addresses, collected monthly by a volunteer project. This year's stars are in scripts/restaurants/awards.csv.
+    get("michelin.csv", "https://raw.githubusercontent.com/ngshiheng/michelin-my-maps/main/data/michelin_my_maps.csv")
     get("nycha.geojson", NYC + "phvi-damg.geojson", limit=1000)
     get("trucks.geojson", NYC + "jjja-shxy.geojson", limit=50000, select="the_geom,street,routetype")
     (CACHE / "periods.json").write_text(json.dumps(dict(

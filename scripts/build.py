@@ -28,7 +28,7 @@
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
 """
-import csv, datetime as dt, html, io, json, math, pathlib, re, shutil, sys, warnings, zipfile
+import csv, datetime as dt, html, io, json, math, pathlib, re, shutil, sys, unicodedata, warnings, zipfile
 from collections import Counter, defaultdict
 from itertools import islice
 from xml.etree import ElementTree
@@ -1254,6 +1254,68 @@ def venues():
             "outside_manhattan": sum(x["boro"] != "Manhattan" for x in rest), "by_boro": {b: sum(x["boro"] == b for x in out) for b in boros}}
 
 
+def eat_key(name):
+    """A restaurant's name without accents, punctuation, or filler words, so that lists that spell it differently still match."""
+    s = unicodedata.normalize("NFD", name.lower())
+    s = re.sub(r"[’'`.]", "", "".join(c for c in s if not unicodedata.combining(c))).replace("&", " and ")
+    s = re.sub(r"\b(the|restaurant|new york|nyc|cafe|and)\b", " ", re.sub(r"[^a-z0-9 ]", " ", s))
+    return EAT_SAME.get("".join(s.split()), "".join(s.split()))
+
+
+EAT_SAME = {"peterluger": "peterlugersteakhouse", "casamonobarjamon": "casamono", "tatiana": "tatianabykwameonwuachi"}
+
+
+def restaurants():
+    """Restaurants on five well-known lists, joined by name. Lists are in scripts/restaurants; positions come from the Michelin data or places.csv."""
+    here = ROOT / "scripts/restaurants"
+    table = lambda f: list(csv.DictReader((here / f).open(encoding="utf-8"), delimiter="|", quoting=csv.QUOTE_NONE))
+    boros = {f["properties"]["BoroName"]: shapely.make_valid(shape(f["geometry"])) for f in load("boroughs_water.geojson")["features"]}
+    where, out = {eat_key(r["name"]): r for r in table("places.csv")}, {}
+    guide = {}
+    for r in csv.DictReader((CACHE / "michelin.csv").open(encoding="utf-8")):
+        if r["Location"].endswith("NY, USA") and r["Latitude"] and any(g.contains(shapely.Point(float(r["Longitude"]), float(r["Latitude"]))) for g in boros.values()):
+            guide[eat_key(r["Name"])] = r
+
+    def at(name):
+        k = eat_key(name)
+        if k not in out:
+            p, g = where.get(k), guide.get(k)
+            if not p and not g:
+                raise SystemExit(f"No location for {name}. Add it to scripts/restaurants/places.csv")
+            lat, lon = map(float, p["at"].split(",")) if p else (float(g["Latitude"]), float(g["Longitude"]))
+            x = out[k] = {"name": name, "ll": [round(lon, 5), round(lat, 5)], "boro": next(b for b, s in boros.items() if s.contains(shapely.Point(lon, lat)))}
+            x["cuisine"] = p["cuisine"] if p and p["cuisine"] else g["Cuisine"].replace(" Cuisine", "") if g else ""
+            if g:
+                x |= {"price": len(g["Price"]), "web": g["Url"]}
+        return out[k]
+
+    # The Times list is the text of its page, as pasted: rank, "new", a picture label, name, cuisine, neighborhood
+    for block in re.split(r"\n\s*\n", (here / "nyt_100_2026.txt").read_text(encoding="utf-8").strip()):
+        rank, *rest = [s.strip() for s in block.strip().split("\n")]
+        name, cuisine, hood = [s for s in rest if s != "new" and not s.startswith("Thumbnail for")]
+        x = at("Mắm" if name == "Mam" else name)
+        x |= {"nyt": int(rank), "cuisine": cuisine.replace(", Tasting", ""), "hood": hood.lstrip("⬤ ").split(" (")[0]}
+        if "(and" in hood:
+            x["more"] = 1
+    for r in table("awards.csv"):
+        x = at(r["name"])
+        if r["list"] == "beard":
+            x["beard"] = x.get("beard", []) + [[int(r["award"]), r["note"]]]
+        else:
+            x[r["list"]] = 0 if r["award"] == "bib" else int(r["award"])
+    for k, g in guide.items():
+        if g["Award"] == "Selected Restaurants" and "michelin" not in out.get(k, {}):
+            at(g["Name"])["michelin"] = -1
+    out = sorted(out.values(), key=lambda x: x["name"].lower().removeprefix("the "))
+    for x in out:
+        x["lists"] = sum(k in x for k in ("michelin", "nyt", "fifty", "beard", "eater"))
+    write("restaurants.json", out)
+    star, nyt = [x for x in out if x.get("michelin", 0) > 0], [x for x in out if "nyt" in x]
+    outside = lambda xs: sum(x["boro"] != "Manhattan" for x in xs)
+    return {"n": len(out), "starred": len(star), "starred_outside": outside(star), "bib": sum(x.get("michelin") == 0 for x in out), "nyt_outside": outside(nyt),
+            "nyt_starred": sum(x.get("michelin", 0) > 0 for x in nyt), "nyt_no_michelin": sum("michelin" not in x for x in nyt), "several": sum(x["lists"] > 1 for x in out)}
+
+
 def metres_between(a, b):
     return math.hypot((a[0] - b[0]) * KX, (a[1] - b[1]) * KY)
 
@@ -2289,7 +2351,7 @@ def streets_plan():
             "landings": len(L["landings"]["features"])}
 
 
-EXTRAS = [venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, land]
+EXTRAS = [restaurants, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, land]
 
 
 def tracts():
