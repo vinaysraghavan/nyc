@@ -337,12 +337,13 @@ function bindSearch() {
 
 // ---------- table view ----------
 function openTable(layer) {
-  const { title, columns, rows } = layer.table(ctx, loaded, ctx.state), dlg = $('table-dialog'); let key = columns[1].key, dir = -1;
+  const { title, columns, rows } = layer.table(ctx, loaded, ctx.state), dlg = $('table-dialog'); let key = columns[1].key, dir = -1; const MOST = 3000;       // more rows than this would freeze the page
   const draw = () => {
     const sorted = [...rows].sort((a, b) => (a[key] > b[key] ? 1 : a[key] < b[key] ? -1 : 0) * dir);
     body.replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, columns.map(c => h('th', { class: c.fmt && 'num', 'aria-sort': c.key === key ? (dir > 0 ? 'ascending' : 'descending') : 'none' },
       h('button', { onclick: () => { dir = c.key === key ? -dir : c.fmt ? -1 : 1; key = c.key; draw(); } }, c.label, c.key === key ? (dir > 0 ? ' ↑' : ' ↓') : ''))))),
-      h('tbody', {}, sorted.map(r => h('tr', {}, columns.map(c => h('td', { class: c.fmt && 'num' }, r[c.key] == null ? 'n/a' : c.fmt ? c.fmt(r[c.key]) : r[c.key])))))));
+      h('tbody', {}, sorted.slice(0, MOST).map(r => h('tr', {}, columns.map(c => h('td', { class: c.fmt && 'num' }, r[c.key] == null ? 'n/a' : c.fmt ? c.fmt(r[c.key]) : r[c.key])))))),
+      sorted.length > MOST && h('p', { class: 'dim' }, `These are the first ${fmt.int(MOST)} of ${fmt.int(sorted.length)} rows. Download the CSV for all of them.`));
   };
   const body = h('div', { class: 'wrap' });
   const save = () => { const a = h('a', { href: URL.createObjectURL(new Blob([toCSV(columns, rows)], { type: 'text/csv' })), download: `${layer.id}.csv` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };

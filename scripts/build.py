@@ -1491,6 +1491,97 @@ def parks_federal():
             "state_biggest": max((f["properties"] for f in state), key=lambda p: p["acres"])["name"]}
 
 
+# ---------- restaurant inspections ----------
+
+# The Health Department's cuisines, in families small enough in number to color a map.
+FAMILIES = [
+    ("American, burgers, and sandwiches", ["American", "New American", "Chicken", "Hamburgers", "Sandwiches", "Sandwiches/Salads/Mixed Buffet", "Salads", "Soups/Salads/Sandwiches", "Soups", "Steakhouse", "Seafood", "Soul Food", "Barbecue", "Hotdogs", "Hotdogs/Pretzels", "Californian", "Southwestern", "Cajun", "Creole", "Creole/Cajun", "Hawaiian"]),
+    ("Coffee, bakeries, and sweets", ["Coffee/Tea", "Bakery Products/Desserts", "Donuts", "Juice, Smoothies, Fruit Salads", "Frozen Desserts", "Bagels/Pretzels", "Bottled Beverages", "Pancakes/Waffles", "Nuts/Confectionary", "Fruits/Vegetables"]),
+    ("Asian", ["Chinese", "Japanese", "Asian/Asian Fusion", "Korean", "Thai", "Indian", "Southeast Asian", "Bangladeshi", "Chinese/Japanese", "Filipino", "Pakistani", "Indonesian", "Afghan"]),
+    ("Latin American and Caribbean", ["Latin American", "Mexican", "Caribbean", "Spanish", "Tex-Mex", "Peruvian", "Brazilian", "Chilean", "Chimichurri", "Chinese/Cuban"]),
+    ("Pizza, Italian, and European", ["Pizza", "Italian", "French", "New French", "Irish", "Greek", "Eastern European", "Continental", "Russian", "Tapas", "German", "Polish", "Portuguese", "English", "Scandinavian", "Basque", "Czech", "Haute Cuisine"]),
+    ("Middle Eastern, Jewish, and African", ["Middle Eastern", "Mediterranean", "Jewish/Kosher", "Turkish", "African", "Ethiopian", "Moroccan", "Egyptian", "Armenian", "Lebanese", "Iranian"]),
+    ("Other or not listed", ["Other", "Fusion", "Vegan", "Vegetarian", "Australian", "Polynesian", "Not Listed/Not Applicable", ""]),
+]
+CUISINE_NAMES = {"": "Not listed", "Not Listed/Not Applicable": "Not listed", "Juice, Smoothies, Fruit Salads": "Juice, smoothies, and fruit salads", "Asian/Asian Fusion": "Asian fusion", "Nuts/Confectionary": "Nuts and candy", "Jewish/Kosher": "Jewish and kosher",
+                 "Sandwiches/Salads/Mixed Buffet": "Sandwiches, salads, and buffet", "Soups/Salads/Sandwiches": "Soups, salads, and sandwiches", "Bakery Products/Desserts": "Bakeries and desserts", "Hotdogs": "Hot dogs", "Hotdogs/Pretzels": "Hot dogs and pretzels",
+                 "Coffee/Tea": "Coffee and tea", "Bagels/Pretzels": "Bagels and pretzels", "Pancakes/Waffles": "Pancakes and waffles", "Fruits/Vegetables": "Fruits and vegetables", "Frozen Desserts": "Frozen desserts", "Bottled Beverages": "Bottled drinks", "Soul Food": "Soul food", "Haute Cuisine": "Haute cuisine"}
+GRADES = {"A": 0, "B": 1, "C": 2, "Z": 3, "P": 3}      # 3 is grade pending, 4 is no grade yet
+
+
+def shop_name(s):
+    """Business names come in capitals. Keep short ones with no vowels, like BBQ and NYC, and any already in mixed case."""
+    s = " ".join(s.replace("`", "'").split())
+    if s.upper() == s:
+        def word(m):
+            w = m[0]
+            if w in {"II", "III", "IV", "USA", "JFK", "LGA", "IHOP", "NYU", "CUNY", "YMCA", "MOMA", "UN", "TGI", "UES", "UWS", "AMC"} or (len(w) < 4 and not set(w) & set("AEIOUY") and w not in {"MR", "MRS", "MS", "DR", "ST", "LTD", "JR", "SR", "TH", "RD", "ND", "S", "T"}) or (w == "NY"):
+                return w
+            w = w.capitalize()
+            return re.sub(r"^Mc(\w)", lambda k: "Mc" + k[1].upper(), w)
+        s = re.sub(r"[^\W\d_]+", word, s)
+        s = re.sub(r"(?<=\w)'(S|T|Ll|Re|Ve|D|M|N)\b", lambda m: "'" + m[1].lower(), s)
+        s = re.sub(r"(?<=\d)(St|Nd|Rd|Th|ND|RD|TH)\b", lambda m: m[1].lower(), s)
+        s = re.sub(r"(?<=\w )(Of|The|And|At|On|In|By|For)\b(?= \w)", lambda m: m[1].lower(), s)
+    s = re.sub(r",? (LLC|Llc|Inc|INC|Corp|CORP)\.?$", "", s)
+    s = re.sub(r"\b(Nyc|Bbq)\b", lambda m: m[0].upper(), s)
+    return re.sub(r"'", "\u2019", s)
+
+
+def inspections():
+    """Every restaurant in business, with its cuisine and the last grade the Health Department gave it."""
+    places, seen = load("inspected_places.json"), defaultdict(list)
+    for r in rows("inspections.csv"):
+        seen[r["camis"]].append(r)
+    family = {c: i for i, (_, cs) in enumerate(FAMILIES) for c in cs}
+    unknown = {r[0]["cuisine_description"] for r in seen.values()} - set(family)
+    assert not unknown, f"new cuisines to put in FAMILIES: {unknown}"
+    names = {c: CUISINE_NAMES.get(c, c.replace("/", " and ")) for c in family}
+    cuisines = sorted({(names[c], i) for c, i in family.items()})
+    at_c = {n: k for k, (n, _) in enumerate(cuisines)}
+    day = lambda r: r["inspection_date"][:10]
+    short = lambda s: int(s.replace("-", "")[2:])                     # 2026-12-23 becomes 261223
+    out, lost = [], 0
+    for camis, rs in seen.items():
+        r = rs[0]
+        x, y, boro = num(r["longitude"]), num(r["latitude"]), r["boro"]
+        if y < 40:
+            if camis not in places:
+                lost += 1
+                continue
+            (x, y), boro = places[camis]["ll"], places[camis]["boro"]
+        been = [q for q in rs if day(q) > "1901"]
+        graded = [q for q in been if q["grade"]]
+        g, score, when, extra = 4, None, 0, {}
+        if been:
+            last = max(map(day, been))
+            use = max(graded or been, key=day)
+            g, when = GRADES.get(use["grade"], 4), short(day(use))
+            score = int(use["score"]) if use["score"] else None
+            newer = [q for q in been if day(q) > day(use) and q["inspection_type"] == "Cycle Inspection / Initial Inspection" and num(q["score"]) > 13]
+            if g < 4 and newer:                                       # it did badly on a first visit since, so a second one will decide its next grade
+                q = max(newer, key=day)
+                extra = {"n": [int(q["score"]), short(day(q))]}
+            if g == 3 and "Reopening" in use["inspection_type"]:      # the few points from a visit to let it reopen say little
+                score, extra["r"] = None, 1
+            final = [q["action"] for q in been if day(q) == last]
+            if any("losed by" in a for a in final) and not any("re-opened" in a for a in final):
+                extra["x"] = short(last)
+        nth = lambda m: m[0] + ("th" if int(m[0]) % 100 in (11, 12, 13) else {1: "st", 2: "nd", 3: "rd"}.get(int(m[0]) % 10, "th"))
+        street = re.sub(r"\b\d+(?= (Avenue|Street|Road|Drive|Place|Lane|Terrace|Court)\b)", nth, shop_name(" ".join(r["street"].split())))
+        out.append({"n": shop_name(r["dba"]) or "Name not listed", "a": " ".join(f"{r['building'].strip(' 0') and r['building'].strip()} {street}".split()), "x": round(x, 5), "y": round(y, 5),
+                    "b": ["Manhattan", "Brooklyn", "Queens", "Bronx", "Staten Island"].index(boro), "c": at_c[names[r["cuisine_description"]]], "g": g, "s": score, "d": when, "e": extra})
+    out.sort(key=lambda p: (p["n"].lower(), p["a"]))
+    assert lost < .03 * len(seen), lost
+    asof = max(r[0]["record_date"] for r in seen.values())[:10]
+    write("inspections.json", {"families": [n for n, _ in FAMILIES], "cuisines": cuisines, **{k: [p[k] for p in out] for k in "naxybcgsd"}, "e": {i: p["e"] for i, p in enumerate(out) if p["e"]}})
+    tally = Counter(p["g"] for p in out)
+    lettered = sum(tally[k] for k in range(3))
+    top = Counter(cuisines[p["c"]][0] for p in out if cuisines[p["c"]][0] != "Not listed").most_common(6)
+    per = {b: [sum(p["b"] == i and p["g"] == k for p in out) for k in range(5)] for i, b in enumerate(["Manhattan", "Brooklyn", "Queens", "Bronx", "Staten Island"])}
+    return {"n": len(out), "lost": lost, "asof": asof, "grades": [tally[k] for k in range(5)], "a_pct": round(100 * tally[0] / lettered, 1), "unseen": sum(p["d"] == 0 for p in out), "top": top, "per_boro": per}
+
+
 # ---------- the water's edge ----------
 
 # Shoreline the Parks Department owns but the public cannot freely enter: bird islands, the city cemetery, a park still being built, and roadsides.
@@ -2737,7 +2828,7 @@ def streets_plan():
             "landings": len(L["landings"]["features"])}
 
 
-EXTRAS = [enclaves, restaurants, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land]
+EXTRAS = [enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land]
 
 
 def tracts():

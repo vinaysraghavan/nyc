@@ -412,6 +412,27 @@ class DataTest(unittest.TestCase):
             self.assertTrue(in_city(*v["ll"]) and v.get("web", "https://").startswith("http"), v["name"])
             self.assertNotIn("fordamphitheater", v.get("web", ""))                 # its old address now leads to a gambling site
 
+    def test_inspections(self):
+        d, s = load("inspections"), self.s["inspections"]
+        n = len(d["n"])
+        self.assertTrue(all(len(d[k]) == n for k in "axybcgsd"))
+        self.assertEqual((n, sum(s["grades"])), (s["n"], n))
+        self.assertGreater(n, 28000)
+        self.assertLess(s["lost"], .03 * n)
+        self.assertTrue(all(in_city(x, y) for x, y in zip(d["x"], d["y"])))
+        for g, p, when, i in zip(d["g"], d["s"], d["d"], range(n)):
+            self.assertTrue(when == 0 or 80000 < when <= int(s["asof"].replace("-", "")[2:]), when)
+            if when == 0:
+                self.assertEqual((g, p), (4, None))
+        # The letter follows from the points, but for a handful the City has since changed
+        off = sum(p is not None and "ABC"[g] != ("A" if p < 14 else "B" if p < 28 else "C") for g, p in zip(d["g"], d["s"]) if g < 3)
+        self.assertLess(off, 20)
+        self.assertEqual({f for _, f in d["cuisines"]}, set(range(len(d["families"]))))
+        self.assertEqual(len({c for c, _ in d["cuisines"]}), len(d["cuisines"]))
+        names = set(d["n"])
+        self.assertTrue({"McDonald\u2019s", "Starbucks", "Katz\u2019s Delicatessen"} <= names, [x for x in names if "Katz" in x])
+        self.assertGreater(s["a_pct"], 80)
+
     def test_national_parks(self):
         d = load("nps")
         codes = {f["properties"]["code"] for f in d["units"]["features"]}

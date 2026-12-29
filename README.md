@@ -1,6 +1,6 @@
 # Legible City
 
-An interactive atlas of New York City for everyday questions: forty-one maps built from
+An interactive atlas of New York City for everyday questions: forty-two maps built from
 public data, each with a question to guess at, a plain-language finding, and an honest
 list of what it can't tell you.
 
@@ -46,6 +46,7 @@ host, such as GitHub Pages.
 | Where do my power, gas, steam, and water come from? | Power plants, high-voltage lines, gas pipelines, steam plants and the buildings they heat, and the water tunnels back to the Catskills |
 | What art and movies were made here? | Film and TV scenes, the spots behind famous photos, paintings, and album covers, artists' homes and haunts, public art, and art in stations |
 | Where are the city’s most praised places to eat? | About 430 restaurants from the Michelin Guide, the New York Times top 100, North America’s 50 Best, the James Beard awards, and the Eater 38, one list at a time or together |
+| What grades did my local restaurants get? | All 31,000 restaurants from the Health Department’s inspections, colored by grade or kind of food, with a menu of about 90 cuisines |
 | Where can I see a show? | About 250 Broadway and other theaters, concert halls, music clubs, dance and comedy venues, arenas, and outdoor stages, with search by name |
 | Which museums are near me? | About 180 museums colored by what they collect, with the City’s Cultural Institutions Group drawn larger |
 | How close is my library? | Branches colored by library system, over homes more than half a mile from one, with bookstores to switch on |

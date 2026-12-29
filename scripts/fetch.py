@@ -118,6 +118,30 @@ def placed(name, address):
         print(f"  placed {fixed} rows of {name} by address")
 
 
+def inspected_places():
+    """Where the restaurants with no location in the Health Department's file are, from the City's address search. Only a match on both house number and borough counts."""
+    from concurrent.futures import ThreadPoolExecutor
+    path = CACHE / "inspected_places.json"
+    if path.exists() and "--refresh" not in sys.argv:
+        return print("  have inspected_places.json")
+    todo = {}
+    for r in csv.DictReader((CACHE / "inspections.csv").open(newline="")):
+        if float(r["latitude"] or 0) < 40 and r["building"].strip(" 0") and r["street"].strip():
+            todo[r["camis"]] = (r["building"].strip(), " ".join(r["street"].split()), r["boro"], r["zipcode"])
+
+    def look(item):
+        camis, (number, street, boro, code) = item
+        r = requests.get("https://geosearch.planninglabs.nyc/v2/search", params={"text": f"{number} {street}, {boro if boro != '0' else ''} {code}", "size": 1}, headers=HEADERS, timeout=60)
+        f = (r.json().get("features") or [None])[0] if r.ok else None
+        p = f and f["properties"]
+        if f and p.get("housenumber", "").replace("-", "") == number.replace("-", "") and boro in ("0", p.get("borough")):
+            return camis, {"ll": f["geometry"]["coordinates"], "boro": p["borough"], "found": p["label"]}
+    with ThreadPoolExecutor(4) as pool:
+        out = dict(x for x in pool.map(look, todo.items()) if x)
+    path.write_text(json.dumps(out, indent=1))
+    print(f"  got  inspected_places.json  {len(out)} of {len(todo)} placed")
+
+
 def precinct_places():
     """Each precinct station's address, from the NYPD's list, placed on the map by the City's address search."""
     import html, re
@@ -462,6 +486,10 @@ def main():
         where="facgroup in ('SCHOOLS (K-12)','HIGHER EDUCATION')")
     get("colleges.json", NCES + "Postsecondary_School_Locations/EDGE_GEOCODE_POSTSECONDARYSCH_2526/MapServer/0/query", where=f"CNTY IN ({FIVE})", returnGeometry="false", f="json", outFields="UNITID,NAME,STREET,LAT,LON")
     get("colleges.zip", "https://nces.ed.gov/ipeds/datacenter/data/HD2024.zip")
+    # Every inspection of every restaurant in business, one row for each violation. The violations are left out, so most rows repeat.
+    get("inspections.csv", NYC + "43nn-pn8j.csv", limit=1000000, group="camis,dba,boro,building,street,zipcode,cuisine_description,inspection_date,action,score,grade,inspection_type,latitude,longitude,bin",
+        select="camis,dba,boro,building,street,zipcode,cuisine_description,inspection_date,action,score,grade,inspection_type,latitude,longitude,bin,max(record_date) as record_date", order="camis,inspection_date")
+    inspected_places()
     # Michelin Guide restaurants with addresses, collected monthly by a volunteer project. This year's stars are in scripts/restaurants/awards.csv.
     get("michelin.csv", "https://raw.githubusercontent.com/ngshiheng/michelin-my-maps/main/data/michelin_my_maps.csv")
     get("nycha.geojson", NYC + "phvi-damg.geojson", limit=1000)

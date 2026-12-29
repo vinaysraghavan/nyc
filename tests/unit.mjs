@@ -5,6 +5,7 @@ import { collections, layers, topics } from '../js/layers/index.js';
 import { nearest, far } from '../js/layers/streets-plan/shared.js';
 import { meaning } from '../js/layers/zoning.js';
 import { kinds } from '../js/layers/land.js';
+import { day, record } from '../js/layers/inspections.js';
 import { colors as park } from '../js/layers/parks.js';
 import { colors as shore } from '../js/layers/waterfront.js';
 import { label, named } from '../js/layers/represent.js';
@@ -52,6 +53,11 @@ t('map and collection ids do not clash', new Set([...layers, ...collections].map
 const street = { geometry: { type: 'LineString', coordinates: [[-74, 40.7], [-73.9, 40.7]] } }, off = nearest([street], [-73.95, 40.701]);
 t('nearest measures to the middle of a line', Math.abs(off.m - 111.2) < 1 && off.f === street, off.m);
 t('nearest stops at the end of a line', Math.abs(nearest([street], [-73.89, 40.7]).m - 843) < 5, nearest([street], [-73.89, 40.7]).m);
+eq('packed dates are spelled out', [day(261223), day(90105)], ['December 23, 2026', 'January 5, 2009']);
+{
+  const d = { g: [0, 4, 3, 4], s: [12, null, null, 30], d: [251020, 0, 260704, 260105], e: { 0: { n: [27, 261118] }, 2: { r: 1 } } };
+  eq('inspection records in words', [0, 1, 2, 3].map(i => record(d, i)), ['Grade A, 12 points on October 20, 2025. Scored 27 points on a first visit on November 18, 2026. A second visit decides its next grade.', 'Has applied for a permit. Not inspected yet.', 'Grade pending since it was allowed to reopen on July 4, 2026.', 'Inspected January 5, 2026, but not graded yet.']);
+}
 eq('distances are worded loosely', [30, 200, 1000].map(far), ['less than a block', 'about 700 feet', 'about 0.6 miles']);
 
 // Category colors must stay distinct for everyone, including with red-green color blindness (Machado et al. 2009).
