@@ -93,7 +93,7 @@ export default {
     'The James Beard list has only restaurants that won in 2026, and every New York City winner of America’s Classics that is still open.',
   ],
   sources: () => [
-    { name: 'The 100 Best Restaurants in New York City, The New York Times', url: 'https://www.nytimes.com/', when: 'May 2026' },
+    { name: 'The 100 Best Restaurants in New York City, The New York Times', url: 'https://www.nytimes.com/interactive/2026/dining/best-nyc-restaurants.html', when: 'May 2026' },
     { name: 'Michelin stars and Bib Gourmands, as reported by Eater New York and Around the Glass', url: 'https://www.aroundtheglass.com/world/michelin-star-restaurants-new-york', when: 'December 2026' },
     { name: 'Michelin restaurant addresses, prices, and recommendations, collected by Jerry Ng', url: 'https://github.com/ngshiheng/michelin-my-maps', when: 'December 2, 2026' },
     { name: 'North America’s 50 Best Restaurants', url: 'https://www.theworlds50best.com/stories/News/north-americas-50-best-restaurants-2026-1-50-list.html', when: 'May 2026' },

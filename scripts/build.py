@@ -1313,7 +1313,7 @@ def restaurants():
     star, nyt = [x for x in out if x.get("michelin", 0) > 0], [x for x in out if "nyt" in x]
     outside = lambda xs: sum(x["boro"] != "Manhattan" for x in xs)
     return {"n": len(out), "starred": len(star), "starred_outside": outside(star), "bib": sum(x.get("michelin") == 0 for x in out), "nyt_outside": outside(nyt),
-            "nyt_starred": sum(x.get("michelin", 0) > 0 for x in nyt), "nyt_no_michelin": sum("michelin" not in x for x in nyt), "several": sum(x["lists"] > 1 for x in out)}
+            "nyt_starred": sum(x.get("michelin", 0) > 0 for x in nyt), "nyt_no_michelin": sum("michelin" not in x and eat_key(x["name"]) not in guide for x in nyt), "several": sum(x["lists"] > 1 for x in out)}
 
 
 def metres_between(a, b):
