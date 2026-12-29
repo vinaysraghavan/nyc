@@ -35,8 +35,11 @@ for (const theme of ['light', 'dark']) for (const l of layers.filter(l => collec
     layer: s => { if (!sources[s.source]) throw new Error(`no source ${s.source}`); if (drawn[s.id]) throw new Error(`layer ${s.id} twice`); for (const [k, v] of Object.entries({ ...s.paint, ...s.layout })) zoomOk(s.id, k, v); drawn[s.id] = { ...s, paint: { ...s.paint } }; },
     paint: (i, p) => { for (const [k, v] of Object.entries(p)) map.setPaintProperty(i, k, v); }, hover: (ls, f) => hovers.push([ls, f]), hatch: () => 'hatch', pick: () => null };
   ctx.geojson('nta', nta);
+  const sets = {}, tiles = ctx.tiles; ctx.tiles = (i, name, z, have) => { sets[i] = z; return tiles.call(ctx, i, name, z, have); };
   try {
     const d = await l.load(ctx); ctx.mounted = true; l.mount(ctx, d);
+    // A map drawn only from tiles is blank when zoomed out past the first set, which a phone does to fit the whole city.
+    if (Object.keys(sets).length && Object.keys(sources).every(i => i === 'nta' || i in sets)) t(`${id} has something to show at its farthest zoom`, Math.min(...Object.values(sets)) <= (l.limits?.minZoom ?? 8), JSON.stringify(sets));
     const states = [{}];
     for (const c of l.controls || []) for (const v of c.options?.map(o => o.value) || (c.type === 'toggle' ? [true, false] : c.id === 'only' ? [0, 1, 2, null] : [])) states.push({ [c.id]: v });
     for (const v of l.views || []) states.push(v.state || {});

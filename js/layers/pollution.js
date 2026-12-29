@@ -160,7 +160,7 @@ export default {
   sources: s => [
     { name: 'New York City Community Air Survey, Department of Health and Mental Hygiene', url: 'https://data.cityofnewyork.us/d/q68s-8qxv', when: `December ${s.pollution.last - 1} to December ${s.pollution.last}, and every year from ${s.pollution.first}` },
     { name: 'Environmental Remediation Sites, Department of Environmental Conservation', url: 'https://data.ny.gov/d/c6ci-rzpg', when: `December 2026. ${fmt.int(s.pollution.sites)} sites in the city` },
-    { name: 'Waterbody Inventory and Priority Waterbodies List, Department of Environmental Conservation', url: 'https://dec.ny.gov/environmental-protection/water/water-quality/waterbody-inventory-priority-waterbodies-list', when: 'Last full review, 2022' },
+    { name: 'Waterbody Inventory and Priority Waterbodies List, Department of Environmental Conservation', url: 'https://dec.ny.gov/nature/waterbodies/watersheds/management/assessment', when: 'Last full review, 2022' },
     { name: 'Citywide outfalls, Department of Environmental Protection', url: 'https://data.cityofnewyork.us/d/8rjn-kpsh', when: `${fmt.int(s.pollution.outfalls)} combined sewer outfalls` },
     { name: 'Superfund National Priorities List site boundaries, Environmental Protection Agency', url: 'https://www.epa.gov/superfund/search-superfund-sites-where-you-live' },
   ],

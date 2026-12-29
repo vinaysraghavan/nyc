@@ -25,6 +25,7 @@ export const sides = (l, r) => l && r ? `${ft(l)} and ${ft(r)}` : l || r ? `${ft
 export default {
   id: 'streets', icon: 'road', topic: 'moving',
   question: 'How is my street shared?', form: 'Every street’s width, sidewalks, bike lanes, and bus lanes', placeZoom: 17,
+  limits: { minZoom: 9 },       // the street tiles start here: any farther out, as on a phone, the map would be blank
   controls: [{ id: 'show', type: 'segmented', label: 'Show', default: 'width', options: SHOW }],
   load: ctx => ctx.data('streets'),
   guess: (d, s) => { const v = s.streets.road_pct; return { prompt: 'On a typical street, how much of the space between the buildings is roadway, and not sidewalk?', options: ['About a third', 'About half', 'About two thirds', 'Nearly all'], answer: v < 42 ? 0 : v < 57 ? 1 : v < 80 ? 2 : 3 }; },

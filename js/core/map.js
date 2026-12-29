@@ -22,6 +22,7 @@ function tune(style, dark) {
   style.layers = style.layers.filter(l => !/shield|highway_name_motorway|boundary|country|ne2|airport/.test(l.id));
   for (const l of style.layers) {
     if (l.id === 'background') l.paint = { 'background-color': dark ? '#1d2024' : '#f1f2f3' };
+    if (JSON.stringify(l.layout?.['icon-image'] || '').includes('circle-11')) delete l.layout['icon-image'];      // an icon the style asks for but does not have
     if (l.id === 'water') l.paint = { ...l.paint, 'fill-color': dark ? '#0d0f12' : '#d3dbe2' };
     if (l.paint?.['fill-pattern']) l.paint = { 'fill-color': dark ? '#20252a' : '#e9edea' };
     if (dark && /^(transportation|aeroway)$/.test(l['source-layer']) && l.type !== 'symbol') l.paint = { ...l.paint, [`${l.type}-color`]: '#34393f' };
@@ -35,7 +36,7 @@ function tune(style, dark) {
 
 export async function loadStyle(dark) {
   try {
-    const r = await fetch(STYLE[dark ? 'dark' : 'light']);
+    const r = await fetch(STYLE[dark ? 'dark' : 'light'], { signal: AbortSignal.timeout(10000) });      // a stalled server must not hold up our own maps
     if (!r.ok) throw 0;
     return tune(await r.json(), dark);
   } catch {   // offline: data layers still work on a plain background
@@ -45,7 +46,7 @@ export async function loadStyle(dark) {
 
 /** How far a visitor can wander. A map whose subject lies beyond the city can set its own `limits`. */
 const LIMITS = { bounds: [[-75.1, 40.1], [-72.9, 41.3]], minZoom: 8 };
-export function setLimits(map, { bounds, minZoom } = LIMITS) { map.setMaxBounds(bounds); map.setMinZoom(minZoom); }
+export function setLimits(map, { bounds = LIMITS.bounds, minZoom = LIMITS.minZoom } = {}) { map.setMaxBounds(bounds); map.setMinZoom(minZoom); }
 
 export function createMap(container, style) {
   const map = new gl.Map({

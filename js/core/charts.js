@@ -43,26 +43,6 @@ export function columns(title, values, { label, fmt, at, upTo, ticks, onpick }) 
     ticks.map(i => h('text', { x: i === 0 ? 0 : (i + .5) * bw, y: base + 17, 'text-anchor': i === 0 ? 'start' : i === values.length - 1 ? 'end' : 'middle' }, label(i))));
 }
 
-/** Scatterplot with nearest-point hover. pts: {x, y, name, color, on} */
-export function scatter(title, pts, { xLabel, yLabel, xFmt, yFmt, xTicks, yTicks, onpick }) {
-  const H = 270, L = 44, B = 40, xm = Math.max(...pts.map(p => p.x)) * 1.03, ym = Math.max(...pts.map(p => p.y)) * 1.05;
-  const X = v => L + v / xm * (W - L - 6), Y = v => H - B - v / ym * (H - B - 22);
-  const ring = h('circle', { r: 7, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2, visibility: 'hidden' });
-  const svgBox = frame(title, H,
-    yTicks.filter(t => t <= ym).map(t => h('g', {}, h('line', { x1: L, x2: W, y1: Y(t), y2: Y(t), stroke: 'var(--line)' }), h('text', { x: L - 6, y: Y(t) + 4, 'text-anchor': 'end' }, yFmt(t)))),
-    xTicks.filter(t => t <= xm).map(t => h('text', { x: X(t), y: H - B + 16, 'text-anchor': 'middle' }, xFmt(t))),
-    h('text', { x: 0, y: 10 }, yLabel), h('text', { x: W, y: H - 4, 'text-anchor': 'end' }, xLabel),
-    pts.map(p => h('circle', { cx: X(p.x), cy: Y(p.y), r: p.on ? 7 : 4.5, fill: p.color, stroke: p.on ? 'var(--ink)' : 'var(--surface)', 'stroke-width': p.on ? 2.5 : 1 })),
-    ring, h('rect', { x: L, y: 0, width: W - L, height: H - B, fill: 'transparent', style: 'cursor:pointer',
-      onpointermove: e => { const p = near(e); ring.setAttribute('cx', X(p.x)); ring.setAttribute('cy', Y(p.y)); ring.setAttribute('visibility', 'visible'); tip.show(e, { title: p.name, sub: `${xFmt(p.x)} · ${yFmt(p.y)} ${yLabel.toLowerCase()}` }); },
-      onpointerleave: () => { ring.setAttribute('visibility', 'hidden'); tip.hide(); }, onclick: e => onpick?.(near(e)) }));
-  const near = e => {
-    const r = svgBox.querySelector('svg').getBoundingClientRect(), k = W / r.width, mx = (e.clientX - r.left) * k, my = (e.clientY - r.top) * k;
-    return pts.reduce((a, b) => Math.hypot(X(a.x) - mx, Y(a.y) - my) <= Math.hypot(X(b.x) - mx, Y(b.y) - my) ? a : b);
-  };
-  return svgBox;
-}
-
 /** Lines over years, labeled at their ends. series: {label, values, color}. The scale starts at zero. */
 export function lines(title, xs, series, fmt) {
   const H = 168, top = 12, base = 138, L = 2, R = 82, max = Math.max(...series.flatMap(s => s.values)) * 1.12;

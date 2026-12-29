@@ -412,6 +412,17 @@ class DataTest(unittest.TestCase):
             self.assertTrue(in_city(*v["ll"]) and v.get("web", "https://").startswith("http"), v["name"])
             self.assertNotIn("fordamphitheater", v.get("web", ""))                 # its old address now leads to a gambling site
 
+    def test_every_module_is_preloaded(self):
+        root = DATA.parent
+        seen, queue = set(), [root / "js/app.js"]
+        while queue:
+            f = queue.pop().resolve()
+            if f not in seen:
+                seen.add(f)
+                queue += [f.parent / m for m in re.findall(r"""(?:from |import\()'(\.[^']+)'""", f.read_text())]
+        listed = re.findall(r'<link rel="modulepreload" href="([^"]+)">', (root / "index.html").read_text())
+        self.assertEqual(sorted(listed), sorted(str(f.relative_to(root.resolve())) for f in seen), "update the modulepreload list in index.html")
+
     def test_inspections(self):
         d, s = load("inspections"), self.s["inspections"]
         n = len(d["n"])

@@ -1,5 +1,5 @@
 import { categories } from '../core/colors.js';
-import { contains, fmt, h } from '../core/util.js';
+import { contains, h } from '../core/util.js';
 import { keys } from '../core/legend.js';
 
 const BOROUGH = ['', 'Manhattan', 'Bronx', 'Brooklyn', 'Queens', 'Staten Island'];

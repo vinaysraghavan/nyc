@@ -1,11 +1,14 @@
 import { collections, layers, topics } from './layers/index.js';
 import { icon as drawing } from './core/icons.js';
-import { createMap, loadStyle, LayerContext, HOME, pin, setLimits } from './core/map.js';
 import { h, contains, parseHash, toHash, toCSV, fmt } from './core/util.js';
 import { data } from './core/data.js';
 import { tip } from './core/tip.js';
 import { renderProfile } from './core/profile.js';
 import { renderCollection } from './core/collection.js';
+
+// The map engine is most of the download, so the list of maps appears without waiting for it.
+const engine = import('./core/map.js');
+let createMap, loadStyle, LayerContext, HOME, pin, setLimits;
 
 const $ = id => document.getElementById(id);
 const byId = Object.fromEntries(layers.map(l => [l.id, l]));
@@ -24,6 +27,7 @@ const ntaAt = ll => ntas.features.find(f => contains(f.geometry, ll)) || null;
 
 // ---------- address bar: every view is a link ----------
 let ready = false;                 // until the incoming link is read, never overwrite it
+let early;                         // what the panel shows while the map engine loads: a map or page id, or null for the list
 function saveHash() {
   if (!ready) return;
   const s = { map: current?.id || page?.id };
@@ -40,12 +44,20 @@ const flyTo = v => map.flyTo({ ...v, duration: glide() });
 const flyToAll = box => map.fitBounds(box, { padding: phone.matches ? 40 : 90, maxZoom: 14.5, duration: glide() });
 
 // ---------- switching maps ----------
+/** Fill the panel from the address before there is a map to draw on. */
+function preview() {
+  const { map: id } = parseHash(location.hash), to = moved[id]?.({ map: id }).map || id;
+  early = byId[to] || groups[to] ? to : null; ++token;
+  if (byId[to]) renderPanel(byId[to], null); else if (groups[to]) renderPage(groups[to], token); else renderIndex();
+}
 async function activate(id, given = {}, { keepView = false } = {}) {
+  if (!ready) { history.replaceState(null, '', id ? `#map=${id}` : location.pathname + location.search); return preview(); }      // a click before the map is ready waits its turn
+  const shown = early; early = undefined;
   const mine = ++token, layer = byId[id], closeUp = current?.camera?.zoom > 12;
   stopPlaying(); ctx?.dispose(); ctx = null; loaded = null; current = layer || null; page = layer ? null : groups[id] || null;
   tip.hide(); status(''); setLimits(map, layer?.limits);
   if (closeUp && !layer?.camera && !keepView && !place) flyTo({ center: [-73.977, 40.706], zoom: homeZoom, pitch: 0, bearing: 0 });
-  if (!layer) { if (page) renderPage(page, mine); else renderIndex(); drawOutline(); renderPlace(); saveHash(); return; }
+  if (!layer) { if (shown === null && !page) { /* already on screen: leave the visitor's place in it alone */ } else if (page) renderPage(page, mine); else renderIndex(); drawOutline(); renderPlace(); saveHash(); return; }
   const state = Object.fromEntries((layer.controls || []).map(c => [c.id, c.id in given ? parse(c, given[c.id]) : c.default]));
   renderPanel(layer, null);
   const next = new LayerContext(map, { def: layer, state, summary, ntas, theme: theme(), data, status, set, refresh, flyTo, flyToAll, updatePlace: () => { if (place) renderPlace(); } });
@@ -124,7 +136,8 @@ function renderIndex() {
   renderSign([h('h1', {}, 'Legible City'), h('p', {}, 'New York, explained in maps you can question.')]);
   $('body').replaceChildren(...collections.map(c => h('a', { class: 'card', c: c.color, ...go(c.id) }, h('small', {}, 'New'), h('b', {}, c.title), h('span', {}, c.card))),
     ...topics.flatMap(t => [h('h2', {}, t.name), mapList(t.id, t.color)]),
-    h('h2', {}, 'About'), h('p', { class: 'dim' }, `Built from public data, last updated ${new Date(summary.built + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}. Not affiliated with the City of New York or the MTA. Addresses you search are sent to the city’s GeoSearch service and are not stored here.`));
+    h('h2', {}, 'About'), h('p', { class: 'dim' }, 'Built from public data', h('span', { id: 'built' }), '. Not affiliated with the City of New York or the MTA. Addresses you search are sent to the city’s GeoSearch service and are not stored here.'));
+  data('summary').then(s => { if ($('built')) $('built').textContent = `, last updated ${new Date(s.built + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`; }, () => {});
   $('body').scrollTop = 0;
 }
 
@@ -402,13 +415,16 @@ function bindSheet() {
 
 async function start() {
   document.documentElement.toggleAttribute('data-dark', theme() === 'dark');
+  let open = preview;      // until there is a map, a followed link only changes the panel
+  addEventListener('hashchange', () => { open(); });
+  preview();
   let style;
-  [ntas, summary, style] = await Promise.all([data('nta'), data('summary'), loadStyle(theme() === 'dark')]);
+  [ntas, summary, style] = await Promise.all([data('nta'), data('summary'), engine.then(m => { ({ createMap, loadStyle, LayerContext, HOME, pin, setLimits } = m); return loadStyle(theme() === 'dark'); })]);
   map = createMap('map', style);
   await new Promise(r => map.once('style.load', r));
   bindPointer(); bindSearch(); bindTools(); bindSheet();
   dark.addEventListener('change', () => { if (!document.documentElement.dataset.theme) retheme(); });
-  const open = async () => {
+  open = async () => {
     let s = parseHash(location.hash); ready = true;
     if (moved[s.map]) s = moved[s.map](s);
     const v = s.view?.split(',').map(Number);
@@ -419,9 +435,9 @@ async function start() {
     await activate(s.map, s, { keepView: ok });
     if (at?.length === 2 && at.every(Number.isFinite)) { setPlace(at, null, false); if (vs) { compare = vs; afterPlace(); } }
   };
-  addEventListener('hashchange', () => { open(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('table-dialog').open && document.activeElement !== $('find') && place) clearPlace(); });
   await open();
+  if ($('find').value) $('find').dispatchEvent(new Event('input'));      // typed while the map was loading
   // Small hook so tests and the console can drive the real app.
   window.atlas = { map, layers, activate, set, setPlace, clearPlace, get ctx() { return ctx; }, get data() { return loaded; }, get place() { return place; } };
 }

@@ -4,11 +4,74 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Legible City: an interactive atlas of New York</title>
-<meta name="description" content="Twenty interactive maps that answer everyday questions about New York City, built from public data.">
+<meta name="description" content="Interactive maps that answer everyday questions about New York City, built from public data.">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='16' fill='%23111'/><path d='M11 7h4v14h7v4H11z' fill='%23fff'/></svg>">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="css/style.css">
+<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
+<!-- Every module, so the browser fetches them together instead of finding them one by one. tests/test_data.py checks the list. -->
+<link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="js/layers/index.js">
+<link rel="modulepreload" href="js/core/icons.js">
+<link rel="modulepreload" href="js/core/util.js">
+<link rel="modulepreload" href="js/core/data.js">
+<link rel="modulepreload" href="js/core/tip.js">
+<link rel="modulepreload" href="js/core/profile.js">
+<link rel="modulepreload" href="js/core/collection.js">
+<link rel="modulepreload" href="js/layers/neighborhoods.js">
+<link rel="modulepreload" href="js/layers/people.js">
+<link rel="modulepreload" href="js/layers/enclaves.js">
+<link rel="modulepreload" href="js/layers/street-trees.js">
+<link rel="modulepreload" href="js/layers/parks.js">
+<link rel="modulepreload" href="js/layers/evacuation.js">
+<link rel="modulepreload" href="js/layers/pulse.js">
+<link rel="modulepreload" href="js/layers/trips.js">
+<link rel="modulepreload" href="js/layers/crashes.js">
+<link rel="modulepreload" href="js/layers/bikes.js">
+<link rel="modulepreload" href="js/layers/skyline.js">
+<link rel="modulepreload" href="js/layers/age.js">
+<link rel="modulepreload" href="js/layers/randel.js">
+<link rel="modulepreload" href="js/layers/zoning.js">
+<link rel="modulepreload" href="js/layers/complaints.js">
+<link rel="modulepreload" href="js/layers/lead.js">
+<link rel="modulepreload" href="js/layers/housing.js">
+<link rel="modulepreload" href="js/layers/bus-speed.js">
+<link rel="modulepreload" href="js/layers/restrooms.js">
+<link rel="modulepreload" href="js/layers/school-finder.js">
+<link rel="modulepreload" href="js/layers/groceries.js">
+<link rel="modulepreload" href="js/layers/libraries.js">
+<link rel="modulepreload" href="js/layers/votes.js">
+<link rel="modulepreload" href="js/layers/safety.js">
+<link rel="modulepreload" href="js/layers/pollution.js">
+<link rel="modulepreload" href="js/layers/museums.js">
+<link rel="modulepreload" href="js/layers/utilities.js">
+<link rel="modulepreload" href="js/layers/art.js">
+<link rel="modulepreload" href="js/layers/venues.js">
+<link rel="modulepreload" href="js/layers/restaurants.js">
+<link rel="modulepreload" href="js/layers/streets.js">
+<link rel="modulepreload" href="js/layers/represent.js">
+<link rel="modulepreload" href="js/layers/land.js">
+<link rel="modulepreload" href="js/layers/inspections.js">
+<link rel="modulepreload" href="js/layers/waterfront.js">
+<link rel="modulepreload" href="js/layers/streets-plan/index.js">
+<link rel="modulepreload" href="js/core/charts.js">
+<link rel="modulepreload" href="js/core/metrics.js">
+<link rel="modulepreload" href="js/core/colors.js">
+<link rel="modulepreload" href="js/core/legend.js">
+<link rel="modulepreload" href="js/layers/areas.js">
+<link rel="modulepreload" href="js/layers/park-sites.js">
+<link rel="modulepreload" href="js/layers/streets-plan/shared.js">
+<link rel="modulepreload" href="js/layers/buildings.js">
+<link rel="modulepreload" href="js/layers/streets-plan/danger.js">
+<link rel="modulepreload" href="js/layers/streets-plan/buses.js">
+<link rel="modulepreload" href="js/layers/streets-plan/cycling.js">
+<link rel="modulepreload" href="js/layers/streets-plan/schools.js">
+<link rel="modulepreload" href="js/layers/streets-plan/freight.js">
+<link rel="modulepreload" href="js/layers/streets-plan/priority.js">
+<link rel="modulepreload" href="js/layers/streets-plan/overlap.js">
+<link rel="modulepreload" href="js/core/map.js">
+<link rel="modulepreload" href="vendor/maplibre-gl.mjs">
 <script>try{const t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
 </head>
 <body>

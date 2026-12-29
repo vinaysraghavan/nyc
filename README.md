@@ -102,8 +102,8 @@ on the pages they cite. City comparisons, the injury line chart, and the list of
 pictures or lists in the report. They were entered by hand, so compare them by eye if the plan is revised. `scripts/build.py` skips these maps if the first command has not been run.
 
 Set the period at the top of `scripts/fetch.py` first. Raw downloads (about 1.2 GB) stay in
-`.cache/`, which git ignores. The finished files in `data/` total about 86 MB, of which 35 MB is one dot for every resident, 20 MB is the
-outline of every building and 6 MB is every tree, loaded only where someone zooms in. Numbers in the
+`.cache/`, which git ignores. The finished files in `data/` total about 110 MB, of which 35 MB is one dot for every resident, 20 MB is the
+outline of every building, and 7 MB is every tree, loaded only where someone zooms in. Numbers in the
 site's text are computed from the same files, so they update too. Re-read the "Places to
 look" notes after a refresh, because those are written by hand.
 
@@ -130,6 +130,7 @@ That covers the data, the logic, and every Streets Plan map in every setting, wi
 - **OpenFreeMap**: background map and building shapes. Without it, data still draws on a plain background, except the map of building heights.
 - **NYC GeoSearch**: receives the text typed into address search.
 - **Citi Bike (Lyft)**: live station feed, the bike map only.
+- **Museum of the City of New York**: pictures of the 1811 survey, the *before the grid* map only.
 
 ## Credits
 
