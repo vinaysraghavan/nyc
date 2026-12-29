@@ -4,7 +4,7 @@ import { keys, ramp } from '../core/legend.js';
 import { bars } from '../core/charts.js';
 
 const EDGE = ['interpolate', ['linear'], ['zoom'], 9, .6, 14, 2];                  // boundary lines
-const M = 3.28084, TILT = 3;                    // feet in a metre; how much 3D exaggerates height
+const M = 3.28084, TILT = 5;                    // feet in a metre; how much 3D exaggerates height
 // Plain names for the State Museum's codes. Meanings come from the museum's legend and the USGS copies of both maps.
 export const surface = {
   t: 'Glacial till, a mix of clay, sand, and boulders left under an ice sheet', og: 'Sand and gravel washed out by melting ice', k: 'Sand and gravel piled up against melting ice', tm: 'Moraine, the ridge of rubble left where the ice sheet stopped', bi: 'Barrier island sand, built by waves', ls: 'Sand from the bed or shore of an ancient lake', ld: 'Gravel and sand from an ancient lake delta', pm: 'Marsh: peat, silt, and sand', af: 'Artificial fill, land made or raised by people', r: 'Bedrock, at or within about three feet of the surface' };
