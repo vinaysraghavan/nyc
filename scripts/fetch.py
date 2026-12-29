@@ -5,7 +5,7 @@
 
 No API keys needed. Change the PERIOD constants to move the site to newer data.
 """
-import datetime as dt, io, json, pathlib, shutil, subprocess, sys, time, zipfile
+import csv, datetime as dt, io, json, pathlib, re, shutil, subprocess, sys, time, zipfile
 import requests
 
 YEAR_START, YEAR_END = "2025-12-01", "2026-12-01"   # crashes, 311: twelve full months
@@ -179,6 +179,23 @@ class Remote(io.RawIOBase):
         buf[:end - self.at] = r.content
         self.at = end
         return len(r.content)
+
+
+def get_art_places():
+    """Find each street address in the hand-picked list of art places. Rows that already give a position are left alone."""
+    path = CACHE / "art_places.json"
+    rows = [r["at"] for r in csv.DictReader((CACHE.parent / "scripts/art_places.csv").open(), delimiter="|", quoting=csv.QUOTE_NONE)]
+    todo = [a for a in rows if not re.fullmatch(r"[-\d.]+,[-\d.]+", a)]
+    have = json.loads(path.read_text()) if path.exists() and "--refresh" not in sys.argv else {}
+    for a in todo:
+        if a not in have:
+            r = requests.get("https://geosearch.planninglabs.nyc/v2/search", params={"text": a, "size": 1}, headers=HEADERS, timeout=60)
+            r.raise_for_status()
+            hit = r.json()["features"][0]
+            have[a] = {"label": hit["properties"]["label"], "ll": hit["geometry"]["coordinates"]}
+            time.sleep(.2)
+    path.write_text(json.dumps(have, indent=1))
+    print(f"  art  {len(todo)} addresses")
 
 
 def get_canopy_trees():
@@ -366,6 +383,14 @@ def main():
         get(file, "https://geosearch.planninglabs.nyc/v2/search", text=address, size=1)
     get("steam_buildings.json", NYC + "5zyy-y8am.json", limit=20000, select="property_id,property_name,address_1,report_year,year_ending,district_steam_use_kbtu,property_gfa_calculated,latitude,longitude",
         where="district_steam_use_kbtu not in ('Not Available','0')", order="property_id")
+    # art
+    get("art_outdoor.json", NYC + "2pg3-gcaa.json", limit=5000)
+    get("art_transit.json", NYS + "4y8j-9pkd.json", limit=5000)
+    get("rail_stations.json", NYS + "wxmd-5cpm.json", limit=1000)
+    get("film_locations.xml", "https://data.cityofnewyork.us/api/views/qb3k-n8mm/files/m5Hfppz7O56-Rq4pMkLBVgzeb6GUjRoGQHwOWZ0Rebo")
+    get("masterpieces.json", "https://query.wikidata.org/sparql", query=(CACHE.parent / "scripts/queries/masterpieces.rq").read_text(), format="json")
+    get_art_places()
+
     # pollution: modeled air quality, contaminated land, water quality, and Superfund sites
     blob = requests.get("https://data.cityofnewyork.us/api/views/q68s-8qxv.json", headers=HEADERS, timeout=60).json()["blobId"]
     get("nyccas.zip", f"https://data.cityofnewyork.us/api/views/q68s-8qxv/files/{blob}", filename="nyccas.zip")

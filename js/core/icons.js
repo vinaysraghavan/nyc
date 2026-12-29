@@ -28,6 +28,7 @@ export const icons = {
   cap: [P('M2 9l10-5 10 5-10 5ZM6 11v5c3 2.5 9 2.5 12 0v-5M22 9v6')],
   cart: [P('M2.5 4h2.6l2.3 11h10.7l2-8H6.2'), C(9, 19, 1.4), C(17, 19, 1.4)],
   smoke: [P('M3 21V12l5 3v-3l5 3V8h4v13ZM2 21h20M15 5.5a2 2 0 0 1 3-1.7A2.5 2.5 0 0 1 22 5'), C(13.2, 4.2, 1.2)],   // a factory with smoke drifting from its stack
+  palette: [P('M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 2-.9 2-1.9 0-1.6-1.2-2.1-.4-3.3.7-1 1.9-.8 3.2-.8 2.3 0 3.7-1.3 3.7-3.5C20.5 6.7 16.7 3.5 12 3.5Z'), C(8, 11, .6), C(11, 7.5, .6), C(15.5, 8.5, .6)],   // a painter's palette
   plug: [P('M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0ZM12 17v4')],   // an electric plug
   scroll: [P('M6 4h11a3 3 0 0 1 0 6H8'), P('M6 4a3 3 0 0 0 0 6v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V10'), P('M10 14h6M10 17h4')],   // an old rolled map
   frame: [R(3, 4, 18, 16, 1.5), P('M3 16l5-5 4 4 3-3 6 6'), C(15.5, 8.5, 1.5)],   // a framed picture

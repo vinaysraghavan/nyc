@@ -18,6 +18,7 @@
     .venv/bin/python scripts/build.py safety     # only the police and fire map
     .venv/bin/python scripts/build.py pollution  # only the pollution map
     .venv/bin/python scripts/build.py utilities  # only the utilities map
+    .venv/bin/python scripts/build.py art        # only the art map
     .venv/bin/python scripts/build.py neighborhoods  # only the neighborhood measures
     .venv/bin/python scripts/build.py restrooms  # only public restrooms
     .venv/bin/python scripts/build.py districts  # only political districts
@@ -29,6 +30,7 @@ so text and maps cannot drift apart.
 import csv, datetime as dt, html, io, json, math, pathlib, re, shutil, sys, warnings, zipfile
 from collections import Counter, defaultdict
 from itertools import islice
+from xml.etree import ElementTree
 
 import h3
 import numpy as np
@@ -1379,7 +1381,7 @@ def utilities():
         if r["year_ending"][:4] != year or "latitude" not in r:
             continue
         use, sqft = float(r["district_steam_use_kbtu"]), num(r.get("property_gfa_calculated")) or 0
-        ll = pt(r["longitude"], r["latitude"])
+        ll = pt(r["longitude"].strip(", "), r["latitude"].strip(", "))
         if ll[1] > 40.796 or not -74.02 < ll[0] < -73.94:
             elsewhere += 1                            # a campus or a housing complex with a boiler plant of its own, not Con Edison's system
         elif not sqft or use / sqft > STEAM_KBTU_PER_SQFT:
@@ -1397,6 +1399,129 @@ def utilities():
             "lines": len(lines), "under_pct": round(100 * sum(shape(f["geometry"]).intersection(city).length for f in lines if f["properties"]["under"]) / sum(shape(f["geometry"]).intersection(city).length for f in lines)),
             "subs": len(subs), "pipes": len(pipes), "steam_users": len(users), "steam_year": int(year), "steam_elsewhere": elsewhere, "steam_odd": odd, "reservoirs": sum("Reservoir" in f["properties"]["name"] for f in reservoirs),
             "west_bg": round(sum(f["properties"]["bg"] for f in reservoirs if f["properties"]["west"]))}
+
+
+# ---------- art ----------
+FILM_YEARS = {"Dog Day Afternoon": 1975, "Godzilla": 1998, "Midnight Cowboy": 1969, "My Dinner with André": 1981}      # misprints in the City's list
+FILM_NAMES = {"BIG": "Big", "LUV": "Luv", "Downtown 81 / New York Beat Movie": "Downtown 81", "The Late Show with David Letterman": "Late Show with David Letterman", "The Professional": "Léon: The Professional"}
+# Places in the City's list too vague to be one spot, or not where filming took place.
+FILM_VAGUE = {"Manhattan", "Midtown, Manhattan", "Subway", "The Bronx", "Harlem", "Chelsea", "Forest Hills", "Long Island City", "New York Harbor", "Sunnyside, Queens", "Howard Beach, Queens", "Lower East Side, Manhattan",
+              "Chinatown, Manhattan", "West Village, Manhattan", "Little Italy, Manhattan", "Hell's Kitchen, Manhattan", "Greenpoint, Brooklyn", "Bensonhurst, Brooklyn", "New York City Bus, Manhattan", "Subway Car, Brooklyn",
+              "Rooftops, Lower Manhattan", "Burned-out blocks in the Bronx", "A South Bronx rooftop, The Bronx", "Williamsburg Tenaments, Brooklyn", "Washington Heights, Harlem, Manhattan", "East Harlem (El Barrio), Manhattan",
+              "East 80's, Upper East Side, Manhattan", "Hoboken, New Jersey, View of Manhattan", "358 Chauncy St., Bensonhurst, Brooklyn", "Subway Car, Coney Island, Brooklyn", "E. 60-66th St. and Madison Ave., Upper East Side, Manhattan",
+              "Third Ave. from E. 55th to 110th St., Upper East Side to E. Harlem, Manhattan", "Central Park, Manhattan"}
+NOT_ART = re.compile(r"plaque|flagstaff|flagpole|tablet|marker|stele|boulder|plinth|artillery|gateposts?|memorial seat|bench|railing|fence|manhole|medallion|planter|pier|granite|cross|urn", re.I)
+MUSEUMS = {"Metropolitan Museum of Art": "Metropolitan Museum of Art", "The Cloisters": "The Met Cloisters", "Museum of Modern Art": "Museum of Modern Art", "The Frick Collection": "The Frick Collection", "Neue Galerie": "Neue Galerie",
+           "Solomon R. Guggenheim Museum": "Guggenheim Museum", "Whitney Museum of American Art": "Whitney Museum of American Art", "Hispanic Society of America": "Hispanic Society"}
+STATIONS = {"14 St-6 Av and 14 St-7 Av": "14 St", "14 St-8 Av": "14 St", "Fulton Center": "Fulton St", "Broadway-Lafayette St / Bleecker St": "Bleecker St", "E 105 St": "East 105 St", "Lexington Av/53rd St": "Lexington Av/53 St",
+            "Whitehall St": "Whitehall St-South Ferry", "Woodside-61 St": "61 St-Woodside", "Botantic Garden/Franklin Av": "Franklin Av-Medgar Evers College", "40 St": "40 St-Lowery St", "Chambers St/Park Pl": "Park Place",
+            "Central Park North (110 St)": "110 St-Malcolm X Plaza", "Brooklyn Bridge-City Hall/Chambers St": "Brooklyn Bridge-City Hall", "Christopher St-Sheridan Sq": "Christopher St-Stonewall",
+            "Jamaica Ctr-Parsons/Archer": "Jamaica Center-Parsons/Archer", "Newkirk Av": "Newkirk Plaza", "Grand Central Madison": "Grand Central"}      # the art list's name for a station: today's name
+ACCENTS = {"Marâ€™a Berrâ€™o": "María Berrío", "sueÃƒÂ±o": "sueño", "Bâez": "Báez", "Sâ€¡nchez": "Sánchez", "RaÅ“l Colâ€”n": "Raúl Colón", "Muâ€“oz": "Muñoz", "Tufiâ€“o": "Tufiño"}      # damaged in the MTA's file
+
+
+def art():
+    """Places where famous pictures and films were made, art stands in public, and artists lived and worked."""
+    city = shapely.union_all([shapely.make_valid(shape(f["geometry"])) for f in load("boroughs_water.geojson")["features"]])
+    shapely.prepare(city)
+    pt = lambda x, y: [round(float(x), 5), round(float(y), 5)]
+    out = {k: [] for k in ("film", "outdoor", "transit", "picture", "haunt", "museum")}
+    # The hand-picked list: every address in it was checked against the page it links to.
+    found = json.loads((CACHE / "art_places.json").read_text())
+    for r in csv.DictReader((ROOT / "scripts/art_places.csv").open(encoding="utf-8"), delimiter="|", quoting=csv.QUOTE_NONE):
+        ll = found[r["at"]]["ll"] if r["at"] in found else reversed(r["at"].split(","))
+        year = r["year"].replace("-", "–") if r["year"][:1].isdigit() else r["year"]
+        out[r["kind"]].append({"name": r["name"], "by": r["by"], "year": year, "text": r["text"], "url": "https://en.wikipedia.org/wiki/" + r["wiki"], "ll": pt(*ll)})
+    # Films: a spreadsheet saved as XML. Blank cells are skipped, and the next one says which column it is in.
+    S, rows = "{urn:schemas-microsoft-com:office:spreadsheet}", []
+    for row in next(ElementTree.parse(CACHE / "film_locations.xml").getroot().iter(S + "Worksheet")).iter(S + "Row"):
+        cells, i = {}, 0
+        for c in row.iter(S + "Cell"):
+            i = int(c.get(S + "Index", i + 1))
+            cells[i] = " ".join("".join(c.itertext()).split())
+        rows.append(cells)
+    head, vague, seen = rows[1], 0, set()
+    for r in ({head[i]: v for i, v in r.items() if i in head} for r in rows[2:]):
+        at = ", ".join(x.strip(" ,") for x in r.get("Location Display Text", "").split("<br>"))
+        if not r.get("Film") or not num(r.get("LATITUDE")):
+            continue
+        ll, name = pt(r["LONGITUDE"], r["LATITUDE"]), FILM_NAMES.get(r["Film"], r["Film"])
+        if at in FILM_VAGUE or not city.contains(shapely.Point(ll)):
+            vague += 1
+            continue
+        if (name, at) in seen:
+            continue
+        seen.add((name, at))
+        at = at.replace("Bellmore", "Belmore").replace("Prospect Park South and 16th", "Prospect Park West and 16th")
+        year = str(FILM_YEARS.get(name, r["Year"])).replace(" ", "").replace("-Today", "-").replace("-today", "-").replace("-?", "-2015").replace("-", "–")
+        out["film"].append({"name": name, "by": r.get("Director/Filmmaker Name", "") if r.get("Media") == "Film" else "TV series", "year": year, "text": at, "ll": ll, "city": 1})
+    # Outdoor art the City owns. Plaques, flagpoles, and markers are left out.
+    clean = lambda v: "" if v in (None, "NULL") else " ".join(v.split())
+    markers = 0
+    for r in load("art_outdoor.json"):
+        if NOT_ART.search(re.sub(r",.*", "", r["artwork_type1"])) or not num(r["latitude"]):
+            markers += 1
+            continue
+        who = " and ".join(filter(None, (" ".join(filter(None, (clean(r[f"{n}_artist_{p}"]) for p in ("first", "middle", "last")))) for n in ("primary", "secondary"))))
+        ll = pt(r["longitude"].strip(", "), r["latitude"].strip(", "))
+        if city.contains(shapely.Point(ll)):
+            out["outdoor"].append({"name": clean(r["title"]), "by": who, "year": clean(r["date_dedicated"]) or clean(r["date_created"]), "text": r["artwork_type1"].split(",")[0] + (f", {clean(r['location_name'])}" if clean(r["location_name"]) else ""), "ll": ll})
+    # Station art: one mark for each station, with all its works.
+    key = lambda n: re.sub(r"[^a-z0-9]", "", re.sub(r"\b(st|sts|street|av|avs|avenue|station|terminal)\b", "", n.lower().replace("byrant", "bryant").replace("pk", "park")))
+    subway = defaultdict(list)
+    for x in load("stations.json"):
+        subway[key(x["stop_name"])].append((set(x["daytime_routes"].split()), pt(x["gtfs_longitude"], x["gtfs_latitude"]), x["complex_id"]))
+    rail = {key(x["station_name"]): pt(x["longitude"], x["latitude"]) for x in load("rail_stations.json")}
+    def fix(v):
+        for bad, good in ACCENTS.items():
+            v = v.replace(bad, good)
+        return " ".join(v.split())
+    stops, lost = {}, []
+    for r in load("art_transit.json"):
+        name, lines, ll, k = r["station_name"], set(re.findall(r"[A-Z0-9]+", r.get("line") or "")), None, None
+        name = STATIONS.get(name, name) if name != "23 St" or lines != {"6"} else "23 St-Baruch College"
+        if name.startswith("Jackson Hts-Roosevelt"):
+            name = "Jackson Hts-Roosevelt Av"
+        if name == "42 St-Byrant Pk":
+            name = "42 St-Bryant Pk"
+        if r["agency"] in ("NYCT", "SIR"):
+            hits = sorted(((len(lines & a), ll, c) for a, ll, c in subway.get(key(name), [])), key=lambda h: -h[0])
+            if hits and (hits[0][0] or len(hits) == 1):
+                ll, k = hits[0][1], hits[0][2]
+        else:
+            ll = rail.get(key(name))
+            k = r["agency"] + name
+        if not ll:
+            lost.append((r["agency"], name, r.get("line")))
+        elif city.contains(shapely.Point(ll)):
+            st = stops.setdefault(k, {"name": name, "lines": set(), "ll": ll, "rail": r["agency"] not in ("NYCT", "SIR"), "works": []})
+            st["lines"] |= lines
+            link = (r.get("art_image_link") or {}).get("url", "")
+            st["works"].append({"name": fix(r["art_title"]), "by": fix(r["artist"]), "year": r["art_date"][:4], **({"url": link} if link.startswith("https://") else {})})
+    for st in stops.values():
+        st["works"].sort(key=lambda w: w["year"], reverse=True)
+        lines = [] if st["rail"] else sorted(st["lines"])
+        out["transit"].append({**{k: v for k, v in st.items() if k not in ("rail", "lines")}, "text": f"{', '.join(lines)} train{'s' if len(lines) > 1 else ''}" if lines else "Commuter rail or bus"})
+    # Well-known works in museums, most-written-about first.
+    halls = {}
+    for b in load("masterpieces.json")["results"]["bindings"]:
+        v = {k: x["value"] for k, x in b.items()}
+        if v["placeLabel"] in MUSEUMS and not re.fullmatch(r"Q\d+", v["wLabel"]):
+            x, y = re.findall(r"[-\d.]+", v["ll"])
+            h = halls.setdefault(v["placeLabel"], {"name": MUSEUMS[v["placeLabel"]], "ll": pt(x, y), "w": {}})
+            by = v.get("creatorLabel", "")
+            h["w"].setdefault(v["w"], {"name": v["wLabel"], "by": "" if by.startswith("http") else {"Q155626": "John Singer Sargent"}.get(by, by), "links": int(v["links"])})
+    for h in halls.values():
+        w = sorted(h.pop("w").values(), key=lambda w: -w["links"])
+        out["museum"].append({**h, "works": [{"name": x["name"], "by": x["by"]} for x in w[:10]]})
+    write("art.json", out)
+    if lost:
+        print("  not placed:", lost)
+    films = Counter(f["name"] for f in out["film"])
+    manhattan = next(shapely.make_valid(shape(f["geometry"])) for f in load("boroughs_water.geojson")["features"] if f["properties"]["BoroName"] == "Manhattan")
+    pct = lambda xs: round(100 * sum(manhattan.contains(shapely.Point(x["ll"])) for x in xs) / len(xs))
+    return {**{k: len(v) for k, v in out.items()}, "films": len(films), "film_manhattan_pct": pct([f for f in out["film"] if f.get("city")]), "outdoor_manhattan_pct": pct(out["outdoor"]), "transit_manhattan_pct": pct(out["transit"]),
+            "transit_works": sum(len(s["works"]) for s in out["transit"]), "film_vague": vague, "markers": markers, "top_films": films.most_common(4)}
 
 
 # ---------- pollution ----------
@@ -2144,7 +2269,7 @@ def streets_plan():
             "landings": len(L["landings"]["features"])}
 
 
-EXTRAS = [votes, safety, pollution, utilities, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, land]
+EXTRAS = [votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, land]
 
 
 def tracts():

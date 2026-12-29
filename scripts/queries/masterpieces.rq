@@ -1,0 +1,8 @@
+# Well-known paintings and sculptures kept in the city. "Links" counts the Wikipedia editions and sister sites with a page on the work.
+SELECT DISTINCT ?w ?wLabel ?creatorLabel ?place ?placeLabel ?ll ?links WHERE {
+  VALUES ?type { wd:Q3305213 wd:Q860861 }
+  ?place wdt:P131* wd:Q60; wdt:P625 ?ll.
+  ?w wdt:P276 ?place; wdt:P31 ?type; wikibase:sitelinks ?links. FILTER(?links >= 8)
+  OPTIONAL { ?w wdt:P170 ?creator }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul". }
+}

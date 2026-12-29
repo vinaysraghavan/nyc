@@ -392,6 +392,23 @@ class DataTest(unittest.TestCase):
         self.assertEqual(s["reservoirs"], 19)
         self.assertTrue({"City Tunnel 1", "City Tunnel 2", "City Tunnel 3"} <= {f["properties"]["name"] for f in d["tunnels"]["features"]})
 
+    def test_art(self):
+        d = load("art")
+        self.assertEqual(set(d), {"film", "picture", "haunt", "outdoor", "transit", "museum"})
+        for k, xs in d.items():
+            for x in xs:
+                self.assertTrue(in_city(*x["ll"]), x)
+                self.assertTrue(x["name"].strip() and (x.get("works") or x["text"].strip()), x)
+        text = json.dumps(d, ensure_ascii=False)
+        for bad in ("\ufffd", "Ã", "â€", "NULL", "<br", '"Q1'):
+            self.assertNotIn(bad, text)
+        at = {(k, x["name"]): x["ll"] for k, xs in d.items() for x in xs}
+        for key, (lon, lat) in {("picture", "A Great Day in Harlem"): (-73.941, 40.807), ("picture", "Ramones"): (-73.991, 40.725), ("haunt", "Apollo Theater"): (-73.950, 40.810), ("outdoor", "Balto"): (-73.971, 40.770),
+                                ("film", "Joker"): (-73.924, 40.836), ("museum", "Museum of Modern Art"): (-73.978, 40.761), ("transit", "Times Sq-42 St"): (-73.987, 40.755)}.items():
+            self.assertTrue(abs(at[key][0] - lon) < .003 and abs(at[key][1] - lat) < .003, (key, at[key]))
+        self.assertGreater(len(d["outdoor"]), 400)
+        self.assertGreater(len(d["transit"]), 250)
+
     def test_votes(self):
         races, s = load("votes")["races"], self.s["votes"]
         self.assertEqual(len(races), s["races"])
