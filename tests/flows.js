@@ -63,6 +63,9 @@ export async function run() {
   await a.activate('street-trees'); a.setPlace([-73.9745, 40.6905], null, true);
   check('tree map names the nearest tree', await until(() => /Nearest tree: .+inches? across.+within about a block/.test(says())), says());
   await a.activate('parks'); a.setPlace([-73.9654, 40.7829], null, true); check('park map knows you are in a park', await until(() => /This is Central Park/.test(says())), says());
+  a.setPlace([-73.8255, 40.6155], null, false); check('park map knows a national park', await until(() => /This is Gateway/.test(says())), says());
+  a.set({ gap: false }); check('checkboxes follow a setting changed elsewhere', $('#c-gap').checked === false); a.set({ gap: true });
+  a.clearPlace(); a.set({ only: 6 }); check('state parks can be seen alone', a.map.getFilter('nps-dots').flat(9).includes(6) && a.map.getFilter('parks').includes(6)); a.set({ only: null });
   a.setPlace([-73.828, 40.872], null, true); check('park map flags homes beyond a walk', await until(() => /Beyond a short walk/.test(says())), says()); a.clearPlace();
   await a.activate('zoning'); a.setPlace([-73.9857, 40.7484], null, true); check('zoning map explains a district', await until(() => /C6-4.5.+New homes can be allowed.+Special Midtown District/.test(says())), says()); a.clearPlace();
   await a.activate('lead'); a.setPlace([-73.9442, 40.6782], null, true); check('lead map reads one building’s pipe', await until(() => /(lead|Lead|unknown).+Within about two blocks, \d+ of \d+ pipes/.test(says()) && !/^Pipes around/.test(says())), says());
@@ -99,6 +102,7 @@ export async function run() {
   await a.activate('people'); for (const [z, n] of [[10, '20 people'], [13, '5 people'], [15.5, 'one person']]) { a.map.jumpTo({ center: [-73.948, 40.787], zoom: z }); check(`one dot is ${n} at zoom ${z}`, await until(() => document.querySelector('#panel, body').textContent.includes(`One dot is ${n}`) && a.map.queryRenderedFeatures({ layers: ['dots-8', 'dots-12', 'dots-14'] }).length > 10)); }
   await a.activate('people', { only: '2' }); click('#tools button[aria-label^="Switch"]'); await wait(2500);
   check('theme switch keeps the picked group', await until(() => a.ctx?.state.only === 2 && a.map.getLayer('dots-8'))); click('#tools button[aria-label^="Switch"]'); await wait(2500); await until(() => a.ctx);
+  location.hash = '#map=national-parks&only=1'; check('an old link to national and state parks opens the merged map', await until(() => a.ctx?.def.id === 'parks' && a.ctx.state.only === 6 && a.ctx.state.gap === false));
   await Promise.all([a.activate('age'), a.activate('parks'), a.activate('crashes')]);
   check('fast switching ends on the last map', a.ctx?.def.id === 'crashes' && !a.map.getLayer('age') && !a.map.getLayer('areas'));
   // A shared link must open exactly what was shared, in a fresh page.

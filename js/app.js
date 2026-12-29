@@ -9,8 +9,8 @@ import { renderCollection } from './core/collection.js';
 
 const $ = id => document.getElementById(id);
 const byId = Object.fromEntries(layers.map(l => [l.id, l]));
-/** Links to a map since merged into another open that one, with the settings its `was` gives. */
-const moved = Object.fromEntries(layers.flatMap(l => Object.entries(l.was || {}).map(([old, state]) => [old, { map: l.id, ...state }])));
+/** Links to a map since merged into another open that one, with the settings its `was` gives, or works out from the old link's. */
+const moved = Object.fromEntries(layers.flatMap(l => Object.entries(l.was || {}).map(([old, state]) => [old, s => ({ ...s, map: l.id, ...(typeof state === 'function' ? state(s) : state) })])));
 const groups = Object.fromEntries(collections.map(c => [c.id, c]));
 let page = null;                   // the open collection page, if any
 const guesses = {};                // answers given this visit, by layer id
@@ -175,7 +175,7 @@ function renderControls(layer) {
     const v = ctx.state[c.id];
     if (c.type === 'select') return h('div', { class: 'control' }, h('label', { for: 'c-' + c.id }, c.label),
       h('select', { id: 'c-' + c.id, onchange: e => set({ [c.id]: e.target.value }) }, choices(c.options, v)));
-    if (c.type === 'toggle') return h('div', { class: 'control' }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: v, onchange: e => set({ [c.id]: e.target.checked }) }), c.label));
+    if (c.type === 'toggle') return h('div', { class: 'control' }, h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'c-' + c.id, checked: v, onchange: e => set({ [c.id]: e.target.checked }) }), c.label));
     if (c.type === 'range') {
       const out = h('span', {}, c.fmt(v));
       const r = h('input', { type: 'range', id: 'c-' + c.id, min: c.min, max: c.max, step: c.step, oninput: e => { out.textContent = c.fmt(+e.target.value); set({ [c.id]: +e.target.value }); } });
@@ -193,6 +193,8 @@ function syncControls(patch) {
     if (!(c.id in patch)) continue;
     if (c.type === 'segmented') $('controls').querySelectorAll(`input[name="${c.id}"]`).forEach((r, i) => { r.checked = c.options[i].value === patch[c.id]; });
     else if (c.type === 'select' && $('c-' + c.id)) $('c-' + c.id).value = patch[c.id];
+    else if (c.type === 'toggle' && $('c-' + c.id)) $('c-' + c.id).checked = !!patch[c.id];
+    else if (c.type === 'range' && $('c-' + c.id)) { const r = $('c-' + c.id); r.value = patch[c.id]; r.closest('.control').querySelector('label span').textContent = c.fmt(patch[c.id]); }
   }
 }
 
@@ -203,7 +205,8 @@ function renderDynamic(layer, d) {
   const pending = !!layer.guess && !guesses[layer.id];
   box.classList.toggle('pending', pending);
   const all = [...box.querySelectorAll('button')], focus = all.indexOf(document.activeElement);
-  box.replaceChildren(...[layer.legend?.(ctx, d, ctx.state), pending ? layer.chart && h('p', { class: 'dim' }, 'A chart appears here after you guess or skip the question.') : layer.chart?.(ctx, d, ctx.state, place)].flat().filter(Boolean));
+  const chart = layer.chart?.(ctx, d, ctx.state, place);
+  box.replaceChildren(...[layer.legend?.(ctx, d, ctx.state), pending ? chart && h('p', { class: 'dim' }, 'A chart appears here after you guess or skip the question.') : chart].flat().filter(Boolean));
   if (focus >= 0) box.querySelectorAll('button')[focus]?.focus({ preventScroll: true });
 }
 
@@ -406,7 +409,7 @@ async function start() {
   dark.addEventListener('change', () => { if (!document.documentElement.dataset.theme) retheme(); });
   const open = async () => {
     let s = parseHash(location.hash); ready = true;
-    if (moved[s.map]) s = { ...s, ...moved[s.map] };
+    if (moved[s.map]) s = moved[s.map](s);
     const v = s.view?.split(',').map(Number);
     const ok = v?.length >= 3 && v.every(Number.isFinite);
     setLimits(map, byId[s.map]?.limits);        // before the camera moves, or a far view would be pulled back

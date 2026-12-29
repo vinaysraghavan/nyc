@@ -423,7 +423,7 @@ class DataTest(unittest.TestCase):
         self.assertEqual(nps, {"GATE", "STLI", "GOIS", "CACL", "FEHA", "AFBG", "STON", "THRB", "HAGR", "GEGR"})
         self.assertTrue({"shirley-chisholm", "clay-pit-ponds", "denny-farrell-riverbank", "roberto-clemente", "hudson-river-park"} <= state)
         self.assertNotIn("valley-stream", state)                                 # in Nassau County
-        js = (DATA.parent / "js/layers/national-parks.js").read_text()
+        js = (DATA.parent / "js/layers/park-sites.js").read_text()
         self.assertEqual(set(re.findall(r"^  ([A-Z]{4}): \{ since", js, re.M)), nps)            # every site has its description
         self.assertEqual(set(re.findall(r"^  '([a-z-]+)': '", js, re.M)), state)
         # Hamilton Grange: the house in St. Nicholas Park and its old lot on Convent Avenue, not the stray lot at West 130th Street

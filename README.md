@@ -1,6 +1,6 @@
 # Legible City
 
-An interactive atlas of New York City for everyday questions: forty-two maps built from
+An interactive atlas of New York City for everyday questions: forty-one maps built from
 public data, each with a question to guess at, a plain-language finding, and an honest
 list of what it can't tell you.
 
@@ -23,7 +23,7 @@ host, such as GitHub Pages.
 | Who lives where? | Dot density |
 | Where are the city’s ethnic enclaves? | Where 52 ethnic groups are concentrated, by one rule for all, and how names like Little Italy compare with who lives there now |
 | What trees grow on my block? | One dot per tree |
-| Can I walk to a park? | Category map with gaps shaded |
+| Can I walk to a park? | City parks by kind, New York State’s nine parks, and the ten sites the National Park Service runs, with homes beyond a walk shaded |
 | Where can I reach the water? | Ferry landings and routes, including to New Jersey, boat launches, marinas, beaches, piers, fishing spots, and waterfront parks |
 | What is the ground beneath me? | Elevation, water depth, contours, 3D hills, ten watersheds, surface deposits, and bedrock |
 | Would I have to evacuate for a hurricane? | Category map and address lookup |
@@ -49,7 +49,6 @@ host, such as GitHub Pages.
 | Where can I see a show? | About 250 Broadway and other theaters, concert halls, music clubs, dance and comedy venues, arenas, and outdoor stages, with search by name |
 | Which museums are near me? | About 180 museums colored by what they collect, with the City’s Cultural Institutions Group drawn larger |
 | How close is my library? | Branches colored by library system, over homes more than half a mile from one, with bookstores to switch on |
-| Where are the national and state parks? | The ten sites the National Park Service runs here, from Gateway to Stonewall, and New York State’s nine parks, with what each protects |
 | How polluted is my neighborhood? | Air pollution in 300-metre squares with the trend since 2009, contaminated sites on the State’s cleanup list, water quality classes and sewer overflows, and federal Superfund sites |
 | Who comes when I call 911? | Police station houses, firehouses, ambulance stations, and hospitals with and without an emergency room; precincts and fire company areas; how fast firefighters and ambulances arrive, by precinct |
 | Who decides what happens here? | Five overlapping districts, with an address lookup |
