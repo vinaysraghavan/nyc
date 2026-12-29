@@ -33,6 +33,7 @@ export const icons = {
   frame: [R(3, 4, 18, 16, 1.5), P('M3 16l5-5 4 4 3-3 6 6'), C(15.5, 8.5, 1.5)],   // a framed picture
   arrowhead: [P('M12 2C8 5 4 7 4 12c0 5 4 8.5 8 10 4-1.5 8-5 8-10 0-5-4-7-8-10Z'), P('M12 7l-3.5 6h7ZM12 13v5')],   // the Park Service’s arrowhead, with a tree
   siren: [P('M6 18v-6a6 6 0 0 1 12 0v6M4 18h16v3H4ZM12 2v2M4.2 5.2l1.4 1.4M19.8 5.2l-1.4 1.4M12 10v4')],   // an emergency light on its base
+  globe: [C(12, 12, 9), P('M3 12h18M12 3c-5 5.5-5 12.5 0 18M12 3c5 5.5 5 12.5 0 18')],                    // a globe
   fork: [P('M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-2.5 1.5-3.5 4.5-3.5 7.5V14H17')],                       // a fork and a knife
   music: [C(6.5, 17.5, 3), C(17, 15.5, 3), P('M9.5 17.5V6L20 3.5v12')],                              // two joined notes
   book: [P('M12 6.5C10 5 7 4.5 3 4.5v13.5c4 0 7 .5 9 2 2-1.5 5-2 9-2V4.5c-4 0-7 .5-9 2ZM12 6.5V20')],

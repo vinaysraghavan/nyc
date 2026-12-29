@@ -50,6 +50,8 @@ ELECTIONS = [
     "Proposed Charter Amendment Set Contribution Targets for Rainy Day Fund to Promote Sufficient Budgetary Reserves"], 1)]   # the 2026 charter amendments
 SAFETY_FROM, SAFETY_TO = "2025-10-01T00:00:00", "2026-09-30T23:59:59"   # the last twelve months the response time files had when downloaded
 ACS_MORE = "C17002,B05002,C16002,B01001,B25003,B25014,B08303,B28002"
+# Origins, for the map of ethnic communities: Hispanic origin, Asian groups, ancestry, language at home, and place of birth
+ACS_ORIGINS = "B03001,B02018,B04006,C16001,B05006"
 COMPLAINTS = ["Noise - Residential", "HEAT/HOT WATER", "Illegal Parking", "Rodent", "Street Condition",
               "Dirty Condition", "Illegal Dumping"]
 
@@ -257,6 +259,9 @@ def main():
     for fips in COUNTIES:
         get(f"acsmore_{fips}.json", "https://api.censusreporter.org/1.0/data/show/latest",
             table_ids=ACS_MORE, geo_ids=f"140|05000US36{fips}")
+    for fips in ("005", "047", "061", "081", "085"):
+        for table in ACS_ORIGINS.split(","):
+            get(f"origins_{table}_{fips}.json", "https://api.censusreporter.org/1.0/data/show/latest", table_ids=table, geo_ids=f"140|05000US36{fips}")
     get("acsmore_city.json", "https://api.censusreporter.org/1.0/data/show/latest",
         table_ids=ACS_MORE, geo_ids="16000US3651000")
     day, end = (dt.date.fromisoformat(d) for d in (RIDE_START, RIDE_END))

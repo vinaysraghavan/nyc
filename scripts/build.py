@@ -1316,6 +1316,119 @@ def restaurants():
             "nyt_starred": sum(x.get("michelin", 0) > 0 for x in nyt), "nyt_no_michelin": sum("michelin" not in x and eat_key(x["name"]) not in guide for x in nyt), "several": sum(x["lists"] > 1 for x in out)}
 
 
+# Groups on the map of ethnic communities: name, region (Asia, Latin America, Black America with the Caribbean and Africa, Europe with the Middle East), table, column.
+# Asian counts include people who gave more than one origin. Ancestry counts include people who gave two.
+ORIGINS = [(n, r, t, c) for r, t, group in [
+    (0, "B02018", "Chinese 2, Korean 5, Filipino 12, Indian 21, Bangladeshi 22, Pakistani 25, Nepali 24, Japanese 4, Vietnamese 19, Burmese 10, Indonesian 13, Thai 18, Sri Lankan 27"),
+    (0, "B05006", "Uzbek 66"),
+    (1, "B03001", "Puerto Rican 5, Dominican 7, Mexican 4, Ecuadorian 21, Colombian 20, Peruvian 23, Honduran 11, Salvadoran 14, Guatemalan 10, Cuban 6, Venezuelan 25, Spanish 28"),
+    (1, "B04006", "Brazilian 22"),
+    (2, "B04006", "Jamaican 102, Haitian 101, Guyanese 45, Trinidadian 103, Barbadian 96, Nigerian 79, Ghanaian 76"),
+    (2, "B05006", "West African 119"),
+    (3, "B04006", "Italian 51, Irish 49, Polish 61, Russian 64, Ukrainian 92, Greek 44, Albanian 3, German 42, Hungarian 46, Israeli 50, Arab 6, Egyptian 7, Turkish 91"),
+    (3, "B05006", "Yemeni 92, Georgian 82"),
+    (3, "C16001", "Yiddish-speaking 9")] for n, c in (x.rsplit(" ", 1) for x in group.split(", "))]
+
+
+def enclaves():
+    """Where each ethnic community is concentrated, by one rule for all, and how the well-known enclave names compare with who lives there now."""
+    geoms, ids = tracts()
+    base, got = acs()[0], defaultdict(dict)
+    for f in sorted(CACHE.glob("origins_*.json")):
+        for gid, t in json.loads(f.read_text())["data"].items():
+            for v in t.values():
+                got[gid[-11:]] |= {k: (n or 0, v["error"].get(k) or 0) for k, n in v["estimate"].items()}
+    col = lambda key: np.array([got[g].get(key, (0, 0)) if g in got else (0, 0) for g in ids], float).T
+    known = lambda key: np.array([((base[g][0].get(key) or 0), (base[g][1].get(key) or 0)) if g in base else (0, 0) for g in ids], float).T
+    pop = known("B01003001")[0]
+    groups = [{"name": n, "region": r, "table": t} for n, r, t, _ in ORIGINS]
+    count, moe = map(list, zip(*(col(f"{t}{int(c):03d}") for _, _, t, c in ORIGINS)))
+    # The survey has no line for African Americans. This takes everyone Black and not Hispanic, less those giving a West Indian or African ancestry.
+    black, wi, af = known("B03002004"), col("B04006094"), col("B04006073")
+    groups.append({"name": "African American", "region": 2, "table": "B03002"})
+    count.append(np.clip(black[0] - wi[0] - af[0], 0, None))
+    moe.append(np.sqrt(black[1] ** 2 + wi[1] ** 2 + af[1] ** 2))
+    count, moe = np.array(count), np.array(moe)
+
+    # One tract's count is a small sample, so each is averaged with its neighbors, which count half.
+    flat = shapely.transform(geoms, lambda c: c * [KX, KY])
+    i, j = shapely.STRtree(flat).query(flat, predicate="dwithin", distance=60)
+    near = defaultdict(set)
+    for a, b in zip(i.tolist(), j.tolist()):
+        near[a].add(b)
+    W = np.zeros((len(ids), len(ids)))
+    W[i, j] = .5
+    np.fill_diagonal(W, 1)
+    props = [f["properties"] for f in load("tracts.geojson")["features"]]
+    lived = (pop >= 200) & np.array([p["ntaname"] != "Rikers Island" for p in props])      # a jail is not a community
+    share = np.where(lived, count @ W.T / np.maximum(pop @ W.T, 1), 0)
+    city = count.sum(1) / pop.sum()
+    for g, n, c in zip(groups, count, city):
+        g |= {"n": int(round(n.sum(), -3)), "city": round(100 * c, 2)}
+
+    def clusters(yes):
+        left, out = set(np.flatnonzero(yes).tolist()), []
+        while left:
+            stack = [left.pop()]
+            c = set(stack)
+            while stack:
+                for y in near[stack.pop()] & left:
+                    left.discard(y), c.add(y), stack.append(y)
+            out.append(sorted(c))
+        return out
+
+    outline = coverage(geoms, 20)
+
+    def describe(g, c):
+        n, by = count[g][c].sum(), defaultdict(float)
+        for t in c:
+            by[props[t]["ntaname"], props[t]["boroname"]] += count[g][t]
+        top = [k for k, v in sorted(by.items(), key=lambda kv: -kv[1]) if v >= .12 * n][:3] or [max(by, key=by.get)]
+        whole = shapely.union_all(outline[c])
+        at = shapely.Point(shapely.maximum_inscribed_circle(max(shapely.get_parts(whole), key=lambda p: p.area)).coords[0])     # the middle of its widest part, for the label
+        return {"g": g, "n": int(round(n, -2)), "share": round(100 * n / pop[c].sum()), "moe": int(round(np.sqrt((moe[g][c] ** 2).sum()), -2)),
+                "where": [k[0] for k in top], "boro": top[0][1], "ll": [round(at.x, 5), round(at.y, 5)], "box": [round(float(v), 4) for v in shapely.total_bounds(outline[c])]}
+
+    # An enclave: neighboring tracts where a group's share is at least three times its share of the city (or 15 points above it, for the largest groups)
+    # and at least 3%, with 1,000 people or more, or 500 for groups under 20,000, and a margin of error under half the count.
+    each = []
+    for g in range(len(groups)):
+        for c in clusters(lived & (share[g] >= max(min(3 * city[g], city[g] + .15), .03))):
+            d = describe(g, c)
+            if d["n"] >= (500 if groups[g]["n"] < 20000 else 1000) and d["moe"] <= d["n"] / 2:
+                each.append(d | {"shape": geo(shapely.union_all(outline[c]))})
+    each.sort(key=lambda d: -d["n"])
+
+    # For the overview, each tract goes to the one group that stands out most there. The test is stricter: 4 times the city's share (or 12 points above it), and 8%.
+    with np.errstate(divide="ignore", invalid="ignore"):
+        out = np.where((share >= .08) & (share >= np.minimum(4 * city, city + .12)[:, None]), share * np.log(share / city[:, None]), 0)
+    best = np.where(out.max(0) > 0, out.argmax(0), -1)
+    main = []
+    for g in range(len(groups)):
+        for c in clusters(best == g):
+            d = describe(g, c)
+            if d["n"] >= 1000 and d["moe"] <= d["n"] / 2:
+                main.append(d | {"shape": geo(shapely.union_all(outline[c]))})
+            else:
+                best[c] = -1
+    main.sort(key=lambda d: -d["n"])
+
+    feats = [{"type": "Feature", "properties": {"t": k, "where": props[k]["ntaname"], "best": int(best[k]), **{f"g{g}": round(100 * float(share[g][k]), 1) for g in range(len(groups)) if share[g][k] >= .005}}, "geometry": geo(outline[k])} for k in np.flatnonzero(lived).tolist()]
+
+    index, named = {g["name"]: k for k, g in enumerate(groups)}, []
+    for r in csv.DictReader((ROOT / "scripts/enclave_names.csv").open(encoding="utf-8"), delimiter="|"):
+        lat, lon = map(float, r["at"].split(","))
+        g, ring = index[r["group"]], shapely.Point(lon * KX, lat * KY).buffer(500)
+        part = shapely.area(shapely.intersection(flat, ring)) / shapely.area(flat)            # the share of each tract within 500 meters
+        now = float((count[g] * part).sum() / (pop * part).sum())
+        named.append({"name": r["name"], "g": g, "ll": [lon, lat], "from": r["from"], "note": r["note"], "share": round(100 * now, 1), "times": round(now / float(city[g]), 1)})
+    write("enclaves.json", {"groups": groups, "tracts": {"type": "FeatureCollection", "features": feats}, "each": each, "main": main, "named": named})
+    italy = next(x for x in named if x["name"] == "Little Italy, Manhattan")
+    living = [x for x in named if x["from"] != "past"]
+    return {"groups": len(groups), "each": len(each), "main": len(main), "named": len(living), "still": sum(x["times"] >= 2 for x in living), "little_italy": round(italy["share"]),
+            "italian_city": round(100 * float(city[italy["g"]]))}
+
+
 def metres_between(a, b):
     return math.hypot((a[0] - b[0]) * KX, (a[1] - b[1]) * KY)
 
@@ -2351,7 +2464,7 @@ def streets_plan():
             "landings": len(L["landings"]["features"])}
 
 
-EXTRAS = [restaurants, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, land]
+EXTRAS = [enclaves, restaurants, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, land]
 
 
 def tracts():

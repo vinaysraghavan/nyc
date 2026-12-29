@@ -1,6 +1,6 @@
 # Legible City
 
-An interactive atlas of New York City for everyday questions: forty maps built from
+An interactive atlas of New York City for everyday questions: forty-one maps built from
 public data, each with a question to guess at, a plain-language finding, and an honest
 list of what it can't tell you.
 
@@ -21,6 +21,7 @@ host, such as GitHub Pages.
 |---|---|
 | How does my neighborhood compare? | Choropleth, nineteen measures in four groups |
 | Who lives where? | Dot density |
+| Where are the city’s ethnic enclaves? | Where 52 ethnic groups are concentrated, by one rule for all, and how names like Little Italy compare with who lives there now |
 | What trees grow on my block? | One dot per tree |
 | Can I walk to a park? | Category map with gaps shaded |
 | What is the ground beneath me? | Elevation, water depth, contours, 3D hills, surface deposits, and bedrock |

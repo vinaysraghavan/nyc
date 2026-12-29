@@ -361,6 +361,24 @@ class DataTest(unittest.TestCase):
         self.assertGreaterEqual(s["cig"], 15)
         self.assertEqual(next(m for m in d if m["name"] == "American Museum of Natural History")["kind"], 2)
 
+    def test_enclaves(self):
+        d, s = load("enclaves"), self.s["enclaves"]
+        G = [g["name"] for g in d["groups"]]
+        self.assertEqual(len(set(G)), s["groups"])
+        by = dict(zip(G, d["groups"]))
+        self.assertTrue(550_000 < by["Chinese"]["n"] < 700_000 and 650_000 < by["Dominican"]["n"] < 780_000)      # near the published city totals
+        menu = (DATA.parent / "js/layers/enclaves.js").read_text().split("const GROUPS = [")[1].split("];")[0]
+        for region, line in enumerate(x for x in menu.strip().split("\n")):                                       # the menu matches the data
+            self.assertEqual(line.strip().strip(",").strip("'").split(", "), sorted(g["name"] for g in d["groups"] if g["region"] == region))
+        for e in d["each"] + d["main"]:
+            self.assertTrue(e["moe"] <= e["n"] / 2 and e["n"] >= 500 and in_city(*e["ll"]) and "Rikers Island" not in e["where"], e["where"])
+            self.assertGreaterEqual(e["share"] + 1, 2 * by[G[e["g"]]]["city"] if by[G[e["g"]]]["city"] < 5 else by[G[e["g"]]]["city"] + 5)
+        for group, place in (("Chinese", "Flushing-Willets Point"), ("Yiddish-speaking", "Borough Park"), ("Haitian", "Flatbush"), ("Italian", "Great Kills-Eltingville"), ("Korean", "Murray Hill-Broadway Flushing")):
+            self.assertTrue(any(G[e["g"]] == group and place in e["where"] for e in d["each"]), group)
+        for f in d["tracts"]["features"]:
+            self.assertTrue(all(0 <= v <= 100 for k, v in f["properties"].items() if k[0] == "g"))
+        self.assertTrue(all(in_city(*p["ll"]) and p["note"] for p in d["named"]))
+
     def test_restaurants(self):
         d, s = load("restaurants"), self.s["restaurants"]
         by = {r["name"]: r for r in d}
