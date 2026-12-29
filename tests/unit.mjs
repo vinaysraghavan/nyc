@@ -5,6 +5,7 @@ import { collections, layers, topics } from '../js/layers/index.js';
 import { nearest, far } from '../js/layers/streets-plan/shared.js';
 import { meaning } from '../js/layers/zoning.js';
 import { kinds } from '../js/layers/land.js';
+import { colors as shore } from '../js/layers/waterfront.js';
 import { label, named } from '../js/layers/represent.js';
 import { radiusAt } from '../js/layers/pulse.js';
 import { unpack, tally, hues, surname } from '../js/layers/votes.js';
@@ -58,7 +59,7 @@ const mul = (m, v) => m.map(r => r.reduce((s, x, i) => s + x * v[i], 0));
 const lab = v => { const [l, m, s] = mul([[.4122214708, .5363325363, .0514459929], [.2119034982, .6806995451, .1073969566], [.0883024619, .2817188376, .6299787005]], v.map(x => Math.max(0, x))).map(Math.cbrt); return [.2104542553 * l + .793617785 * m - .0040720468 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .808675766 * s]; };
 const gap = (a, b, m) => { const f = h => lab(m ? mul(m, lin(h)) : lin(h)), x = f(a), y = f(b); return 100 * Math.hypot(...x.map((v, i) => v - y[i])); };
 const protan = [[.152286, 1.052583, -.204868], [.114503, .786281, .099216], [-.003882, -.048116, 1.051998]], deutan = [[.367322, .860646, -.227968], [.280085, .672501, .047413], [-.01182, .04294, .968881]];
-for (const [mode, set] of Object.entries(categories)) for (let i = 0; i < set.length; i++) for (let j = 0; j < i; j++) {
+for (const [mode, set] of [...Object.entries(categories), ...Object.entries(shore).map(([m, c]) => [`waterfront ${m}`, c])]) for (let i = 0; i < set.length; i++) for (let j = 0; j < i; j++) {
   t(`${mode} ${set[i]}/${set[j]} distinct`, gap(set[i], set[j]) >= 15, gap(set[i], set[j]));
   for (const m of [protan, deutan]) t(`${mode} ${set[i]}/${set[j]} distinct when color-blind`, gap(set[i], set[j], m) >= 8, gap(set[i], set[j], m));
 }

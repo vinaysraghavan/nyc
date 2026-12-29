@@ -24,6 +24,7 @@
     .venv/bin/python scripts/build.py restrooms  # only public restrooms
     .venv/bin/python scripts/build.py districts  # only political districts
     .venv/bin/python scripts/build.py land       # only elevation and geology
+    .venv/bin/python scripts/build.py waterfront # only ways to reach the water
 
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
@@ -1490,6 +1491,175 @@ def parks_federal():
             "state_biggest": max((f["properties"] for f in state), key=lambda p: p["acres"])["name"]}
 
 
+# ---------- the water's edge ----------
+
+# Shoreline the Parks Department owns but the public cannot freely enter: bird islands, the city cemetery, a park still being built, and roadsides.
+NOT_OPEN = {"South Brother Island", "North Brother Island", "Isle Of Meadows", "Shooters Island", "Pralls Island", "Mill Rock Park", "Hart Island", "Freshkills Park", "Grand Central Parkway Extension", "Dubos Point Wildlife Sanctuary"}
+WATER_KINDS = ["ferry", "launch", "marina", "beach", "pier", "fishing"]
+LANDING = {"Dumbo": "Dumbo/Fulton Ferry", "DUMBO": "Dumbo/Fulton Ferry", "Midtown West/W 39th St-Pier 79": "Midtown West 39th St-Pier 79", "Gov. Island/Yankee Pier": "Governors Island"}   # the count of riders spells some landings its own way
+LANDING_NAMES = {"Wall St/Pier 11": "Wall Street, Pier 11", "Atlantic Ave/BBP Pier 6": "Atlantic Avenue, Brooklyn Bridge Park Pier 6", "Dumbo/Fulton Ferry": "Dumbo, Fulton Ferry", "Red Hook/Atlantic Basin": "Red Hook, Atlantic Basin",
+                 "East 90th St": "East 90th Street", "Sunset Park/BAT": "Sunset Park, Brooklyn Army Terminal", "Battery Park City/Vesey St.": "Battery Park City, Vesey Street", "Midtown West 39th St-Pier 79": "Midtown West, Pier 79", "St. George": "St. George, NYC Ferry"}
+ALSO_FERRY = {"Wall St/Pier 11": "Also NY Waterway to Hoboken and Jersey City, and Seastreak to Sandy Hook in summer.", "Battery Park City/Vesey St.": "Also NY Waterway, Seastreak, and Liberty Landing boats to New Jersey.",
+              "Midtown West 39th St-Pier 79": "Also NY Waterway and Seastreak boats to New Jersey.", "East 34th Street": "Also Seastreak boats to Highlands and Atlantic Highlands, New Jersey, from the dock at 35th Street."}
+# Where those boats land on the far side. Kept apart from the city's own landings, so they do not enter its counts.
+ACROSS = {"Edgewater": (-73.9697, 40.8279), "Port Imperial, Weehawken": (-74.0104, 40.7766), "Lincoln Harbor, Weehawken": (-74.0227, 40.7587), "Hoboken, 14th Street": (-74.0225, 40.7529), "Hoboken Terminal": (-74.0266, 40.7350),
+          "Paulus Hook, Jersey City": (-74.0321, 40.7138), "Liberty Harbor, Jersey City": (-74.0434, 40.7113), "Liberty Landing, Jersey City": (-74.0399, 40.7096), "Liberty State Park": (-74.0344, 40.7075), "Ellis Island": (-74.0405, 40.6990),
+          "Liberty Island": (-74.0477, 40.6899), "South Amboy": (-74.2744, 40.4897), "Belford": (-74.0790, 40.4335), "Atlantic Highlands": (-74.0343, 40.4193), "Highlands": (-73.9963, 40.4094), "Sandy Hook": (-74.0077, 40.4646)}
+FREE_KAYAKS = {"Hudson River Park (Pier 26)": "the Downtown Boathouse", "Brooklyn Bridge Park": "the Brooklyn Bridge Park Boathouse", "Louis J Valentino, Jr Park & Pier": "the Red Hook Boaters", "Hudson River Park (Pier 96)": "the Manhattan Community Boathouse"}
+LAUNCH_NAMES = {"Louis J Valentino, Jr Park & Pier": "Valentino Pier, Red Hook", "Manhattan Avenue": "Manhattan Avenue street end, Greenpoint", "Fort Knox": "Fort Knox, Bronx River", "Randalls Island": "Randall’s Island", "ROWNY Paerdegat Basin": "Paerdegat Basin, rowing club",
+                "Kazimiroff Boulevard at Bronx River Parkway": "Kazimiroff Boulevard, Bronx River", "Beach 57th- Beach 58th Street": "Beach 57th Street", "Beach 32nd - Beach 33rd Street": "Beach 32nd Street", "Campbell Sports Center/Muscota Marsh": "Muscota Marsh"}
+FISHING_NAMES = {"Riverdale Waterfront Promenade and Fishing Access": "Riverdale waterfront", "E. River Esplanade": "East River Esplanade", "Ft. Washington Park": "Fort Washington Park", "Pier34 South": "Pier 34", "Great Kills- Crooke's Point": "Great Kills, Crooke’s Point",
+                 "Great Kills- Bulkhead Rd.": "Great Kills, Bulkhead Road", "Wolffe's Pond Park": "Wolfe’s Pond Park", "Kane's Park (Clason Pt.)": "Kane’s Park, Clason Point", "Access streets off Seagirt Blvd.": "Street ends off Seagirt Boulevard", "Shore Blvd at Sheepshead Bay": "Shore Boulevard, Sheepshead Bay",
+                 "Columbia St. Esplanade": "Columbia Street Esplanade", "W 10th- W 18th St": "West 10th to West 18th Road, Broad Channel", "Hunt's Point Riverside Park": "Hunts Point Riverside Park", "Hunt's Point Landing": "Hunts Point Landing", "Costco Queens": "Walkway behind Costco, Astoria", "Faber Park and Pool": "Faber Park", "Astoria Houses Promenade/Hallett's Cove": "Astoria Houses promenade"}
+BEACH_VISITS = {"Coney Island": "Coney Island Beach", "Wolfes Pond Beach": "Wolfe's Pond Beach"}
+
+
+def waterfront():
+    """Places where the public can reach the water, and how many homes are near one."""
+    curly = lambda t: " ".join(t.split()).replace("'", "’")
+    hand = [r | {"ll": [float(v) for v in r["at"].split(",")]} for r in csv.DictReader((ROOT / "scripts/water_access.csv").open(encoding="utf-8"), delimiter="|", quoting=csv.QUOTE_NONE)]
+    sites, spot = [], lambda x, y: [round(float(x), 5), round(float(y), 5)]
+    add = lambda kind, name, ll, note="", **more: sites.append({"k": WATER_KINDS.index(kind), "name": curly(name), "ll": spot(*ll)} | ({"note": curly(note)} if note else {}) | more)
+
+    # NYC Ferry. Its schedule also lists shuttle buses in the Rockaways, which are left out.
+    boards = defaultdict(int)
+    for r in load("ferry_boardings.json"):
+        boards[LANDING.get(r["stop"], r["stop"])] += int(float(r["n"]))
+    lines = []
+    for file, buses in (("gtfs_ferry.zip", {"RES", "RWS"}), ("gtfs_siferry.zip", set())):
+        with zipfile.ZipFile(CACHE / file) as zf:
+            path = {n.rsplit("/", 1)[-1]: n for n in zf.namelist()}
+            read = lambda n: list(csv.DictReader(io.TextIOWrapper(zf.open(path[n]), "utf-8-sig")))
+            routes = {r["route_id"]: r["route_long_name"] for r in read("routes.txt") if r["route_id"] not in buses}
+            trips = {t["trip_id"]: t for t in read("trips.txt") if t["route_id"] in routes}
+            calls = defaultdict(set)
+            for c in read("stop_times.txt"):
+                if c["trip_id"] in trips:
+                    calls[c["stop_id"]].add(routes[trips[c["trip_id"]]["route_id"]])
+            bends = defaultdict(list)
+            for q in read("shapes.txt"):
+                bends[q["shape_id"]].append((int(q["shape_pt_sequence"]), float(q["shape_pt_lon"]), float(q["shape_pt_lat"])))
+            for route, long in routes.items():
+                shapes = {t["shape_id"] for t in trips.values() if t["route_id"] == route and t["shape_id"] in bends}
+                if shapes:
+                    path_of = [shapely.LineString([(x, y) for _, x, y in sorted(bends[i])]) for i in sorted(shapes)]
+                    lines.append({"type": "Feature", "properties": {"name": long}, "geometry": geo(shapely.simplify(shapely.union_all(path_of), 8 / KX))})
+            if buses:
+                for q in read("stops.txt"):
+                    n = q["stop_name"]
+                    if q["stop_id"] in calls:
+                        what = sorted(calls[q["stop_id"]])
+                        add("ferry", LANDING_NAMES.get(n, n), (q["stop_lon"], q["stop_lat"]), f"NYC Ferry: {', '.join(what)}. {ALSO_FERRY.get(n, '')}", **({"n": boards.pop(n)} if n in boards else {}))
+    boards.pop("(blank)", None)
+    assert not boards, f"Riders at landings the schedule does not have: {dict(boards)}"
+
+    for r in load("water_launches.json"):
+        raw = " ".join(r["name"].split())
+        gate = "GNRA" in raw
+        name = LAUNCH_NAMES.get(raw) or re.sub(r"Hudson River Park \((Pier \d+)\)", r"\1, Hudson River Park", re.sub(r"\s*\(GNRA.*?\)", "", raw))
+        note = f"Free kayaking on some summer days, with {FREE_KAYAKS[raw]}." if raw in FREE_KAYAKS else "In Gateway National Recreation Area." if gate else "NYC Parks lists this launch as closed for repairs." if "72nd" in raw else "Closed while the boat basin is rebuilt." if "79th" in raw else ""
+        add("launch", name, r["the_geom"]["coordinates"], note, **({"free": 1} if raw in FREE_KAYAKS else {}))
+    assert sum("free" in x for x in sites) == len(FREE_KAYAKS)
+
+    ramp = next(r["ll"] for r in hand if "boat ramp" in r["name"])
+    twin = [x for x in sites if x["k"] == 1 and x["name"] == "Great Kills Park"]
+    assert len(twin) == 1 and math.hypot((twin[0]["ll"][0] - ramp[0]) * KX, (twin[0]["ll"][1] - ramp[1]) * KY) < 60
+    sites.remove(twin[0])                                                     # the same ramp, described more fully in the hand-kept list
+
+    closed = "West 79th Street Boat Basin"
+    osm = load("water_osm.json")["elements"]
+    ring = lambda e: [(q["lon"], q["lat"]) for q in e["geometry"]]
+    def outline(e):
+        parts = [shapely.LineString(ring(m)) for m in e["members"] if m.get("geometry") and m["role"] != "inner"] if e["type"] == "relation" else [shapely.LineString(ring(e))]
+        return shapely.make_valid(shapely.union_all(list(shapely.polygonize([shapely.union_all(parts)]).geoms)))
+    for e in osm:
+        tg = e["tags"]
+        if tg.get("leisure") == "marina":
+            at = (e["lon"], e["lat"]) if e["type"] == "node" else ((e["bounds"]["minlon"] + e["bounds"]["maxlon"]) / 2, (e["bounds"]["minlat"] + e["bounds"]["maxlat"]) / 2)
+            name = tg["name"].replace("Yaht", "Yacht")
+            add("marina", name, at, "Closed for rebuilding. The City expects to reopen it in 2028." if name == closed else "Private club." if "Club" in name else "")
+
+    # Beaches with lifeguards. The City draws each in many sections, joined here.
+    sand, visits = defaultdict(list), {r["beach"]: int(float(r["n"])) for r in load("beach_visits.json")}
+    for r in load("water_beaches.json"):
+        sand[r["name"]].append(shapely.make_valid(shape(r["multipolygon"])))
+    beaches = []
+    for name, gs in sorted(sand.items()):
+        g = shapely.union_all(gs)
+        riis = name == "Jacob Riis"
+        full = {"Jacob Riis": "Jacob Riis Park", "Wolfes Pond Beach": "Wolfe’s Pond Beach", "Coney Island": "Coney Island and Brighton Beach"}.get(name, name)
+        n = None if riis else visits.pop(BEACH_VISITS.get(name, name))
+        beaches.append({"type": "Feature", "properties": {"i": len(sites)}, "geometry": geo(shapely.simplify(shapely.buffer(shapely.buffer(g, 12 / KX), -12 / KX), 4 / KX))})
+        add("beach", full, shapely.point_on_surface(g).coords[0], "Run by the National Park Service. Lifeguards watch only some sections, and some are closed because of erosion." if riis else "Run by NYC Parks. Swim only when lifeguards are on duty.", **({"n": n} if n else {}))
+    assert not visits, visits
+    for r in hand:
+        add(r["kind"], r["name"], r["ll"], r["note"])
+    order = [x for x in sites if x["k"] == 4]
+    far = lambda a, b: math.hypot((a[0] - b[0]) * KX, (a[1] - b[1]) * KY)
+    for r in load("water_fishing.json"):
+        at = r["the_geom"]["coordinates"]
+        near = [p for p in order if far(at, p["ll"]) < 170]
+        if r.get("ownership") == "Private" or r["site"] == "Marine Parkway Bridge bulkhead":
+            continue                                                          # a bait shop, a marina already on the map, and a spot the file puts at the wrong bridge
+        if near:
+            min(near, key=lambda p: far(at, p["ll"]))["fish"] = 1              # fishing from a pier: one dot, not two
+        else:
+            add("fishing", FISHING_NAMES.get(r["site"], r["site"]), at)
+
+    # Parks and walkways on the water
+    areas = [(f["properties"]["signname"], shapely.make_valid(shape(f["geometry"]))) for f in load("parks.geojson")["features"] if f["geometry"] and f["properties"].get("waterfront") and f["properties"]["signname"] not in NOT_OPEN]
+    areas += [(f["properties"]["NAME"], shapely.make_valid(shape(f["geometry"]))) for f in load("state_parks.geojson")["features"] if f["properties"]["NAME"] not in ("Clay Pit Ponds", "Old Croton Aqueduct", "Valley Stream")]
+    areas += [(e["tags"]["name"], outline(e)) for e in osm if e["tags"].get("leisure") == "park"]
+    opened = {r["wpaa_id"]: r["name"] for r in load("water_walks.json") if "Open" in r.get("status", "")}
+    areas += [(opened[r["wpaa_id"]], shapely.make_valid(shape(r["the_geom"]))) for r in load("water_walk_shapes.json") if r["wpaa_id"] in opened]
+    land = shapely.union_all(shapely.make_valid(np.array([shape(f["geometry"]) for f in load("nta.geojson")["features"]])))
+    gate = shapely.union_all([shapely.make_valid(shape(f["geometry"])) for f in load("nps.geojson")["features"] if f["properties"]["UNIT_CODE"] == "GATE"])
+    areas.append(("Gateway National Recreation Area", gate))
+    # Many of these outlines take in land under the water. Keep the dry part.
+    areas = [(n, c) for n, g in areas if not (c := shapely.intersection(g, land)).is_empty]
+    by = defaultdict(list)
+    for n, g in areas:
+        by[curly(n)].append(g)
+    parks = [{"type": "Feature", "properties": {"name": "Public waterfront" if n in ("Park", "Garden") else n}, "geometry": geo(shapely.simplify(shapely.union_all(gs), 4 / KX))} for n, gs in sorted(by.items())]
+
+    # How many homes are within half a mile of the water's edge in one of these places, or of a spot on the map? Marinas do not count: many are private.
+    tide = shapely.union_all([shapely.make_valid(shape(f["geometry"])) for f in load("water.geojson")["features"] if f["geometry"] and f["properties"]["feat_code"] in ("2620", "2630", "2660")])
+    edge = shapely.intersection(shapely.union_all([g for _, g in areas]), shapely.buffer(shapely.simplify(tide, 5 / KX), 60 / KX))
+    scale = lambda g: shapely.transform(g, lambda c: c * [KX, KY])
+    marks = shapely.points(np.array([x["ll"] for x in sites if x["k"] != 2]) * [KX, KY])
+    reach = [*shapely.get_parts(scale(edge)), *marks]
+    H = np.array([(num(r["longitude"]), num(r["latitude"]), num(r["unitsres"])) for r in rows("lot_homes.csv") if r["latitude"]])
+    homes = shapely.points(H[:, :2] * [KX, KY])
+    _, d = shapely.STRtree(reach).query_nearest(homes, return_distance=True, all_matches=False)
+    boro = np.full(len(H), -1)
+    names = []
+    for j, f in enumerate(load("boroughs_water.geojson")["features"]):
+        g = shapely.make_valid(shape(f["geometry"])); shapely.prepare(g)
+        names.append(next(v for v in f["properties"].values() if str(v).title() in {b.title() for b in BOROS}).title())
+        boro[shapely.contains_xy(g, H[:, 0], H[:, 1])] = j
+    share = lambda m: round(100 * float(H[m & (d <= WALKS["half"]), 2].sum() / H[m, 2].sum()), 1)
+    from fetch import FERRY_LEGS
+    legs, who, stops = {e["id"]: e for e in load("ferry_osm.json")["elements"]}, [], defaultdict(set)
+    for firm, ids in FERRY_LEGS.items():
+        for i in ids:
+            e = legs[i]                                                       # a missing one means the map's volunteers redrew it: find its new number
+            assert e["tags"].get("route") == "ferry" and firm.split()[0] in e["tags"].get("operator", ""), e["tags"]
+            path = ring(e)
+            summer = e["tags"].get("seasonal") == "summer"
+            who.append({"type": "Feature", "properties": {"name": firm} | ({"summer": 1} if summer else {}), "geometry": geo(shapely.simplify(shapely.LineString(path), 8 / KX))})
+            for end in (path[0], path[-1]):
+                spots = [n for n, at in ACROSS.items() if far(at, end) < 120]
+                assert spots or min(far(x["ll"], end) for x in sites if x["k"] == 0) < 350, (i, end)
+                for n in spots:
+                    stops[n].add(firm)
+    across = [{"name": n, "ll": spot(*at), "by": sorted(stops[n])} for n, at in ACROSS.items()]
+    assert all(x["by"] for x in across), across
+    write("waterfront.json", {"across": across, "routes": {"type": "FeatureCollection", "features": who}, "sites": sites, "beaches": {"type": "FeatureCollection", "features": beaches}, "parks": {"type": "FeatureCollection", "features": parks}, "lines": {"type": "FeatureCollection", "features": lines}})
+    ferry = sorted((x for x in sites if x["k"] == 0 and "n" in x), key=lambda x: -x["n"])
+    return {"kinds": [sum(x["k"] == i for x in sites) for i in range(len(WATER_KINDS))], "half_pct": share(np.ones(len(H), bool)), "per_boro": {n: share(boro == j) for j, n in enumerate(names)},
+            "ferry_top": ferry[0]["name"], "ferry_n": sum(x["n"] for x in ferry), "nyc_ferry": len(ferry), "beach_n": sum(x.get("n", 0) for x in sites if x["k"] == 3), "free": len(FREE_KAYAKS), "pier_fish": sum("fish" in x for x in sites)}
+
+
 # ---------- utilities ----------
 PIPE_OWNER = {"Brooklyn Union Gas Co": "National Grid", "Keyspan": "National Grid", "Consolidated Edison Co Of Ny": "Con Edison", "Transcontinental Gas PL": "Transco (Williams)",
               "Texas Eastern Trans Co": "Texas Eastern (Enbridge)", "Iroquois Gas Trans Co": "Iroquois Gas Transmission"}
@@ -2567,7 +2737,7 @@ def streets_plan():
             "landings": len(L["landings"]["features"])}
 
 
-EXTRAS = [enclaves, restaurants, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, watersheds, land]
+EXTRAS = [enclaves, restaurants, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land]
 
 
 def tracts():

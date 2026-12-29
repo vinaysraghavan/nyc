@@ -1,6 +1,6 @@
 # Legible City
 
-An interactive atlas of New York City for everyday questions: forty-one maps built from
+An interactive atlas of New York City for everyday questions: forty-two maps built from
 public data, each with a question to guess at, a plain-language finding, and an honest
 list of what it can't tell you.
 
@@ -24,6 +24,7 @@ host, such as GitHub Pages.
 | Where are the city’s ethnic enclaves? | Where 52 ethnic groups are concentrated, by one rule for all, and how names like Little Italy compare with who lives there now |
 | What trees grow on my block? | One dot per tree |
 | Can I walk to a park? | Category map with gaps shaded |
+| Where can I reach the water? | Ferry landings and routes, including to New Jersey, boat launches, marinas, beaches, piers, fishing spots, and waterfront parks |
 | What is the ground beneath me? | Elevation, water depth, contours, 3D hills, ten watersheds, surface deposits, and bedrock |
 | Would I have to evacuate for a hurricane? | Category map and address lookup |
 | When does each part of the city wake up? | Symbols over 24 hours |

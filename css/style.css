@@ -144,6 +144,8 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 24px; marg
 .sw.diamond { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); border-radius: 0; } .sw.triangle { clip-path: polygon(50% 4%, 100% 94%, 0 94%); border-radius: 0; }
 .sw.star { clip-path: polygon(50% 0, 65% 33%, 100% 38%, 74% 62%, 81% 98%, 50% 80%, 19% 98%, 26% 62%, 0 38%, 35% 33%); border-radius: 0; }
 .sw.line { height: 4px; width: 22px; border-radius: 2px; }
+.sw.dash { height: 3px; width: 22px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--c) 0 6px, transparent 6px 8px); }
+.sw.dotted { height: 4px; width: 22px; border-radius: 0; background: radial-gradient(circle, var(--c) 1.7px, transparent 2px) 0 0 / 5.5px 4px; }
 .sw.dots { background: radial-gradient(circle, var(--c) 1.6px, transparent 1.9px) 0 0 / 6px 6px; border: 1px solid var(--mute); }
 .sw.hatch { background: repeating-linear-gradient(45deg, var(--mute) 0 2px, transparent 2px 5px); border: 1px solid var(--mute); }
 .hint { font-size: 13px; color: var(--ink-2); margin: 6px 0 0 !important; }

@@ -570,6 +570,34 @@ class DataTest(unittest.TestCase):
         self.assertEqual(self.s["districts"]["counts"]["community"], 59)
         self.assertFalse([f for f in d["council"]["features"] if any(w in f["properties"]["who"] for w in ("Speaker", "Leader", "Whip", "Dr."))])
 
+    def test_waterfront(self):
+        d, s = load("waterfront"), load("summary")["waterfront"]
+        S = d["sites"]
+        self.assertEqual([sum(x["k"] == k for x in S) for k in range(6)], s["kinds"])
+        self.assertTrue(all(x["name"] and in_city(*x["ll"]) and "'" not in x["name"] for x in S))
+        for k in range(6):
+            names = [x["name"] for x in S if x["k"] == k]
+            self.assertEqual(len(names), len(set(names)), k)
+        by = {(x["k"], x["name"]): x for x in S}
+        for key in ((0, "Whitehall Terminal"), (0, "Rockaway"), (1, "Great Kills Park boat ramp"), (3, "Orchard Beach"), (3, "Jacob Riis Park"), (4, "Steeplechase Pier"), (5, "Fort Tilden")):
+            self.assertIn(key, by)
+        self.assertFalse(any("Beach Boulevard" in x["name"] or "Channel Dr" in x["name"] for x in S if x["k"] == 0))        # shuttle bus stops
+        self.assertEqual(sum(x.get("free", 0) for x in S), s["free"])
+        self.assertEqual(sum(x.get("fish", 0) for x in S), s["pier_fish"])
+        self.assertEqual(max((x for x in S if x["k"] == 3), key=lambda x: x.get("n", 0))["name"], "Rockaway Beach")
+        for f in d["beaches"]["features"]:
+            self.assertEqual(S[f["properties"]["i"]]["k"], 3)
+        self.assertEqual({f["properties"]["name"] for f in d["lines"]["features"]}, {"Astoria", "East River", "Rockaway-Soundview", "South Brooklyn", "St. George", "Staten Island Ferry"})
+        self.assertEqual({f["properties"]["name"] for f in d["routes"]["features"]}, {"NY Waterway", "Seastreak", "Liberty Landing Ferry", "Statue City Cruises"})
+        across = {x["name"]: x for x in d["across"]}
+        self.assertTrue({"Hoboken Terminal", "Paulus Hook, Jersey City", "Port Imperial, Weehawken", "South Amboy", "Belford", "Ellis Island"} <= set(across))
+        self.assertTrue(all(x["by"] for x in across.values()))
+        self.assertFalse(set(across) & {x["name"] for x in S})                 # not counted among the city's landings
+        parks = {f["properties"]["name"] for f in d["parks"]["features"]}
+        self.assertTrue({"Brooklyn Bridge Park", "Hudson River Park", "Governors Island", "Domino Park"} <= parks)
+        self.assertFalse(parks & {"Hart Island", "North Brother Island", "Freshkills Park"})
+        self.assertTrue(s["per_boro"]["Queens"] < s["half_pct"] < s["per_boro"]["Manhattan"])
+
     def test_watersheds(self):
         d = load("watersheds")
         F = d["watershed"]["features"]

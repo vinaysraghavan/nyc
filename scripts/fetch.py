@@ -52,6 +52,11 @@ SAFETY_FROM, SAFETY_TO = "2025-10-01T00:00:00", "2026-09-30T23:59:59"   # the la
 ACS_MORE = "C17002,B05002,C16002,B01001,B25003,B25014,B08303,B28002"
 # Origins, for the map of ethnic communities: Hispanic origin, Asian groups, ancestry, language at home, and place of birth
 ACS_ORIGINS = "B03001,B02018,B04006,C16001,B05006"
+# Ferries to New Jersey and the Statue of Liberty: each stretch of water, by its number in OpenStreetMap, with who runs it.
+FERRY_LEGS = {"NY Waterway": [110602948, 207411163, 207411168, 285554297, 285578513, 285585246, 452146009, 452146010, 452146011, 578679495, 718436922, 718436924, 1097596937, 1119734896, 1119734897, 1119734898],
+              "Seastreak": [207411167, 717443319, 941482366, 1081976898, 1081976899, 1081976900, 1448293181, 1448500557, 1448500558, 1448500559],
+              "Liberty Landing Ferry": [718436925], "Statue City Cruises": [44165015, 44165017, 47517719, 47518171, 195144475]}
+FERRY_FROM, FERRY_TO, BEACH_YEAR = "2025-11-01", "2026-11-01", 2026      # ferry boardings: twelve full months. Beach visits: one summer
 COMPLAINTS = ["Noise - Residential", "HEAT/HOT WATER", "Illegal Parking", "Rodent", "Street Condition",
               "Dirty Condition", "Illegal Dumping"]
 
@@ -360,6 +365,17 @@ def main():
         where="county in ('KINGS','QUEENS','NEW YORK','BRONX','RICHMOND') AND operation_type='Store'")
     # museums: Wikidata and OpenStreetMap, which each miss some, and the City's Cultural Institutions Group
     get("museums_wikidata.json", "https://query.wikidata.org/sparql", query=(CACHE.parent / "scripts/queries/museums.rq").read_text(), format="json")
+    # the water's edge: launches, beaches, fishing spots, walkways that owners must keep open, ferries, and marinas
+    for name, view in (("water_launches", "pxkn-awzt"), ("water_beaches", "ijwa-mn2v"), ("water_fishing", "mvte-j9h9"), ("water_walks", "388s-pnvc"), ("water_walk_shapes", "bug9-xeqp")):
+        get(name + ".json", NYC + view + ".json", limit=2000)
+    get("ferry_boardings.json", NYC + "t5n6-gx8c.json", select="stop,sum(boardings) as n", where=f"date >= '{FERRY_FROM}' AND date < '{FERRY_TO}'", group="stop")
+    get("beach_visits.json", NYC + "fxgv-ba35.json", select="beach,sum(attendance) as n", where=f"date >= '{BEACH_YEAR}-01-01' AND date <= '{BEACH_YEAR}-12-31'", group="beach")
+    get("gtfs_ferry.zip", "http://nycferry.connexionz.net/rtt/public/utility/gtfs.aspx")
+    get("gtfs_siferry.zip", "http://www.nyc.gov/html/dot/downloads/misc/siferry-gtfs.zip")
+    get("ferry_osm.json", "https://overpass-api.de/api/interpreter",
+        data=f"[out:json][timeout:120];way(id:{','.join(str(i) for v in FERRY_LEGS.values() for i in v)});out body geom;")
+    get("water_osm.json", "https://overpass-api.de/api/interpreter",
+        data='[out:json][timeout:120];area["wikidata"="Q60"]->.c;(nwr["leisure"="marina"]["name"](area.c);way["natural"="beach"]["name"](area.c);way(id:56469108,421695239,129700421,129700430,372701952,608663280,237393267,889019981,1257997467);relation(id:2389631,16066428););out body geom;')
     get("museums_osm.json", "https://overpass-api.de/api/interpreter",
         data='[out:json][timeout:120];area["wikidata"="Q60"]->.c;nwr["tourism"="museum"](area.c);out center tags;')
     get("cig.json", NYC + "ka27-qx5k.json", limit=2000, order="fiscal_year_fy DESC")
