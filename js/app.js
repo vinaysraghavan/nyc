@@ -34,7 +34,10 @@ function saveHash() {
   s.view = [c.lng.toFixed(4), c.lat.toFixed(4), map.getZoom().toFixed(2), Math.round(map.getPitch()), Math.round(map.getBearing())].join(',');
   history.replaceState(null, '', toHash(s));
 }
-const flyTo = v => map.flyTo({ ...v, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1400 });
+const glide = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1400;
+const flyTo = v => map.flyTo({ ...v, duration: glide() });
+/** Move so that a whole box, [[west, south], [east, north]], is in view. */
+const flyToAll = box => map.fitBounds(box, { padding: phone.matches ? 40 : 90, maxZoom: 14.5, duration: glide() });
 
 // ---------- switching maps ----------
 async function activate(id, given = {}, { keepView = false } = {}) {
@@ -45,7 +48,7 @@ async function activate(id, given = {}, { keepView = false } = {}) {
   if (!layer) { if (page) renderPage(page, mine); else renderIndex(); drawOutline(); renderPlace(); saveHash(); return; }
   const state = Object.fromEntries((layer.controls || []).map(c => [c.id, c.id in given ? parse(c, given[c.id]) : c.default]));
   renderPanel(layer, null);
-  const next = new LayerContext(map, { def: layer, state, summary, ntas, theme: theme(), data, status, set, refresh, flyTo, updatePlace: () => { if (place) renderPlace(); } });
+  const next = new LayerContext(map, { def: layer, state, summary, ntas, theme: theme(), data, status, set, refresh, flyTo, flyToAll, updatePlace: () => { if (place) renderPlace(); } });
   try {
     const d = await layer.load(next);
     if (mine !== token) return;
@@ -113,7 +116,9 @@ async function renderPage(c, mine) {
     if (mine === token) $('body').replaceChildren(h('p', { class: 'finding' }, 'This page could not load its figures.'), h('button', { class: 'btn', onclick: () => activate(c.id) }, 'Try again'));
   }
 }
+const FIND = $('find').placeholder;
 function renderIndex() {
+  $('find').placeholder = FIND;
   document.title = 'Legible City: an interactive atlas of New York';
   $('timebar').hidden = true;
   renderSign([h('h1', {}, 'Legible City'), h('p', {}, 'New York, explained in maps you can question.')]);
@@ -141,6 +146,7 @@ function renderPanel(layer, d) {
     h('details', {}, h('summary', {}, 'What this map can’t tell you'), h('ul', {}, layer.caveats.map(c => h('li', {}, c)))),
     h('details', {}, h('summary', {}, 'Where the data comes from'), h('ul', {}, layer.sources(summary).map(s => h('li', {}, h('a', { href: s.url, target: '_blank', rel: 'noopener' }, s.name), s.when && h('div', { class: 'dim' }, s.when))))));
   $('body').scrollTop = 0;
+  $('find').placeholder = layer.findLabel || FIND;
   renderGuess(layer, d); renderControls(layer); renderDynamic(layer, d);
 }
 
@@ -298,7 +304,7 @@ function bindPointer() {
 function bindSearch() {
   const input = $('find'), list = $('find-list'); let items = [], at = -1, timer, ask = 0;
   const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); at = -1; };
-  const choose = i => { const d = items[i]; if (!d) return; input.value = d.name; close(); input.blur(); setPlace(d.ll, d.name, true); };
+  const choose = i => { const d = items[i]; if (!d) return; input.value = d.name; close(); input.blur(); d.set ? set(d.set) : setPlace(d.ll, d.name, true); };
   const draw = note => {
     list.replaceChildren(...(items.length ? items.map((d, i) => h('li', { role: 'option', id: `f${i}`, 'aria-selected': String(i === at), onpointerdown: e => { e.preventDefault(); choose(i); } }, d.name, h('small', {}, d.sub))) : [h('li', { class: 'none' }, note)]));
     list.hidden = false; input.setAttribute('aria-expanded', 'true');
@@ -307,7 +313,7 @@ function bindSearch() {
   input.addEventListener('input', () => {
     clearTimeout(timer); const q = input.value.trim(), mine = ++ask;
     if (q.length < 2) return close();
-    const local = ntas.features.filter(f => f.properties.name.toLowerCase().includes(q.toLowerCase())).slice(0, 4).map(f => ({ name: f.properties.name, sub: `Neighborhood in ${f.properties.boro}`, ll: [f.properties.x, f.properties.y] }));
+    const local = [...(ctx?.def.find?.(loaded, q) || []), ...ntas.features.filter(f => f.properties.name.toLowerCase().includes(q.toLowerCase())).slice(0, 4).map(f => ({ name: f.properties.name, sub: `Neighborhood in ${f.properties.boro}`, ll: [f.properties.x, f.properties.y] }))];
     items = local; at = -1; draw('Searching…');
     timer = setTimeout(async () => {
       let note = 'No match. Try a street address with the borough.';

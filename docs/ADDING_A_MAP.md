@@ -47,6 +47,7 @@ export default {
 | `views` | "Places to look": `{label, text, camera, state}`. |
 | `limits` | `{bounds, minZoom}`, only if the subject reaches beyond the city. |
 | `was` | `{oldId: state}`, if the map replaced another, so old links still work. |
+| `find(data, text)` | Extra matches for the search box, as `{name, sub, set}`. Choosing one applies the settings in `set`. `findLabel` changes the box’s hint. |
 | `camera` | Starting view. Leave it out to keep the visitor's current view. |
 | `placeZoom` | How far to zoom in after a search. |
 

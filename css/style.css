@@ -168,6 +168,9 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 24px; marg
 .views button { text-align: left; border: 0; border-left: 4px solid var(--c); border-radius: 0 4px 4px 0; background: var(--raised); padding: 9px 12px; line-height: 1.35; font-size: 14px; }
 .views button b { display: block; font-size: 15px; }
 .views button:hover { background: var(--line); }
+.spots { list-style: none; margin: 6px 0 14px; padding: 0; max-height: 300px; overflow: auto; }
+.spots button { width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none; padding: 8px 4px; line-height: 1.35; font-size: 14px; }
+.spots button:hover { background: var(--raised); }
 details { border-top: 1px solid var(--line); }
 details:last-of-type { border-bottom: 1px solid var(--line); }
 summary { padding: 12px 0; font-weight: 700; cursor: pointer; }

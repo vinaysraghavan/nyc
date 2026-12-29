@@ -1,4 +1,5 @@
 """Checks on the published data files.  python3 -m unittest discover tests"""
+from collections import Counter
 import gzip, json, math, pathlib, re, unittest
 
 DATA = pathlib.Path(__file__).resolve().parent.parent / "data"
@@ -415,7 +416,9 @@ class DataTest(unittest.TestCase):
             self.assertTrue(abs(at[key][0] - lon) < .003 and abs(at[key][1] - lat) < .003, (key, at[key]))
         films = {(x["name"], tuple(x["ll"])) for x in d["film"]}
         self.assertEqual(len({(x["name"], x["text"]) for x in d["film"]}), len(d["film"]))
-        self.assertGreater(len(films), 280)
+        self.assertGreater(len(films), 350)
+        many = Counter(x["name"] for x in d["film"])
+        self.assertTrue(many["Hitch"] >= 7 and many["The Marvelous Mrs. Maisel"] >= 6 and many["The Godfather"] >= 3, many.most_common(5))
         self.assertGreater(sum(x["by"] == "TV series" for x in d["film"]), 30)
         for name, lon, lat in (("Men in Black", -73.8444, 40.744), ("Seinfeld", -73.908, 40.773), ("Joker", -73.9239, 40.8359), ("Joker", -73.9943, 40.6463), ("The Godfather", -74.1267, 40.6044), ("Marty", -73.887, 40.855)):
             self.assertTrue(any(n == name and abs(x - lon) < .002 and abs(y - lat) < .002 for n, (x, y) in films), name)      # one in each borough or more
