@@ -361,6 +361,24 @@ class DataTest(unittest.TestCase):
         self.assertGreaterEqual(s["cig"], 15)
         self.assertEqual(next(m for m in d if m["name"] == "American Museum of Natural History")["kind"], 2)
 
+    def test_venues(self):
+        d, s = load("venues"), self.s["venues"]
+        names = {v["name"] for v in d}
+        self.assertEqual(len(names), len(d))
+        for must in ("Carnegie Hall", "Village Vanguard", "Apollo Theater", "Comedy Cellar", "The Joyce Theater", "Madison Square Garden", "St. George Theatre", "Lehman Center for the Performing Arts"):
+            self.assertIn(must, names)
+        for gone in ("Music Hall of Williamsburg", "Rockwood Music Hall", "Brooklyn Made", "B.B. King Blues Club & Grill", "PlayStation Theater"):    # closed
+            self.assertNotIn(gone, names)
+        broadway = [v for v in d if v["kind"] == 0]
+        self.assertEqual((len(broadway), s["on_broadway"]), (41, 3))
+        self.assertTrue(all(500 <= v["seats"] <= 2000 and v["boro"] == "Manhattan" for v in broadway))
+        self.assertEqual({v["kind"] for v in d}, set(range(7)))
+        self.assertEqual(set(s["by_boro"].values()) & {0}, set())
+        self.assertEqual(sum(s["by_boro"].values()), len(d))
+        for v in d:
+            self.assertTrue(in_city(*v["ll"]) and v.get("web", "https://").startswith("http"), v["name"])
+            self.assertNotIn("fordamphitheater", v.get("web", ""))                 # its old address now leads to a gambling site
+
     def test_national_parks(self):
         d = load("nps")
         codes = {f["properties"]["code"] for f in d["units"]["features"]}

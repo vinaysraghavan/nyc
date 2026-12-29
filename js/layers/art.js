@@ -19,7 +19,7 @@ const titles = d => [...new Set(d.film.map(x => x.name))].sort((a, b) => a.repla
 const decade = x => +x.year.slice(0, 3) * 10;
 
 export default {
-  id: 'art', icon: 'palette', topic: 'services',
+  id: 'art', icon: 'palette', topic: 'arts',
   question: 'What art and movies were made here?', form: 'Film and TV scenes, famous photos, public art, and artists’ haunts', placeZoom: 15,
   controls: [{ id: 'title', type: 'select', label: 'Find a film or show', default: '', options: [] }, { id: 'only', type: 'hidden', default: null }],
   async load(ctx) {

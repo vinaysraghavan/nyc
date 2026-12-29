@@ -1235,6 +1235,25 @@ def museums():
             "cig_unmatched": sorted(missing), "by_boro": boro, "free": sum("free" in x for x in kept)}
 
 
+VENUE_KINDS = ["broadway", "theater", "hall", "club", "dance", "comedy", "big"]
+ON_BROADWAY = {"Broadway Theatre", "Palace Theatre", "Winter Garden Theatre"}      # the rest are on side streets
+
+
+def venues():
+    """Music and performing arts venues, picked by hand in scripts/venues.csv. Positions there come from OpenStreetMap or GeoSearch."""
+    boros = {f["properties"]["BoroName"]: shapely.make_valid(shape(f["geometry"])) for f in load("boroughs_water.geojson")["features"]}
+    out = []
+    for r in csv.DictReader((ROOT / "scripts/venues.csv").open(), delimiter="|", quoting=csv.QUOTE_NONE):
+        lat, lon = map(float, r["at"].split(","))
+        x = {"name": r["name"], "kind": VENUE_KINDS.index(r["kind"]), "ll": [lon, lat], "boro": next(b for b, g in boros.items() if g.contains(shapely.Point(lon, lat)))}
+        out.append(x | ({"seats": int(r["seats"])} if r["seats"] else {}) | {k: r[k] for k in ("text", "web") if r[k]})
+    out.sort(key=lambda x: x["name"].lower().removeprefix("the "))
+    write("venues.json", out)
+    broadway, rest = [x for x in out if x["kind"] == 0], [x for x in out if x["kind"]]
+    return {"n": len(out), "broadway": len(broadway), "on_broadway": sum(x["name"] in ON_BROADWAY for x in broadway), "broadway_seats": sum(x["seats"] for x in broadway),
+            "outside_manhattan": sum(x["boro"] != "Manhattan" for x in rest), "by_boro": {b: sum(x["boro"] == b for x in out) for b in boros}}
+
+
 def metres_between(a, b):
     return math.hypot((a[0] - b[0]) * KX, (a[1] - b[1]) * KY)
 
@@ -2270,7 +2289,7 @@ def streets_plan():
             "landings": len(L["landings"]["features"])}
 
 
-EXTRAS = [votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, land]
+EXTRAS = [venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, land]
 
 
 def tracts():

@@ -9,7 +9,7 @@ const CIG = 'One of the City’s Cultural Institutions Group: in a City-owned bu
 const BOROS = ['Manhattan', 'Brooklyn', 'Queens', 'Bronx', 'Staten Island'];
 
 export default {
-  id: 'museums', icon: 'frame', topic: 'services',
+  id: 'museums', icon: 'frame', topic: 'arts',
   question: 'Which museums are near me?', form: 'Every museum in the city, by what it collects', placeZoom: 14,
   controls: [{ id: 'only', type: 'hidden', default: null }],
   load: ctx => ctx.data('museums'),

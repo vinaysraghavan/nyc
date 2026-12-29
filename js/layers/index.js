@@ -27,6 +27,7 @@ import pollution from './pollution.js';
 import museums from './museums.js';
 import utilities from './utilities.js';
 import art from './art.js';
+import venues from './venues.js';
 import nationalParks from './national-parks.js';
 import streets from './streets.js';
 import represent from './represent.js';
@@ -38,8 +39,9 @@ export const topics = [
   { id: 'environment', name: 'Nature and climate', color: '#00785a' },
   { id: 'moving', name: 'Getting around', color: '#c94f12' },
   { id: 'buildings', name: 'Buildings', color: '#8a3fb0' },
+  { id: 'arts', name: 'Arts and culture', color: '#b3286a' },
   { id: 'services', name: 'City services', color: '#5c6066' },
 ];
 /** Groups of maps from one source. Each is a single card on the home page with a page of its own. */
 export const collections = [streetsPlan];
-export const layers = [neighborhoods, people, streetTrees, parks, nationalParks, land, pollution, evacuation, pulse, trips, busSpeed, crashes, bikes, streets, skyline, age, randel, zoning, housing, lead, complaints, restrooms, schoolFinder, groceries, libraries, museums, art, utilities, safety, represent, votes, ...planMaps];
+export const layers = [neighborhoods, people, streetTrees, parks, nationalParks, land, pollution, evacuation, pulse, trips, busSpeed, crashes, bikes, streets, skyline, age, randel, zoning, housing, lead, venues, museums, art, libraries, complaints, restrooms, schoolFinder, groceries, utilities, safety, represent, votes, ...planMaps];
