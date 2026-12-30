@@ -140,9 +140,11 @@ def save_points(folder, name, zoom, tx, ty, body, keys, top):
 
 
 def write_dots(folder, name, lon, lat, group, zoom, rng, chunk=40):
-    """Points in groups. Dots are packed in small same-group bundles, and the bundles are shuffled,
+    """Points in groups. `group` is an array of whole numbers, or a dict of several, and then each dot has them all. Dots are packed in small same-group bundles, and the bundles are shuffled,
     so no group is always drawn on top. Returns the tiles written, as 'x/y', and their total size."""
-    have, total = [], 0
+    have, total, kinds = [], 0, group if isinstance(group, dict) else {"g": group}
+    sizes = [int(v.max()) + 1 for v in kinds.values()]
+    group = np.ravel_multi_index(tuple(kinds.values()), sizes)
     for tx, ty, here, step in by_tile(folder, lon, lat, zoom):
         bundles = []
         for g in np.unique(group[here]).tolist():
@@ -155,8 +157,8 @@ def write_dots(folder, name, lon, lat, group, zoom, rng, chunk=40):
             p = p[np.lexsort((p[:, 1], p[:, 0]))]                    # in order, so the differences stay small
             d = np.diff(p, axis=0, prepend=[[0, 0]]).ravel()
             nums = [len(p) << 3 | 1] + np.where(d >= 0, d << 1, (-d << 1) - 1).tolist()
-            body += field(2, field(2, varint(0) + varint(g)) + varint(3 << 3) + varint(1) + field(4, b"".join(map(varint, nums))))
-        total += save_points(folder, name, zoom, tx, ty, body, ["g"], int(group.max()))
+            body += field(2, field(2, b"".join(varint(i) + varint(int(v)) for i, v in enumerate(np.unravel_index(g, sizes)))) + varint(3 << 3) + varint(1) + field(4, b"".join(map(varint, nums))))
+        total += save_points(folder, name, zoom, tx, ty, body, list(kinds), max(sizes) - 1)
         have.append(f"{tx}/{ty}")
     return have, total
 

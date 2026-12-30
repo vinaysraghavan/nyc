@@ -176,6 +176,14 @@ def race(est):
     return [h, w, b, a, max(0, est["B03002001"] - h - w - b - a)]
 
 
+AGES = ["Under 18", "18 to 34", "35 to 49", "50 to 64", "65 and older"]
+
+
+def ages(est):
+    """People in each of AGES. The table lists men in rows 3 to 25 and women in the same order in rows 27 to 49."""
+    return [sum(est[f"B01001{i + k:03}"] for i in range(a, b) for k in (0, 24)) for a, b in ((3, 7), (7, 13), (13, 16), (16, 20), (20, 26))]
+
+
 def acs():
     tracts, release = {}, None
     for f in sorted(CACHE.glob("acs_0*.json")) + sorted(CACHE.glob("acsmore_0*.json")):     # two downloads of the same tracts, merged
@@ -208,6 +216,15 @@ def lot(bbl):
     return int(float(bbl)) if bbl else 0
 
 
+def age_table(data):
+    """The percent of each neighborhood's people in each age group."""
+    sums = defaultdict(lambda: np.zeros(len(AGES)))
+    for f in load("tracts.geojson")["features"]:
+        if e := data.get(f["properties"]["geoid"]):
+            sums[f["properties"]["nta2020"]] += ages(e[0])
+    return {k: [round(100 * x / v.sum(), 1) for x in v.tolist()] for k, v in sorted(sums.items()) if v.sum()}
+
+
 def people_dots(tract_geom, tract_ids, data):
     """Give each census tract its dots, share them among its homes, and put each inside a building on that lot."""
     H = [(lot(r["bbl"]), num(r["longitude"]), num(r["latitude"]), num(r["unitsres"])) for r in rows("lot_homes.csv") if r["latitude"]]
@@ -218,6 +235,7 @@ def people_dots(tract_geom, tract_ids, data):
             by_tract[t].append(j)
     rng = np.random.default_rng(2026)
     lots, group, carry, no_homes = [], [], [0.0] * len(GROUPS), 0
+    draw, age, left = np.random.default_rng(18), [], np.zeros(len(AGES))      # ages get their own dice, so adding them moved no dots
     for t in sorted(range(len(tract_ids)), key=lambda t: tract_ids[t]):
         if tract_ids[t] not in data:
             continue
@@ -226,11 +244,21 @@ def people_dots(tract_geom, tract_ids, data):
             no_homes += e["B01003001"]
             continue
         here = np.array(by_tract[t])
+        first = len(group)
         for g, people in enumerate(race(e)):
             carry[g] += people      # carry remainders so totals stay right
             k = int(carry[g]); carry[g] -= k
             lots.append(rng.choice(here, k, p=units[here] / units[here].sum())); group += [g] * k
-    lots, group = np.concatenate(lots), np.array(group)
+        # Deal the tract's ages to its dots by chance. The survey tables used here don't link age to race, so neither do the dots.
+        n, by_age = len(group) - first, np.array(ages(e), float)
+        want = (n * by_age / by_age.sum() if by_age.sum() else np.zeros(len(AGES))) + left
+        k = np.maximum(0, np.floor(want)).astype(int)
+        while k.sum() != n:
+            k[np.argmax(want - k) if k.sum() < n else np.argmin(np.where(k > 0, want - k, np.inf))] += 1 if k.sum() < n else -1
+        left = want - k
+        dealt, mine = draw.permutation(np.repeat(np.arange(len(AGES)), k)), np.array(group[first:], int)
+        age.append(dealt[np.lexsort((dealt, mine))])           # in order within each group, for the even sampling below
+    lots, group, age = np.concatenate(lots), np.array(group), np.concatenate(age)
 
     # Choose a building on each dot's lot, favoring the ones with more floor space.
     on_lot, n = defaultdict(list), 0
@@ -267,11 +295,11 @@ def people_dots(tract_geom, tract_ids, data):
     tiles, size = {}, 0
     shutil.rmtree(OUT / "dots", ignore_errors=True)
     for z, per in DOT_STEPS.items():
-        # People are in order of tract, then group, so taking every nth one keeps each tract and group in proportion.
-        tiles[z], b = write_dots(OUT / "dots", "dots", xy[::per, 0], xy[::per, 1], group[::per], z, rng)
+        # People are in order of tract, group, then age, so taking every nth one keeps each of them in proportion.
+        tiles[z], b = write_dots(OUT / "dots", "dots", xy[::per, 0], xy[::per, 1], {"g": group[::per], "a": age[::per]}, z, rng)
         size += b
     print(f"dots/            {size / 1e6:6.2f} MB in {sum(map(len, tiles.values()))} tiles")
-    write("dots.json", {"groups": GROUPS, "per": DOT_STEPS, "counts": np.bincount(group).tolist(), "tiles": tiles})
+    write("dots.json", {"groups": GROUPS, "per": DOT_STEPS, "counts": np.bincount(group).tolist(), "ages": AGES, "age_counts": np.bincount(age).tolist(), "by_nta": age_table(data), "tiles": tiles})
     return {"n": len(group), "unplaced": round(no_homes), "in_buildings": round(100 * float((spot >= 0).mean()), 1)}
 
 

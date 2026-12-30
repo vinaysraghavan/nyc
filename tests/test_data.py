@@ -72,9 +72,9 @@ def read_tile(path):
 
 
 def read_dots(path):
-    """Yield (group, points) for each bundle of dots."""
+    """Yield (properties, points) for each bundle of dots."""
     for _, p, g in read_features(path):
-        yield p["g"], walk(g[1:1 + 2 * (g[0] >> 3)])
+        yield p, walk(g[1:1 + 2 * (g[0] >> 3)])
 
 
 class DataTest(unittest.TestCase):
@@ -122,19 +122,33 @@ class DataTest(unittest.TestCase):
         for z, have in d["tiles"].items():       # each set holds its share of the people, group by group, all inside the city
             files = {f"{p.parent.name}/{p.name.split('.')[0]}" for p in (DATA / "dots" / z).glob("*/*.pbf.gz")}
             self.assertEqual(files, set(have))
-            counts = [0] * len(d["groups"])
+            counts, by_age = [0] * len(d["groups"]), [0] * len(d["ages"])
             for t in have:
                 x, y = map(int, t.split("/"))
-                for g, pts in read_dots(DATA / "dots" / z / f"{t}.pbf.gz"):
-                    counts[g] += len(pts)
+                for p, pts in read_dots(DATA / "dots" / z / f"{t}.pbf.gz"):
+                    counts[p["g"]] += len(pts); by_age[p["a"]] += len(pts)
                     for px, py in pts[::25]:
                         lon = (x + px / 8192) / 2 ** int(z) * 360 - 180
                         lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (y + py / 8192) / 2 ** int(z)))))
                         self.assertTrue(in_city(lon, lat), (t, lon, lat))
             per = d["per"][z]
             self.assertLessEqual(abs(sum(counts) - s["n"] / per), 1)
-            for got, people in zip(counts, d["counts"]):
+            for got, people in zip(counts + by_age, d["counts"] + d["age_counts"]):
                 self.assertLess(abs(got * per / people - 1), .005 if per > 1 else 1e-9)
+
+    def test_dot_ages(self):
+        d, c = load("dots"), self.s["city"]
+        self.assertEqual(sum(d["age_counts"]), self.s["dots"]["n"])
+        # the citywide figures are from the one-year survey and the dots from the five-year one, so they differ a little
+        self.assertAlmostEqual(100 * d["age_counts"][0] / sum(d["age_counts"]), c["children"], delta=1.2)
+        self.assertAlmostEqual(100 * d["age_counts"][4] / sum(d["age_counts"]), c["seniors"], delta=1.2)
+        for p in self.ok:
+            a = d["by_nta"][p["nta"]]
+            self.assertAlmostEqual(sum(a), 100, delta=.3)
+            self.assertAlmostEqual(a[0], p["children"], delta=.2); self.assertAlmostEqual(a[4], p["seniors"], delta=.2)
+        by = {p["name"]: d["by_nta"][p["nta"]] for p in self.ok}      # what "Places to look" says
+        self.assertTrue(40 < by["Borough Park"][0] < 50 and 45 < by["Morningside Heights"][1] < 55)
+        self.assertTrue(by["Coney Island-Sea Gate"][4] > 25 and by["Brighton Beach"][4] > 25 and 16 < c["seniors"] < 18)
 
     def test_every_tree(self):
         d, s = load("trees"), self.s["street_trees"]

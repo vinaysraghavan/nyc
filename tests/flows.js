@@ -122,6 +122,9 @@ export async function run() {
   await a.activate('people'); for (const [z, n] of [[10, '20 people'], [13, '5 people'], [15.5, 'one person']]) { a.map.jumpTo({ center: [-73.948, 40.787], zoom: z }); check(`one dot is ${n} at zoom ${z}`, await until(() => document.querySelector('#panel, body').textContent.includes(`One dot is ${n}`) && a.map.queryRenderedFeatures({ layers: ['dots-8', 'dots-12', 'dots-14'] }).length > 10)); }
   await a.activate('people', { only: '2' }); click('#tools button[aria-label^="Switch"]'); await wait(2500);
   check('theme switch keeps the picked group', await until(() => a.ctx?.state.only === 2 && a.map.getLayer('dots-8'))); click('#tools button[aria-label^="Switch"]'); await wait(2500); await until(() => a.ctx);
+  { a.set({ only: null }); const at = { center: [-73.990, 40.633], zoom: 15.5 }; a.map.jumpTo(at); click('#controls input[value="age"]'); const dots = () => a.map.queryRenderedFeatures({ layers: ['dots-14'] });
+    check('dots can show age', await until(() => /Under 18/.test($('.legend').textContent) && !/Hispanic/.test($('.legend').textContent) && dots().length > 100 && dots().every(f => f.properties.a >= 0 && f.properties.a < 5)), $('.legend').textContent);
+    $$('.keys button')[4].click(); check('one age group can be seen alone', await until(() => a.ctx.state.band === 4 && dots().length > 10 && dots().every(f => f.properties.a === 4))); click('#controls input[value="race"]'); check('and race is unfiltered after', a.ctx.state.only === null && !a.map.getFilter('dots-14')); }
   location.hash = '#map=national-parks&only=1'; check('an old link to national and state parks opens the merged map', await until(() => a.ctx?.def.id === 'parks' && a.ctx.state.only === 6 && a.ctx.state.gap === false));
   await Promise.all([a.activate('age'), a.activate('parks'), a.activate('crashes')]);
   check('fast switching ends on the last map', a.ctx?.def.id === 'crashes' && !a.map.getLayer('age') && !a.map.getLayer('areas'));

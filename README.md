@@ -20,7 +20,7 @@ host, such as GitHub Pages.
 | Question | Form |
 |---|---|
 | How does my neighborhood compare? | Choropleth, nineteen measures in four groups |
-| Who lives where? | Dot density |
+| Who lives where? | Dot density, by race and ethnicity or by age |
 | Where are the city’s ethnic enclaves? | Where 52 ethnic groups are concentrated, by one rule for all, and how names like Little Italy compare with who lives there now |
 | Where is the city’s affordable housing? | NYCHA, Mitchell-Lama, Section 8, and other homes with income limits as sized circles by kind, or what the City has built and preserved since 2014, by income |
 | Where is housing being built? | Sized circles, with a year slider |
