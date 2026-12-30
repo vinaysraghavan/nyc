@@ -13,7 +13,7 @@ const tidy = s => s.split(' ').map(w => /^\d/.test(w) ? w.toLowerCase() : w[0] +
 const HALF = 805;
 
 export default {
-  id: 'housing', icon: 'house-plus', topic: 'buildings',
+  id: 'housing', icon: 'house-plus', topic: 'people',
   question: 'Where is housing being built?', form: 'New homes since 2010, and those on the way', placeZoom: 14,
   controls: [
     { id: 'show', type: 'segmented', label: 'Show', default: 'done', options: [{ value: 'done', label: 'Finished' }, { value: 'soon', label: 'Being built now' }] },
@@ -66,6 +66,6 @@ export default {
     { label: 'Upper East Side, Manhattan', text: 'The blocks near Central Park lost more homes than they gained, as apartments were merged or torn down.', camera: { center: [-73.963, 40.776], zoom: 14 }, state: { show: 'done', year: 2026 } },
   ],
   read: 'Each circle is a project that added homes: a new building, or changes to an old one. Bigger circles mean more homes. Move the slider, or press play, to watch them appear. Orange marks the year you picked.',
-  caveats: ['Circles show only projects that added homes. Those that removed homes are subtracted in the totals, the chart, and the neighborhood figures.', 'The latest year covers only part of 2026, so it looks low.', 'A permit is not a promise. Some projects stall for years, and some are never finished.', 'This counts homes, not what they cost or who can afford them.'],
+  caveats: ['Circles show only projects that added homes. Those that removed homes are subtracted in the totals, the chart, and the neighborhood figures.', 'The latest year covers only part of 2026, so it looks low.', 'A permit is not a promise. Some projects stall for years, and some are never finished.', 'This counts homes, not what they cost or who can afford them. For that, see the map of affordable housing.'],
   sources: () => [{ name: 'Housing Database, Department of City Planning', url: 'https://data.cityofnewyork.us/d/br6q-ssj3', when: 'Updated September 2026. Built from Department of Buildings permits' }],
 };

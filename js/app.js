@@ -198,6 +198,11 @@ function renderControls(layer) {
     return h('div', { class: 'control' }, h('div', { class: 'lab', id: 'l-' + c.id }, c.label), h('div', { class: 'seg', role: 'radiogroup', 'aria-labelledby': 'l-' + c.id },
       c.options.map(o => h('label', {}, h('input', { type: 'radio', name: c.id, checked: o.value === v, onchange: () => set({ [c.id]: o.value }) }), h('span', {}, o.label)))));
   }));
+  hideControls();
+}
+/** Hide settings that do nothing in the current view. */
+function hideControls() {
+  for (const c of ctx.def.controls || []) if (c.when && c.type !== 'time') { const el = $('c-' + c.id) || $('l-' + c.id); if (el) el.closest('.control').hidden = !c.when(ctx.state); }
 }
 
 /** A chart or legend can change a setting too, so keep the buttons in step. */
@@ -209,6 +214,7 @@ function syncControls(patch) {
     else if (c.type === 'toggle' && $('c-' + c.id)) $('c-' + c.id).checked = !!patch[c.id];
     else if (c.type === 'range' && $('c-' + c.id)) { const r = $('c-' + c.id); r.value = patch[c.id]; r.closest('.control').querySelector('label span').textContent = c.fmt(patch[c.id]); }
   }
+  hideControls();
 }
 
 function renderDynamic(layer, d) {

@@ -25,6 +25,8 @@
     .venv/bin/python scripts/build.py districts  # only political districts
     .venv/bin/python scripts/build.py land       # only elevation and geology
     .venv/bin/python scripts/build.py waterfront # only ways to reach the water
+    .venv/bin/python scripts/build.py crossings  # only bridges and tunnels
+    .venv/bin/python scripts/build.py affordable # only public and affordable housing
 
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
@@ -2828,7 +2830,365 @@ def streets_plan():
             "landings": len(L["landings"]["features"])}
 
 
-EXTRAS = [enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land]
+# ---------- bridges and tunnels ----------
+# The crossings people know by name. The federal lists leave out trains and footpaths, split big bridges into pieces, and give the year
+# work began for some, so each of these was checked one by one: opening year, length in feet, who charges what, who runs it, and its name(s) in OpenStreetMap.
+# Lengths include the approaches where a source gives them. "water" means measured here, along the stretch under the water.
+CROSSINGS = [
+    # name, tunnel?, carries, opened, feet, toll, run by, note, names in OpenStreetMap
+    ("George Washington Bridge", 0, "road", 1931, 5188, "pa", "Port Authority", "The lower level was added in 1962.", "George Washington Bridge( (Upper|Lower) Level| \\(Upper Level\\)| \\(upper level\\))?"),
+    ("Holland Tunnel", 1, "road", 1927, 8558, "pa", "Port Authority", "The first long underwater road tunnel with machines to change its air.", "Holland Tunnel"),
+    ("Lincoln Tunnel", 1, "road", 1937, 8216, "pa", "Port Authority", "Three tubes, opened in 1937, 1945, and 1957.", "Lincoln Tunnel"),
+    ("Bayonne Bridge", 0, "road", 1931, 5780, "pa", "Port Authority", "Its roadway was rebuilt higher up, between 2013 and 2019, to let taller ships pass.", "Bayonne Bridge"),
+    ("Goethals Bridge", 0, "road", 2017, 7109, "pa", "Port Authority", "Two new spans, opened in 2017 and 2018, replaced a bridge from 1928.", "Goethals Bridge"),
+    ("Outerbridge Crossing", 0, "road", 1928, 8800, "pa", "Port Authority", "Named for a person, Eugenius Outerbridge, the Port Authority\u2019s first chair.", "Outerbridge Crossing"),
+    ("Verrazzano-Narrows Bridge", 0, "road", 1964, 13700, "mta", "MTA", "The lower level opened in 1969.", "Verrazzano.Narrows Bridge"),
+    ("Robert F. Kennedy (Triborough) Bridge", 0, "road", 1936, 13110, "mta", "MTA", "Three bridges that meet on Randalls Island. The length is for the road from Queens to the Bronx.", "Robert F. Kennedy (Triborough )?Bridge"),
+    ("Bronx-Whitestone Bridge", 0, "road", 1939, 6890, "mta", "MTA", "", "Bronx.Whitestone Bridge"),
+    ("Throgs Neck Bridge", 0, "road", 1961, 11250, "mta", "MTA", "", "Throgs Neck Bridge"),
+    ("Queens-Midtown Tunnel", 1, "road", 1940, 6414, "mta", "MTA", "", "Queens.Midtown Tunnel"),
+    ("Hugh L. Carey (Brooklyn-Battery) Tunnel", 1, "road", 1950, 9117, "mta", "MTA", "The longest road tunnel in the city.", "Brooklyn.Battery Tunnel"),
+    ("Henry Hudson Bridge", 0, "road", 1936, 2208, "hh", "MTA", "", "Henry Hudson Bridge"),
+    ("Marine Parkway-Gil Hodges Bridge", 0, "road", 1937, 4022, "rock", "MTA", "", "Marine Parkway.Gil Hodges Memorial Bridge"),
+    ("Cross Bay Veterans Memorial Bridge", 0, "road", 1970, 3000, "rock", "MTA", "", "Cross Bay Bridge|Cross Bay Veterans Memorial Bridge"),
+    ("Atlantic Beach Bridge", 0, "road", 1952, 1173, "abb", "Nassau County Bridge Authority", "Leaves the city from Far Rockaway.", "Atlantic Beach Bridge"),
+    ("Brooklyn Bridge", 0, "road", 1883, 5989, "free", "City", "The longest suspension bridge in the world when it opened.", "Brooklyn Bridge"),
+    ("Manhattan Bridge", 0, "road", 1909, 6855, "free", "City", "Also carries four subway tracks.", "Manhattan Bridge"),
+    ("Williamsburg Bridge", 0, "road", 1903, 7308, "free", "City", "Also carries two subway tracks.", "Williamsburg Bridge"),
+    ("Ed Koch Queensboro (59th Street) Bridge", 0, "road", 1909, 7449, "free", "City", "", "Queensboro Bridge"),
+    ("Roosevelt Island Bridge", 0, "road", 1955, 2877, "free", "City", "", "Roosevelt Island Bridge"),
+    ("Rikers Island Bridge", 0, "road", 1966, 4200, "free", "City", "Leads only to the city\u2019s jails.", "Rikers Island Bridge"),
+    ("Willis Avenue Bridge", 0, "road", 2010, 3212, "free", "City", "Replaced a bridge from 1901.", "Willis Avenue Bridge"),
+    ("Third Avenue Bridge", 0, "road", 2004, 2800, "free", "City", "Replaced a bridge from 1898.", "Third Avenue Bridge"),
+    ("Madison Avenue Bridge", 0, "road", 1910, 1892, "free", "City", "", "Madison Avenue Bridge"),
+    ("145th Street Bridge", 0, "road", 2007, 1602, "free", "City", "Replaced a bridge from 1905.", "145th Street Bridge"),
+    ("Macombs Dam Bridge", 0, "road", 1895, 2540, "free", "City", "", "Macombs Dam Bridge"),
+    ("Alexander Hamilton Bridge", 0, "road", 1963, 2375, "free", "State", "Carries I-95 over the Harlem River.", "Alexander Hamilton Bridge"),
+    ("Washington Bridge", 0, "road", 1888, 2375, "free", "City", "Not the George Washington. This one crosses the Harlem River.", "Washington Bridge"),
+    ("University Heights Bridge", 0, "road", 1908, 548, "free", "City", "Its swing span was first used farther north, from 1895, and was floated here.", "University Heights Bridge"),
+    ("Broadway Bridge", 0, "road", 1960, 558, "free", "City", "The 1 train runs on its upper level.", "Broadway Bridge"),
+    ("Kosciuszko Bridge", 0, "road", 2017, 2966, "free", "State", "Two new spans, opened in 2017 and 2019, replaced a bridge from 1939.", "Kosciuszko Bridge"),
+    ("Pulaski Bridge", 0, "road", 1954, 2810, "free", "City", "", "Pulaski Bridge"),
+    ("Joseph P. Addabbo Memorial Bridge", 0, "road", 1991, 2844, "free", "City", "The year is from the federal list.", "Joseph P. Addabbo Memorial Bridge"),
+    ("Mill Basin Bridge", 0, "road", 2017, 2653, "free", "City", "Replaced a drawbridge.", "Mill Basin Bridge"),
+    ("City Island Bridge", 0, "road", 2017, 569, "free", "City", "Replaced a bridge from 1901. The year is from the federal list.", "City Island Bridge"),
+    ("Pelham Bridge", 0, "road", 1908, 891, "free", "City", "", "Pelham Bridge"),
+    ("Carroll Street Bridge", 0, "road", 1889, 107, "free", "City", "Rolls back on rails to let boats pass. One of only four of its kind in the country.", "Carroll Street Bridge"),
+    ("High Bridge", 0, "foot", 1848, 1450, "foot", "City", "The oldest bridge still standing in the city. It was built to carry drinking water into Manhattan.", "High Bridge"),
+    ("Wards Island Bridge", 0, "foot", 1951, 1247, "foot", "City", "", "Wards Island Bridge"),
+    ("Hell Gate Bridge", 0, "rail", 1917, 17000, "train", "Amtrak", "The length includes the long viaducts on each side.", "Hell Gate Bridge"),
+    ("Spuyten Duyvil Bridge", 0, "rail", 1900, 610, "train", "Amtrak", "", "Spuyten Duyvil Bridge"),
+    ("Park Avenue (Harlem River Lift) Bridge", 0, "rail", 1956, None, "train", "Metro-North", "Replaced a bridge from 1897. Its lifting span is 340 feet long.", "Harlem River Lift Bridge"),
+    ("Arthur Kill Vertical Lift Bridge", 0, "rail", 1959, None, "train", "City", "Freight trains only. Its lifting span is 558 feet long.", "Arthur Kill Vertical Lift Bridge"),
+    ("Pelham Bay Bridge", 0, "rail", 1907, None, "train", "Amtrak", "", "Pelham Bay Bridge"),
+    ("North River Tunnels", 1, "rail", 1910, 14575, "train", "Amtrak", "Amtrak and NJ Transit trains to Penn Station. The length includes the part under the hills of New Jersey.", "North River Tunnels"),
+    ("East River Tunnels", 1, "rail", 1910, "water", "train", "Amtrak", "Four tubes for Amtrak, the Long Island Rail Road, and NJ Transit.", "East River Tunnels"),
+    ("Uptown Hudson Tubes", 1, "rail", 1908, 5650, "train", "PATH", "The length is the part under the river.", "Uptown Hudson Tubes"),
+    ("Downtown Hudson Tubes", 1, "rail", 1909, 5700, "train", "PATH", "", "Downtown Hudson Tubes"),
+    ("63rd Street Tunnel", 1, "subway", 1989, "water", "train", "MTA", "Two levels: the subway opened in 1989, and Long Island Rail Road trains to Grand Central in 2023.", "63rd Street Tunnel"),
+    ("60th Street Tunnel", 1, "subway", 1920, "water", "train", "MTA", "N, R, and W trains.", "60th Street Tunnel"),
+    ("53rd Street Tunnel", 1, "subway", 1933, "water", "train", "MTA", "", "53rd Street Tunnel"),
+    ("Steinway Tunnel", 1, "subway", 1915, "water", "train", "MTA", "7 train. Digging began in 1892.", "Steinway Tunnel"),
+    ("14th Street Tunnel", 1, "subway", 1924, "water", "train", "MTA", "L train.", "14th Street Tunnel"),
+    ("Rutgers Street Tunnel", 1, "subway", 1936, "water", "train", "MTA", "", "Rutgers Street Tunnel"),
+    ("Cranberry Street Tunnel", 1, "subway", 1933, "water", "train", "MTA", "A and C trains.", "Cranberry Street Tunnel"),
+    ("Clark Street Tunnel", 1, "subway", 1919, "water", "train", "MTA", "2 and 3 trains.", "Clark Street Tunnel"),
+    ("Montague Street Tunnel", 1, "subway", 1920, "water", "train", "MTA", "R train.", "Montague Street Tunnel"),
+    ("Joralemon Street Tunnel", 1, "subway", 1908, "water", "train", "MTA", "4 and 5 trains. The first subway tunnel between Manhattan and Brooklyn.", "Joralemon Street Tunnel"),
+    ("Greenpoint Tubes", 1, "subway", 1933, "water", "train", "MTA", "G train, under Newtown Creek.", "Greenpoint Tunnel"),
+    ("Concourse Tunnel", 1, "subway", 1933, "water", "train", "MTA", "B and D trains, under the Harlem River.", "Concourse Tunnel"),
+    ("149th Street Tunnel", 1, "subway", 1905, None, "train", "MTA", "2 train, under the Harlem River. The first subway tunnel under a river in the city.", "149th Street Tunnel"),
+    ("Cobble Hill Tunnel", 1, "rail", 1844, 2517, "shut", "Sealed", "Dug for steam trains under Atlantic Avenue, and closed since 1861. It is not open to the public.", "Cobble Hill Tunnel"),
+]
+# Parts of the crossings above, by the start of their number in the federal list, so nothing is drawn twice.
+CROSSING_PARTS = "5521229 1240090 2240019 2240027 2240028 224002 2240039 224003 2240047 2240048 2240049 224004 2240059 224005 2240069 224006 2240079 224007 2240089 224008 2240120 2240137 2240200 2240210 2240260 2240499 2240639 2240640 2240660 2066919 1066889 1079731 1079732 2231471 2231472".split()
+STATE_ROADS = {"907A": "Cross Island Parkway", "907C": "Belt Parkway", "907D": "Belt Parkway", "907F": "Pelham Parkway", "907H": "Bronx River Parkway", "907L": "FDR Drive", "907M": "Grand Central Parkway", "907P": "Harlem River Drive",
+               "907V": "Henry Hudson Parkway", "908A": "Hutchinson River Parkway", "908B": "Jackie Robinson Parkway", "908F": "Mosholu Parkway", "909C": "Korean War Veterans Parkway", "440": "Route 440"}
+RAIL_WORDS = re.compile(r"\b(amtrak|amtrk|csx|lirr|metro n|metro north|mnrr|long island rr|long is|sirt|nycta|nya|n y & atlantic|railroad|conrail|b&o|ex-nycrr)", re.I)
+
+
+def road_name(s):
+    """A readable road or feature from the federal list's shorthand, or nothing when the shorthand cannot be read."""
+    s = re.sub(r"\s+", " ", s).strip()
+    m = re.fullmatch(r"RTE (I?)(\w+)", s, re.I)
+    if m:
+        i, n = m[1], m[2].upper()
+        return f"I-{n}" if i and n in ("78", "87", "95", "278", "295", "478", "495", "678", "695", "878", "895") else STATE_ROADS.get(n) or ({"278": "I-278", "678": "I-678", "95": "I-95"}.get(n) or (f"Route {n}" if n in ("1", "9", "9A", "22", "25", "25A", "25B", "24", "27") else None))
+    if RAIL_WORDS.search(s):
+        return "train tracks"
+    if re.search(r"\d{2,3}[A-Z]{0,2}I?X|^\d{3}[IMLPX]|^(RTE|RT|R|RELIEF|TERRAIN|SO|NYC|I|RAMP)$|RTE I?$|HR ?\d|^\W*$", s) or len(s) < 5:
+        return None
+    if len(s) == 18 and " " in s and not re.search(r"(AVENUE|STREET|PKWY|BLVD|ROAD|DRIVE)$", s, re.I):
+        s = s.rsplit(" ", 1)[0]                  # the list cuts names at 18 letters, so the last one is likely half a word
+    s = re.sub(r"\b(BRDGE|BRG)\b", "BRIDGE", s, flags=re.I)
+    s = re.sub(r"^(EAST|WEST)(?=\d)", r"\1 ", re.sub(r"(\d) (ST|ND|RD|TH)\b(?= )", r"\1\2", s, flags=re.I), flags=re.I)
+    for a, b in (("AVE?", "Avenue"), ("BLVD|BVD|BLV", "Boulevard"), ("PKWY|PKY", "Parkway"), ("EXPWY|EXPRWY|EXPY", "Expressway"), ("ST", "Street"), ("RD|ROAD", "Road"), ("DR", "Drive"), ("PL", "Place"), ("PNT|PT", "Point"), ("TRANSVERS", "Transverse"), ("VLGE", "Village"), ("PED", "Pedestrian"), ("PK", "Park"), ("HOSP", "Hospital"), ("APPR", "Approach"), ("FT", "Fort"), ("SERV", "Service"), ("SERVC", "Service"), ("CRK", "Creek"), ("CRS", "Cross")):
+        s = re.sub(rf"\b({a})\b\.?(?= |$)", b, s, flags=re.I)
+    s = re.sub(r"^St(reet)? (?=[A-Z])", "St. ", s, flags=re.I)
+    s = " ".join(w if re.fullmatch(r"JFK|FDR|LIE|BQE|GCP|I-?\d+|[NSEW]B|US", w) else w[:1].upper() + w[1:].lower() if not w[:1].isdigit() else w.lower() for w in s.split())
+    s = s.replace("Mcd", "McD").replace("Mcg", "McG")
+    for a, b in SPELLINGS:
+        s = re.sub(rf"\b{a}" + r"\b" * (a[-1] != " "), b, s)
+    s = re.sub(r"\b(\d*)(1|2|3)(st|nd|rd|th)?\b(?= Avenue| Street)", lambda m: m[0] if m[3] else m[0] + ("th" if m[1][-1:] == "1" else ("st", "nd", "rd")[int(m[2]) - 1]), s)
+    s = re.sub(r"\b(\d*[04-9])(?= (Avenue|Street))", r"\1th", re.sub(r"^E\.? (?=\w)", "East ", re.sub(r"^W\.? (?=\w)", "West ", s)))
+    s = re.sub(r" (NB|SB|EB|WB|Nb|Sb|N\.b\.|S\.b\.|E B|W|S)$", "", s)
+    # Much of the list is shorthand only an engineer could read. Keep a name only if it reads as one.
+    return s if re.fullmatch(PLAIN_NAME, s) else None
+
+
+SPELLINGS = [("Eigth", "Eighth"), ("Frncis", "Francis"), ("Grdn", "Garden"), ("Cem", "Cemetery"), ("Islnd", "Island"), ("Vlley", "Valley"), ("Riv", "River"), ("Hud", "Hudson"), ("Rvrsd", "Riverside"), ("Paedergat", "Paerdegat"), ("Enew", "East New"),
+             ("Laguardia", "LaGuardia"), ("Chan", "Channel"), ("Cbe", "Cross Bronx"), ("Ent", "Entrance"), ("Prv", "Private"), ("Mac Cracken", "MacCracken"), ("Mta", "MTA"), ("(Pedestrian|Bridle) Opp", "Path near"), ("Opp ", ""), ("Col", "College"), ("Wse ", ""), ("From ", "")]
+PLAIN_NAME = (r"((East|West|North|South|Avenue|near|MacCracken|LaGuardia|MTA|St\.|Fort|Mc[A-Z][a-z]+|[A-Z][a-z]{2,}|\d+(st|nd|rd|th)) )*"
+              r"(Avenue( [A-Z])?|Street|Boulevard|Parkway|Drive|Road|Expressway|Place|Creek|River|Canal|Kills?|Basin|Bay|Inlet|Lake|Bridge|Viaduct|Plaza|Terrace|Lane|Court|Turnpike|Broadway|Concourse|Path|Kill)|"
+              r"Broadway|Grand Concourse|FDR Drive|JFK Expressway|Riverside Park|Park Avenue Viaduct|Flushing Meadow Park|Parking Lot")
+
+
+def crossings():
+    """Every road bridge in the federal inventory, and the big crossings of every kind, with age, length, and toll class."""
+    nta = json.loads((OUT / "nta.json").read_text())["features"]
+    land = shapely.union_all(shapely.make_valid([shape(f["geometry"]) for f in nta]))
+    near = land.buffer(2500 / KX)
+    feet = lambda g: metres_of(g) * 3.28084
+    ways = [(e["tags"].get("bridge:name") or e["tags"].get("tunnel:name"), e["tags"].get("name"), e["tags"], e) for e in load("crossings_osm.json")["elements"]]
+    tubes = defaultdict(list)
+    for e in load("tubes_osm.json")["elements"]:
+        l = shapely.LineString([(p["lon"], p["lat"]) for p in e["geometry"]])
+        for c in (l.coords[0], l.coords[-1]):
+            tubes[c].append(l)
+    shapely.prepare(shoreline := land.buffer(0))
+    big, shapes = [], []
+    for name, tunnel, carries, opened, length, toll, by, note, pattern in CROSSINGS:
+        hits = [(t, e) for a, b, t, e in ways if any(x and re.fullmatch(pattern, x) for x in (a, b)) and (not tunnel) == ("tunnel" not in t or t["tunnel"] == "no")]
+        lines = [shapely.LineString([(p["lon"], p["lat"]) for p in e["geometry"]]) for t, e in hits if e["type"] == "way" and ("highway" in t or "railway" in t)]
+        if not lines:                       # only its outline is drawn there: use the line down the middle
+            for t, e in hits:
+                rings = [e["geometry"]] if e["type"] == "way" else [m["geometry"] for m in e["members"] if m.get("role") == "outer"]
+                box = shapely.minimum_rotated_rectangle(shapely.MultiPoint([(p["lon"] * KX, p["lat"] * KY) for r in rings for p in r]))
+                c = list(box.exterior.coords); a, b = (c[0], c[1]), (c[1], c[2])
+                if math.dist(*a) > math.dist(*b): a, b = (c[1], c[2]), (c[3], c[0])
+                else: a, b = (c[0], c[1]), (c[2], c[3])
+                lines.append(shapely.LineString([((p[0] + q[0]) / 2 / KX, (p[1] + q[1]) / 2 / KY) for p, q in (a, b)]))
+        lines = [g for g in lines if g.intersects(near)]
+        assert lines, name
+        g = shapely.line_merge(shapely.union_all(lines))
+        row = {"name": name, "t": tunnel, "c": carries, "y": opened, "f": length, "toll": toll, "by": by}
+        if length == "water":
+            # Only part of a tube may carry its name there, so follow the track from each end until it reaches land.
+            ends = [c for l in lines for c in (l.coords[0], l.coords[-1])]
+            while ends:
+                c = ends.pop()
+                if not shoreline.contains(shapely.Point(c)):
+                    for l in tubes.pop(c, []):
+                        if not any(l.equals(k) for k in lines):
+                            lines.append(l)
+                            ends += [l.coords[0], l.coords[-1]]
+            g = shapely.line_merge(shapely.union_all(lines))
+            wet = shapely.difference(g, land)
+            tracks = {"East River Tunnels": 4, "63rd Street Tunnel": 4, "Concourse Tunnel": 3}.get(name, 2)
+            row |= {"f": 3690 if name == "Montague Street Tunnel" else int(round(feet(wet) / tracks, -1)), "wet": 1}      # two extra branches join Montague under the harbor, so one track was measured by hand
+        if note:
+            row["note"] = note
+        c = shapely.centroid(shapely.union_all(lines))
+        p = shapely.shortest_line(c, g).coords[-1]
+        row["ll"] = [round(p[0], 5), round(p[1], 5)]
+        big.append(row)
+        shapes.append(geo(shapely.simplify(g, 3 / KX)))
+
+    dms = lambda s, n: (lambda v: int(v[:n]) + int(v[n:n + 2]) / 60 + int(v[n + 2:]) / 360000)(s.strip().zfill(n + 6))
+    keep, seen = [], Counter()
+    with (CACHE / "nbi_ny.txt").open(encoding="latin1", newline="") as f:
+        for r in csv.DictReader(f, quotechar="'"):
+            if r["COUNTY_CODE_003"].zfill(3) not in ("005", "047", "061", "081", "085") or r["RECORD_TYPE_005A"] != "1":
+                continue
+            seen["all"] += 1
+            code = r["STRUCTURE_NUMBER_008"].strip().lstrip("0")
+            if r["OPEN_CLOSED_POSTED_041"] == "K":
+                seen["closed"] += 1
+                continue
+            if any(code.startswith(p) for p in CROSSING_PARTS) or r["TOLL_020"] == "1" and r["OWNER_022"] == "32":
+                seen["parts"] += 1
+                continue
+            on = road_name(r["FACILITY_CARRIED_007"])
+            under = list(dict.fromkeys(x for x in map(road_name, re.split(r"\s{2,}", r["FEATURES_DESC_006A"].strip())) if x and x != on))
+            if len(r["FEATURES_DESC_006A"].rstrip()) >= 24 and len(under) > 1 and "train tracks" != under[-1]:
+                under.pop()                     # the list cuts long entries short, so the last one may be half a word
+            if code == "1065318":
+                on, under = "Gowanus Expressway (I-278)", []
+            keep.append((round(-dms(r["LONG_017"], 3), 5), round(dms(r["LAT_016"], 2), 5), int(r["YEAR_BUILT_027"]), int(round(num(r["STRUCTURE_LEN_MT_049"]) * 3.28084)),
+                         int(num(r["YEAR_RECONSTRUCTED_106"])), (on or ("Ramp" if re.search(r"ramp|exit|entr|\bent\b|\bto\b|^fr(om)?\b|^fm\b", r["FACILITY_CARRIED_007"], re.I) else "Road bridge")) + (f" over {under[0]}" if under else ""), int(r["SERVICE_UND_042B"] in "56789")))
+    keep.sort(key=lambda k: k[3])                # long ones are drawn last, on top
+    x, y, built, length, redone, names, wet = map(list, zip(*keep))
+    roads = []
+    for r in list(sheet(CACHE / "nti.xlsx", 1))[1:]:
+        if r.get("C") == "36" and r.get("D") == "61" and not re.search("Holland|Lincoln|Midtown Tunnel|Carey", r["B"]):
+            roads.append({"name": {"34th Street Park Avenue Tunnel": "Park Avenue Tunnel", "First Avenue Near UN Plaza": "First Avenue Tunnel"}.get(r["B"], r["B"]), "t": 1, "c": "road", "y": 1951 if "Battery" in r["B"] else int(r["S"]), "f": int(float(r["AI"])), "toll": "free", "by": "Port Authority" if r["AA"] == "32" else "City", "ll": [round(float(r["N"]), 5), round(float(r["M"]), 5)]}
+                         | ({"note": "First dug in the 1830s for a railroad. The federal list dates the road tunnel to 1919."} if "Park Avenue" in r["B"] else {}))
+    write("crossings.json", {"big": big + roads, "shapes": shapes, "x": x, "y": y, "b": built, "f": length, "r": redone, "n": names})
+    years = built + [b["y"] for b in big + roads]
+    longest = max(range(len(length)), key=length.__getitem__)
+    return {"records": seen["all"], "closed": seen["closed"], "parts": seen["parts"], "n": len(x), "big": len(big), "tunnels": sum(b["t"] for b in big + roads), "median": int(np.median(years)), "before1940": sum(v < 1940 for v in years), "since2000": sum(v >= 2000 for v in years),
+            "total": len(years), "tolled": sum(b["toll"] in ("pa", "mta", "hh", "rock", "abb") for b in big), "over_water": sum(wet), "small_median": int(np.median(length)), "longest": [names[longest], length[longest], built[longest], [x[longest], y[longest]]]}
+
+
+def metres_of(g):
+    return float(shapely.length(shapely.transform(g, lambda c: c * [KX, KY])))
+
+
+# ---------- public and affordable housing ----------
+HOME_KINDS = ["nycha", "pact", "ml", "s8", "aff", "tax"]
+# What each program is called on the map, by its column in the Furman Center's file. The first few decide which kind of housing a lot is.
+HOME_PROGRAMS = [("Mitchell-Lama", ["ml"]), ("project-based Section 8", ["proj8", "lmsa", "202_8", "rad"]), ("federal housing for older or disabled people", ["202_8", "prac_202"]), ("other federal rent help", ["hud_proj_oth"]),
+                 ("Low-Income Housing Tax Credit", ["lihtc4", "lihtc9"]), ("inclusionary zoning", ["inclus_hous"]), ("a City housing program", ["mfp", "hpd_oth", "tpt", "nep", "nrp", "plp", "8a", "year15", "lamp"]),
+                 ("a federal housing loan", ["hud_fin_oth", "221d"]), ("tax exemption for affordable housing (420-c)", ["420c"]), ("421-a tax break", ["421a"]), ("J-51 tax break", ["j51"])]
+INCOME_BANDS = ["extremely_low", "very_low", "low", "moderate", "middle"]
+
+
+def home_name(s):
+    """A readable name from a list in capitals, or nothing when it is a code rather than a name."""
+    s = re.sub(r"\s+", " ", (s or "").replace("_", " ")).strip(" .")
+    if not s or re.search(r"\.(FY|YR|HPO|HRP|HUD)|CONFIDENTIAL|LLC|\bL\.?P\b", s, re.I):
+        return None
+    s = " ".join(w if re.search(r"[a-z]", w) or re.fullmatch(r"[IVX]+|HDFC|NYCHA|UPACA|PSS|LES|[NSEW]\.?[EW]\.?", w) else re.sub(r"(^|[-(/&.])([a-z])", lambda m: m[1] + m[2].upper(), w.lower()) for w in s.split())
+    s = re.sub(r"\b(\d+)(St|Nd|Rd|Th)\b", lambda m: m[1] + m[2].lower(), s)
+    s = re.sub(r"\b(Ii|Iii|Iv|Vi|Vii|Viii|Ix|Xi|Xii|Nw|Sw|Ne|Se|Ii?i?[A-C])\b|\b\d+[a-h]\b", lambda m: m[0].upper(), s)
+    return re.sub(r"(?<!^)\b(Of|The|And|At|For|On)\b", lambda m: m[0].lower(), s).replace("'", "\u2019").replace("\u2019S ", "\u2019s ")
+
+
+def home_address(s):
+    """'41-34 10 AVENUE' becomes '41-34 10th Avenue'. The hyphen in a Queens address is part of the number."""
+    s = re.sub(r"^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-(?=\d)", lambda k: f"{'JanFebMarAprMayJunJulAugSepOctNovDec'.index(k[1]) // 3 + 1}-", s or "") or "Address not listed"      # a spreadsheet took 4-34 for a date
+    m = re.match(r"(\d+(?:-\d+)?[A-Za-z]?) (.+)", " ".join(s.split()))
+    number, street = m.groups() if m else (None, s or "")
+    street = re.sub(r"\b(\d+)(?= (St|Ave|Av|Rd|Pl|Dr|Street|Avenue|Road|Place|Drive|Terrace|Lane|Court)\b)", lambda k: ordinal(int(k[1])), " ".join(w.capitalize() if w.isupper() else w for w in street.split()))
+    street = re.sub(r"\b(\d+)(St|Nd|Rd|Th)\b", lambda k: k[1] + k[2].lower(), street)
+    return f"{number} {street}" if number else street
+
+
+# Lots where tax records, and so the Furman Center's list, count too many or too few homes: the lots, and how many homes they really have together.
+HOME_FIXES = {"Starrett City": (["3044520020", "3044350001", "3044520001", "3044520085", "3044520200"], 5881), "Edenwald": ([], 2039)}
+
+def affordable():
+    """Every lot with public or subsidized housing, in one kind each, and every building counted toward the City's housing plans since 2014."""
+    furman = lambda f: list(csv.DictReader(open(CACHE / f, encoding="cp1252", newline="")))
+    lots, plan, book = furman("subsidized_lots.csv"), [r for r in rows("hpd_affordable.csv")], list(rows("nycha_book.csv"))
+    count = lambda v: int(num((v or "").replace(",", "")))
+    book = [r for r in book if r["development"] not in ("RED HOOK I", "RED HOOK II", "DOUGLASS")]     # the same homes again, grouped the old way
+    names = defaultdict(list)
+    for r in furman("subsidized_programs.csv"):
+        if home_name(r["project_name"]):
+            names[r["ref_bbl"]].append((r["prog_ml"] != "1", r["data_nycha"] != "1", home_name(r["project_name"])))
+
+    # NYCHA's own list of what it still runs, with apartments and residents from its data book
+    codes = defaultdict(list)
+    for r in book:
+        for t in r["tds_"].replace("*", "").split(","):
+            codes[t.strip().zfill(3)].append(r)
+    devs, used = [], set()
+    for f in load("nycha.geojson")["features"]:
+        p, g = f["properties"], shapely.make_valid(shape(f["geometry"]))
+        recs = [r for r in codes[(p["tds_num"] or "").zfill(3)] if id(r) not in used]
+        used |= {id(r) for r in recs}
+        assert recs, p["developmen"]
+        c = shapely.point_on_surface(max(shapely.get_parts(g), key=lambda q: q.area))
+        devs.append({"name": home_name(p["developmen"]), "n": sum(count(r["total_number_of_apartments"]) for r in recs), "people": sum(count(r["total_population"]) for r in recs), "b": min((int(r["completion_date"][:4]) for r in recs if r["completion_date"]), default=0),
+                     "old": int("SENIOR" in p["program"]), "ll": [round(c.x, 5), round(c.y, 5)], "g": g})
+    grounds = shapely.STRtree([d["g"].buffer(20 / KX) for d in devs])
+
+    at = defaultdict(list)
+    for r in plan:
+        if r["latitude"] and r["bbl"]:
+            at[r["bbl"]].append(r)
+    P = {k: [] for k in "xynhkpbf"}
+    combos, seen, held = {}, Counter(), []
+    def add(x, y, n, total, kind, programs, built, name, addr, some):
+        for k, v in zip("xynhkpbf", (round(x * 1e5), round(y * 1e5), n, total, HOME_KINDS.index(kind), combos.setdefault(programs, len(combos)), built, some)):
+            P[k].append(v)
+        held.append([name, addr])
+    for r in lots:
+        on = lambda *k: any(r["prog_" + c] == "1" for c in k)
+        x, y, total = float(r["longitude"]), float(r["latitude"]), count(r["res_units"])
+        ny = r["data_nycha"] == "1"
+        if ny and (on("nycha_ph") or len(grounds.query(shapely.Point(x, y), predicate="within"))):
+            if len(grounds.query(shapely.Point(x, y), predicate="within")):
+                seen["nycha_lots"] += 1
+                continue                                    # drawn from NYCHA's own map instead
+        promised = sum(count(h["all_counted_units"]) for h in at.pop(r["bbl"], []))
+        kind = ("pact" if ny else "ml" if on("ml") else "s8" if on("proj8", "202_8", "prac_202", "lmsa", "hud_proj_oth", "rad") else
+                "aff" if promised or on("mfp", "lihtc4", "lihtc9", "hpd_oth", "tpt", "nep", "nrp", "plp", "8a", "inclus_hous", "year15", "lamp", "420c", "hud_fin_oth", "221d") else "tax" if on("421a", "j51") else None)
+        if not kind or not total:
+            seen["left_out"] += 1
+            continue
+        programs = tuple(i for i, (_, cs) in enumerate(HOME_PROGRAMS) if on(*cs))
+        n = min(promised, total) if kind == "aff" and promised else total
+        some = int(kind == "aff" and not promised and on("421a", "inclus_hous"))      # part of the building is likely at market rent, and we do not know how much
+        named = min(names[r["bbl"]])[2] if names[r["bbl"]] and kind in ("pact", "ml", "s8") else None
+        if r["standard_address"] == "120 Erskine Place":
+            named = "Co-op City"
+        named = {"Co-Op City (Riverbay)": "Co-op City"}.get(named, named)
+        for fixed, (bbls, homes) in HOME_FIXES.items():
+            if r["bbl"] in bbls:
+                named = fixed
+        if r["bbl"] == "1013730001":                        # one tax lot covers most of Roosevelt Island, subsidized or not
+            n, total, some, named = 0, 0, 1, "Roosevelt Island, several buildings"
+        add(x, y, n, total, kind, programs, count(r["year_built"]), named, home_address(r["standard_address"]), some)
+    # Where a development's lots add up to more homes than it has, share out the real number. NYCHA's data book has the count for those it handed over.
+    real = {k: v for k, (_, v) in HOME_FIXES.items()} | {home_name(r["development"]): count(r["total_number_of_apartments"]) for r in book}
+    extra = [0] * len(held)
+    for name, homes in real.items():
+        its = [i for i, h in enumerate(held) if h[0] == name and (name in HOME_FIXES or P["k"][i] == 1)]
+        listed = sum(P["n"][i] for i in its)
+        if its and homes and (listed > 1.1 * homes or name in HOME_FIXES):
+            for i in its:
+                now = round(P["n"][i] * homes / listed)
+                extra[i], P["n"][i], P["h"][i] = max(0, P["n"][i] - now), now, now
+    tree = shapely.STRtree(shapely.points(np.array(P["x"]) / 1e5, np.array(P["y"]) / 1e5))
+    for b, hs in at.items():                                # buildings too new or too small for the Furman Center's list
+        x, y = num(hs[0]["longitude"]), num(hs[0]["latitude"])
+        total, promised = sum(count(h["total_units"]) for h in hs), sum(count(h["all_counted_units"]) for h in hs)
+        twins = [i for i in tree.query(shapely.Point(x, y), predicate="dwithin", distance=30 / KX) if P["k"][i] != 5 and abs(P["h"][i] - total) <= .1 * total]
+        if twins or not promised:
+            seen["twins"] += 1
+            continue
+        add(x, y, min(promised, total), total, "aff", (6,), 0, None, home_address(f"{hs[0]['house_number']} {hs[0]['street_name']}"), 0)
+        seen["from_plan"] += 1
+
+    # the City's own count since 2014, building by building
+    H = {k: [] for k in ("x", "y", "n", "t", "y0", "new", "done", "addr", *INCOME_BANDS)}
+    hidden = Counter()
+    for r in sorted(plan, key=lambda r: -count(r["all_counted_units"])):
+        n = count(r["all_counted_units"])
+        if not r["latitude"]:
+            hidden.update(rows=1, homes=n)
+            continue
+        for k, v in zip(H, (round(num(r["longitude"]) * 1e5), round(num(r["latitude"]) * 1e5), n, count(r["total_units"]), int(r["project_start_date"][:4]), int(r["reporting_construction_type"] == "New Construction"), int(bool(r["building_completion_date"])),
+                            home_address(f"{r['house_number']} {r['street_name']}"), *(count(r[b + "_income_units"]) for b in INCOME_BANDS))):
+            H[k].append(v)
+
+    # share of each neighborhood's homes
+    nta = load("nta.geojson")["features"]
+    geoms = shapely.make_valid(np.array([shape(f["geometry"]) for f in nta]))
+    L = np.array([[num(r["longitude"]), num(r["latitude"]), num(r["unitsres"])] for r in rows("lot_homes.csv") if r["longitude"]])
+    where, all_homes = locate(geoms, L[:, 0], L[:, 1]), np.zeros(len(nta))
+    np.add.at(all_homes, where[where >= 0], L[where >= 0, 2])
+    for i, a in enumerate(locate(geoms, np.array(P["x"][:len(extra)]) / 1e5, np.array(P["y"][:len(extra)]) / 1e5)):
+        all_homes[a] -= extra[i] if a >= 0 else 0       # the same tax records are the count of all homes
+    tally = np.zeros((len(nta), 6))
+    for xs, ys, ns, ks in ((np.array(P["x"]) / 1e5, np.array(P["y"]) / 1e5, P["n"], P["k"]), ([d["ll"][0] for d in devs], [d["ll"][1] for d in devs], [d["n"] for d in devs], [0] * len(devs))):
+        for i, n, k in zip(locate(geoms, xs, ys), ns, ks):
+            if i >= 0:
+                tally[i, k] += n
+    areas = {f["properties"]["nta2020"]: [int(v) for v in t] + [int(a)] for f, t, a in zip(nta, tally, all_homes) if a >= 1000}
+    write("affordable.json", {"p": P, "names": held, "programs": [[HOME_PROGRAMS[i][0] for i in c] for c in combos], "nycha": [{k: v for k, v in d.items() if k != "g"} for d in devs], "plan": H, "areas": areas,
+                              "grounds": {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"i": i}, "geometry": geo(shapely.make_valid(shapely.simplify(d["g"], 2 / KX)))} for i, d in enumerate(devs)]}})
+    homes = [sum(d["n"] for d in devs)] + [sum(n for n, k in zip(P["n"], P["k"]) if k == i) for i in range(1, 6)]
+    bands = [sum(count(r[b + "_income_units"]) for r in plan) for b in INCOME_BANDS]
+    boro = {"BX": "The Bronx", "BK": "Brooklyn", "MN": "Manhattan", "QN": "Queens", "SI": "Staten Island"}
+    per_boro = {name: round(sum(sum(v[:5]) for a, v in areas.items() if a[:2] == k) / sum(v[6] for a, v in areas.items() if a[:2] == k), 4) for k, name in boro.items()}
+    return {"homes": homes, "sites": [len(devs)] + [P["k"].count(i) for i in range(1, 6)], "all_homes": int(L[:, 2].sum()), "pct": round(100 * sum(homes[:5]) / (L[:, 2].sum() - sum(extra)), 1), "nycha_people": sum(d["people"] for d in devs), "some": sum(P["f"]), "seen": dict(seen),
+            "plan": sum(count(r["all_counted_units"]) for r in plan), "plan_new": sum(count(r["all_counted_units"]) for r in plan if r["reporting_construction_type"] == "New Construction"), "bands": bands, "hidden": dict(hidden), "per_boro": per_boro, "asof": max(r["project_start_date"] for r in plan)[:10]}
+
+
+EXTRAS = [crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land]
 
 
 def tracts():

@@ -602,6 +602,53 @@ class DataTest(unittest.TestCase):
         self.assertEqual(self.s["districts"]["counts"]["community"], 59)
         self.assertFalse([f for f in d["council"]["features"] if any(w in f["properties"]["who"] for w in ("Speaker", "Leader", "Whip", "Dr."))])
 
+    def test_affordable(self):
+        d, s = load("affordable"), self.s["affordable"]
+        p, H = d["p"], d["plan"]
+        n = len(d["names"])
+        self.assertTrue(all(len(v) == n for v in p.values()))
+        self.assertTrue(all(in_city(x / 1e5, y / 1e5) for x, y in zip(p["x"], p["y"])))
+        self.assertEqual([len(d["nycha"])] + [p["k"].count(k) for k in range(1, 6)], s["sites"])
+        self.assertEqual([sum(v["n"] for v in d["nycha"])] + [sum(h for h, k in zip(p["n"], p["k"]) if k == i) for i in range(1, 6)], s["homes"])
+        self.assertTrue(all(a <= b for a, b in zip(p["n"], p["h"])))                  # never more affordable homes than homes
+        self.assertTrue(all(b and "None" not in b and " to " not in b for _, b in d["names"]))
+        # NYCHA's own fact sheet for January 2026: 146,255 public housing apartments, and 31,310 turned over to private managers
+        self.assertLess(abs(s["homes"][0] - 146255), 4000)
+        self.assertLess(abs(s["homes"][1] - 31310), 2500)
+        by_name = lambda name: sum(h for (a, _), h in zip(d["names"], p["n"]) if a == name)
+        self.assertEqual((by_name("Co-op City"), round(by_name("Starrett City"), -1)), (15372, 5880))
+        self.assertEqual(sum(v["n"] for v in d["nycha"] if v["name"].startswith("Queensbridge")), 3147)
+        for k, v in d["areas"].items():
+            self.assertLessEqual(sum(v[:5]), v[6], k)
+        bands = ["extremely_low", "very_low", "low", "moderate", "middle"]
+        self.assertEqual(sum(H["n"]) + s["hidden"]["homes"], s["plan"])
+        self.assertTrue(all(sum(H[b][i] for b in bands) <= H["n"][i] <= H["t"][i] for i in range(len(H["n"]))))
+        self.assertTrue(all(2014 <= y <= 2026 for y in H["y0"]))
+        self.assertTrue(all(in_city(x / 1e5, y / 1e5) for x, y in zip(H["x"], H["y"])))
+
+    def test_crossings(self):
+        d, s = load("crossings"), self.s["crossings"]
+        n = len(d["n"])
+        self.assertTrue(all(len(d[k]) == n for k in "xybfrn"))
+        self.assertEqual((n, len(d["shapes"]), n + len(d["big"])), (s["n"], s["big"], s["total"]))
+        self.assertEqual(s["records"], n + s["closed"] + s["parts"])
+        self.assertTrue(all(in_city(x, y) for x, y in zip(d["x"], d["y"])))
+        self.assertTrue(all(1840 < y <= 2026 for y in d["b"]))
+        self.assertTrue(all(f >= 15 for f in d["f"]))
+        big = {b["name"]: b for b in d["big"]}
+        self.assertEqual(len(big), len(d["big"]))
+        self.assertEqual({b["toll"] for b in d["big"]}, {"pa", "mta", "hh", "rock", "abb", "free", "foot", "train", "shut"})
+        self.assertEqual(sum(b["toll"] == "pa" for b in d["big"]), 6)
+        self.assertEqual(sum(b["toll"] == "mta" for b in d["big"]), 6)
+        self.assertEqual((big["Brooklyn Bridge"]["y"], big["Brooklyn Bridge"]["toll"], big["Holland Tunnel"]["t"]), (1883, "free", 1))
+        self.assertTrue(all(b["f"] is None or 100 <= b["f"] <= 18000 for b in d["big"]))
+        self.assertEqual([b["name"] for b in d["big"] if b["f"] is None], ["Park Avenue (Harlem River Lift) Bridge", "Arthur Kill Vertical Lift Bridge", "Pelham Bay Bridge", "149th Street Tunnel"])
+        # No small dot repeats a major bridge: same length, and right beside it. One viaduct from 1960 happens to match the Macombs Dam Bridge.
+        for b in d["big"]:
+            for x, y, f, name in zip(d["x"], d["y"], d["f"], d["n"]):
+                if (b["name"], name) != ("Macombs Dam Bridge", "Harlem River Drive over train tracks"):
+                    self.assertFalse(b["f"] and abs(f - b["f"]) < 5 and f > 500 and abs(x - b["ll"][0]) + abs(y - b["ll"][1]) < .02, (b["name"], name))
+
     def test_waterfront(self):
         d, s = load("waterfront"), load("summary")["waterfront"]
         S = d["sites"]

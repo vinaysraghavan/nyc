@@ -400,6 +400,18 @@ def main():
         data=f"[out:json][timeout:120];way(id:{','.join(str(i) for v in FERRY_LEGS.values() for i in v)});out body geom;")
     get("water_osm.json", "https://overpass-api.de/api/interpreter",
         data='[out:json][timeout:120];area["wikidata"="Q60"]->.c;(nwr["leisure"="marina"]["name"](area.c);way["natural"="beach"]["name"](area.c);way(id:56469108,421695239,129700421,129700430,372701952,608663280,237393267,889019981,1257997467);relation(id:2389631,16066428););out body geom;')
+    # public and affordable housing: NYCHA, the City's plans since 2014, and the NYU Furman Center's list of subsidized lots
+    get("hpd_affordable.csv", NYC + "hg8x-zxpr.csv", limit=50000)
+    get("nycha_book.csv", NYC + "evjd-dqpz.csv", limit=1000)
+    for name, part in (("subsidized_programs", "subsidy"), ("subsidized_lots", "bbl")):
+        get(name + ".csv", f"https://www.furmancenter.org/files/CoreData/FC_SHD_{part}_analysis_2026-05-05.csv")
+    # bridges and tunnels: the federal inventories, and the shapes of the ones with names
+    get("nbi_ny.txt", "https://www.fhwa.dot.gov/bridge/nbi/2025/delimited/NY25.txt")
+    get("nti.xlsx", "https://www.fhwa.dot.gov/bridge/inspection/tunnel/inventory/download/2026NTI.xlsx")
+    box, named = "(40.48,-74.27,40.93,-73.68)", '~"Bridge|Crossing|Tunnel|Tubes"'
+    get("crossings_osm.json", "https://overpass-api.de/api/interpreter", data="[out:json][timeout:120];(" + "".join(f"{q}{box};" for q in (
+        'way["bridge:name"]', 'way["tunnel:name"]', f'nwr["man_made"="bridge"]["name"{named}]', *(f'way["{k}"]["{b}"]["name"{named}]' for k in ("highway", "railway") for b in ("bridge", "tunnel")), 'way["railway"]["name"="Cobble Hill Tunnel"]')) + ");out body geom;")
+    get("tubes_osm.json", "https://overpass-api.de/api/interpreter", data='[out:json][timeout:120];way["railway"~"^(subway|rail)$"]["tunnel"](40.66,-74.03,40.84,-73.91);out geom;')
     get("museums_osm.json", "https://overpass-api.de/api/interpreter",
         data='[out:json][timeout:120];area["wikidata"="Q60"]->.c;nwr["tourism"="museum"](area.c);out center tags;')
     get("cig.json", NYC + "ka27-qx5k.json", limit=2000, order="fiscal_year_fy DESC")

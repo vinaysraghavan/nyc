@@ -20,6 +20,7 @@ export const icons = {
   buildings: [P('M3 21V10h5v11M8 21V4h8v17M16 21v-8h5v8M2 21h20M11 8h2M11 12h2M11 16h2')],
   calendar: [R(3, 5, 18, 16, 2), P('M3 10h18M8 3v4M16 3v4')],
   blocks: [R(3.5, 3.5, 7, 7, 1), R(13.5, 3.5, 7, 7, 1), R(3.5, 13.5, 7, 7, 1), R(13.5, 13.5, 7, 7, 1)],
+  'house-key': [P('M3 11.5 12 4l9 7.5M5.5 10v10h13V10'), C(10, 14, 1.8), P('M11.8 14H16M15 14v2')],
   'house-plus': [P('M3 11.5 12 4l9 7.5M5.5 10v10h13V10M12 12.5v5M9.5 15h5')],
   drop: [P('M12 3c3.2 4.6 6 8 6 11.2a6 6 0 0 1-12 0C6 11 8.8 7.6 12 3Z')],
   speech: [P('M4 5h16v11H10l-5 4v-4H4Z')],
@@ -31,6 +32,7 @@ export const icons = {
   plug: [P('M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0ZM12 17v4')],   // an electric plug
   scroll: [P('M6 4h11a3 3 0 0 1 0 6H8'), P('M6 4a3 3 0 0 0 0 6v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V10'), P('M10 14h6M10 17h4')],   // an old rolled map
   frame: [R(3, 4, 18, 16, 1.5), P('M3 16l5-5 4 4 3-3 6 6'), C(15.5, 8.5, 1.5)],   // a framed picture
+  bridge: [P('M2 17h20M6.5 20V5M17.5 20V5M6.5 6c2.5 8 8.5 8 11 0M2 13c2.2-1.2 3.6-3.7 4.5-7M22 13c-2.2-1.2-3.6-3.7-4.5-7')],
   anchor: [C(12, 5, 2.4), P('M12 7.4V21M8 11h8M4 13c0 5 3.5 8 8 8s8-3 8-8')],
   siren: [P('M6 18v-6a6 6 0 0 1 12 0v6M4 18h16v3H4ZM12 2v2M4.2 5.2l1.4 1.4M19.8 5.2l-1.4 1.4M12 10v4')],   // an emergency light on its base
   globe: [C(12, 12, 9), P('M3 12h18M12 3c-5 5.5-5 12.5 0 18M12 3c5 5.5 5 12.5 0 18')],                    // a globe

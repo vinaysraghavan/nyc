@@ -54,6 +54,7 @@ export default {
 Control types: `select`, `segmented`, `toggle`, `range`, `time` (the play bar over the map),
 and `hidden` (state with no widget, such as a legend filter). State is saved in the address
 bar automatically. Don't use `map`, `at`, `vs`, or `view` as control ids.
+Give a control `when: state => …` to hide it in views where it does nothing.
 
 Anything added with `ctx.source`, `ctx.geojson`, `ctx.layer`, or `ctx.on` is removed for you.
 Register timers and animation frames with `ctx.onDispose`. `ctx.layer(spec, 'roads')` puts

@@ -8,6 +8,8 @@ import { kinds } from '../js/layers/land.js';
 import { day, record } from '../js/layers/inspections.js';
 import { colors as park } from '../js/layers/parks.js';
 import { colors as shore } from '../js/layers/waterfront.js';
+import { BANDS, colors as homes, range } from '../js/layers/affordable.js';
+import { away, classes, price, round, scale, tolls } from '../js/layers/bridges.js';
 import { label, named } from '../js/layers/represent.js';
 import { radiusAt } from '../js/layers/pulse.js';
 import { unpack, tally, hues, surname } from '../js/layers/votes.js';
@@ -66,10 +68,20 @@ const mul = (m, v) => m.map(r => r.reduce((s, x, i) => s + x * v[i], 0));
 const lab = v => { const [l, m, s] = mul([[.4122214708, .5363325363, .0514459929], [.2119034982, .6806995451, .1073969566], [.0883024619, .2817188376, .6299787005]], v.map(x => Math.max(0, x))).map(Math.cbrt); return [.2104542553 * l + .793617785 * m - .0040720468 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .808675766 * s]; };
 const gap = (a, b, m) => { const f = h => lab(m ? mul(m, lin(h)) : lin(h)), x = f(a), y = f(b); return 100 * Math.hypot(...x.map((v, i) => v - y[i])); };
 const protan = [[.152286, 1.052583, -.204868], [.114503, .786281, .099216], [-.003882, -.048116, 1.051998]], deutan = [[.367322, .860646, -.227968], [.280085, .672501, .047413], [-.01182, .04294, .968881]];
-for (const [mode, set] of [...Object.entries(categories), ...Object.entries(shore).map(([m, c]) => [`waterfront ${m}`, c]), ...['light', 'dark'].map(m => [`parks ${m}`, park(m).filter((_, i) => i !== 4)])]) for (let i = 0; i < set.length; i++) for (let j = 0; j < i; j++) {
+for (const [mode, set] of [...Object.entries(categories), ...Object.entries(shore).map(([m, c]) => [`waterfront ${m}`, c]), ...Object.entries(homes).map(([m, c]) => [`affordable ${m}`, c]), ...['light', 'dark'].map(m => [`parks ${m}`, park(m).filter((_, i) => i !== 4)])]) for (let i = 0; i < set.length; i++) for (let j = 0; j < i; j++) {
   t(`${mode} ${set[i]}/${set[j]} distinct`, gap(set[i], set[j]) >= 15, gap(set[i], set[j]));
   for (const m of [protan, deutan]) t(`${mode} ${set[i]}/${set[j]} distinct when color-blind`, gap(set[i], set[j], m) >= 8, gap(set[i], set[j], m));
 }
+eq('income bands in dollars', BANDS.map(range), ['up to $46,000', '$46,000 to $76,000', '$76,000 to $122,000', '$122,000 to $183,000', '$183,000 to $252,000']);
+t('both housing maps are under People and homes', ['affordable', 'housing'].every(id => layers.find(l => l.id === id).topic === 'people'));
+// Bridges: tolls change on a date, and one-way and two-way tolls are compared as round trips
+{ const old = tolls(Date.parse('2027-01-02T23:59:00-05:00')), next = tolls(Date.parse('2027-01-03T00:02:00-05:00'));
+  eq('Port Authority tolls rise on January 3, 2027', [old.pa.pass, old.pa.mail, next.pa.pass, next.pa.mail], [16.79, 23.3, 17.67, 24.42]);
+  eq('round trips', [round(old.pa), round(old.mta), round(old.rock)], [16.79, 14.92, 5.6]);
+  t('a one-way toll says so', /only on the way into New York/.test(price('pa', old)) && /each way/.test(price('mta', old))); eq('free is plain', price('free'), 'Free to drive across'); }
+eq('bridge steps', [classes(1883, 5989, 'free'), classes(1964, null, 'train'), classes(2000, 99, 'pa')], [{ age: 0, length: 4, toll: 0 }, { age: 3, length: 5, toll: 4 }, { age: 4, length: 0, toll: 3 }]);
+t('distance is to the line, not its ends', away([-74, 40.701], { type: 'LineString', coordinates: [[-74.1, 40.7], [-73.9, 40.7]] }) < 115);
+for (const mode of ['light', 'dark']) { const set = scale('toll', mode); for (let i = 0; i < 4; i++) for (let j = 0; j < i; j++) for (const [m, least] of [[null, 9], [protan, 8], [deutan, 8]]) { const g = gap(set[i], set[j], m); t(`toll colors ${mode} ${set[i]}/${set[j]} distinct`, g >= least, g); } }
 // The geology map needs many colors at once, so its bar is a little lower. Lines between types and names on hover back the colors up.
 for (const [map, set] of Object.entries(kinds)) { const c = Object.entries(set); for (let i = 0; i < c.length; i++) for (let j = 0; j < i; j++) for (const [m, least] of [[null, 13], [protan, 8], [deutan, 8]]) { const g = gap(c[i][1][1], c[j][1][1], m); t(`${map} ${c[i][0]}/${c[j][0]} distinct`, g >= least, g); } }
 for (const [name, r] of Object.entries(ramps)) for (const mode of ['light', 'dark']) { const L = r[mode].map(c => lab(lin(c))[0]), s = mode === 'light' ? -1 : 1; t(`${name} ${mode} ramp is ordered by lightness`, L.every((v, i) => !i || s * (v - L[i - 1]) > .03), L.map(x => x.toFixed(2))); }
