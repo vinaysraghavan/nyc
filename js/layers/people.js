@@ -22,7 +22,7 @@ export default {
   ],
   load: ctx => ctx.data('dots'),
   guess: (d, s) => ({ prompt: 'Is any one of these groups more than half of the city’s population?', options: ['Yes, one group is a majority', 'No, none is'], answer: s.city.race.some(v => v > 50) ? 0 : 1 }),
-  finding: (d, s) => { const r = s.city.race; return `New Yorkers are ${fmt.pct(r[1])} White, ${fmt.pct(r[0])} Hispanic, ${fmt.pct(r[2])} Black, and ${fmt.pct(r[3])} Asian. No group is a majority citywide, yet many blocks have one. Zoom in to see where groups mix and where they don’t.`; },
+  finding: (d, s) => { const r = s.city.race; return `New Yorkers are ${fmt.pct(r[1])} White, ${fmt.pct(r[0])} Hispanic, ${fmt.pct(r[2])} Black, and ${fmt.pct(r[3])} Asian. No group is a majority citywide, yet many blocks have one. Zoom in to see where groups mix and where they don’t. By age, ${fmt.pct(shares(d)[0])} are under 18 and ${fmt.pct(shares(d)[4])} are 65 or older.`; },
   mount(ctx, d) {
     const sets = Object.keys(d.tiles).map(Number);
     for (const [i, z] of sets.entries()) {
@@ -37,7 +37,7 @@ export default {
   update(ctx, d, s) {
     const m = mode(ctx, d, s), one = s[m.pick];
     for (const z of Object.keys(d.tiles)) {
-      ctx.paint(`dots-${z}`, { 'circle-color': ['match', ['get', m.key], ...m.colors.slice(0, 4).flatMap((c, i) => [i, c]), m.colors[4]] });
+      ctx.paint(`dots-${z}`, { 'circle-color': ['match', ['get', m.key], ...m.colors.flatMap((c, i) => [i, c]), other[ctx.theme]] });
       ctx.map.setFilter(`dots-${z}`, one == null ? null : ['==', ['get', m.key], one]);
     }
   },
