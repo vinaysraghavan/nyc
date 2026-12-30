@@ -61,6 +61,60 @@ COMPLAINTS = ["Noise - Residential", "HEAT/HOT WATER", "Illegal Parking", "Roden
               "Dirty Condition", "Illegal Dumping"]
 
 
+BIRD_YEARS = "2021,2025"
+EBIRD = "4fa7b334-ce0d-4e88-aaae-2e0c138d049e"      # the eBird Observation Dataset, which Cornell shares openly through GBIF
+
+
+def birds():
+    """For each birding place and month: the number of checklists, and how many of them list each species. One small file per place, so it can pick up where it stopped."""
+    from concurrent.futures import ThreadPoolExecutor
+    folder = CACHE / "birds"
+    folder.mkdir(exist_ok=True)
+
+    def ask(**params):
+        for wait in (2, 5, 15, 40, 0):
+            try:
+                r = requests.get("https://api.gbif.org/v1/occurrence/search", params={"datasetKey": EBIRD, "taxonKey": 212, "year": BIRD_YEARS, "limit": 0, **params}, headers=HEADERS, timeout=90)
+                r.raise_for_status()
+                return r.json()
+            except requests.RequestException as e:
+                if not wait or getattr(e.response, "status_code", 0) == 400:
+                    raise
+                time.sleep(wait)
+    counts = lambda d: {c["name"]: c["count"] for f in d["facets"] for c in f["counts"]}
+
+    def month(job):
+        ids, m = job
+        d = ask(locality=ids, month=m, facet="speciesKey", facetLimit=1000)
+        lists, (first, last) = {}, map(int, BIRD_YEARS.split(","))
+        for year in range(first, last + 1) if d["count"] > 60000 else [BIRD_YEARS]:        # GBIF pages through 10,000 checklists at most, so busy months go year by year
+            step, page = 0, [1] * 1000
+            while len(page) == 1000 and d["count"]:       # a full page means there may be another
+                page = counts(ask(locality=ids, month=m, year=year, facet="eventId", facetLimit=1000, facetOffset=step))
+                lists.update(page)
+                step += 1000
+        assert sum(lists.values()) == d["count"], (ids[0], m)
+        return {"lists": len(lists), "records": d["count"], "species": counts(d)}
+
+    keys = set()
+    with ThreadPoolExecutor(4) as pool:
+        for name, place in json.loads((pathlib.Path(__file__).parent / "bird_places.json").read_text())["places"].items():
+            path = folder / (re.sub(r"[^a-z]+", "-", name.lower()).strip("-") + ".json")
+            if not path.exists() or "--refresh" in sys.argv:
+                path.write_text(json.dumps(list(pool.map(month, [(place["ids"], m) for m in range(1, 13)]))))
+                print("birds:", name, flush=True)
+            keys |= {k for m in json.loads(path.read_text()) for k in m["species"]}
+        path = folder / "_species.json"
+        known = json.loads(path.read_text()) if path.exists() else {}
+        def named(k):
+            # GBIF joins some species that eBird splits, so take the name most local records use, not the first
+            rs = ask(speciesKey=k, limit=100, stateProvince="New York", decimalLatitude="40.49,40.92", decimalLongitude="-74.27,-73.69")["results"]
+            names = [r.get("vernacularName") for r in rs if r.get("vernacularName")]
+            return k, [max(sorted(set(names)), key=names.count, default=None), rs[0]["species"], rs[0].get("order"), rs[0].get("family")]
+        known.update(pool.map(named, sorted(keys - set(known))))
+        path.write_text(json.dumps(known))
+
+
 def get(name, url, **params):
     path = CACHE / name
     if path.exists() and "--refresh" not in sys.argv:
@@ -400,6 +454,7 @@ def main():
         data=f"[out:json][timeout:120];way(id:{','.join(str(i) for v in FERRY_LEGS.values() for i in v)});out body geom;")
     get("water_osm.json", "https://overpass-api.de/api/interpreter",
         data='[out:json][timeout:120];area["wikidata"="Q60"]->.c;(nwr["leisure"="marina"]["name"](area.c);way["natural"="beach"]["name"](area.c);way(id:56469108,421695239,129700421,129700430,372701952,608663280,237393267,889019981,1257997467);relation(id:2389631,16066428););out body geom;')
+    birds()                                                      # sightings by place and month, 2021 to 2025
     # public and affordable housing: NYCHA, the City's plans since 2014, and the NYU Furman Center's list of subsidized lots
     get("hpd_affordable.csv", NYC + "hg8x-zxpr.csv", limit=50000)
     get("nycha_book.csv", NYC + "evjd-dqpz.csv", limit=1000)

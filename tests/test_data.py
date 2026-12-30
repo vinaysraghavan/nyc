@@ -602,6 +602,30 @@ class DataTest(unittest.TestCase):
         self.assertEqual(self.s["districts"]["counts"]["community"], 59)
         self.assertFalse([f for f in d["council"]["features"] if any(w in f["properties"]["who"] for w in ("Speaker", "Leader", "Whip", "Dr."))])
 
+    def test_birds(self):
+        d, s = load("birds"), self.s["birds"]
+        P, B = d["places"], d["birds"]
+        self.assertEqual((len(P), len(B)), (s["places"], s["birds"]))
+        self.assertTrue(all(in_city(*p["ll"]) for p in P))
+        self.assertTrue(all(len(p[k]) == 12 for p in P for k in ("lists", "kinds", "seen")))
+        self.assertTrue(all((k > 0) == (n >= 20) for p in P for k, n in zip(p["kinds"], p["lists"])))
+        self.assertTrue(all(max(p["seen"]) <= p["all"] <= s["kinds"] for p in P))
+        self.assertTrue(all(len(b["s"]) == 12 * len(P) for b in B))
+        self.assertEqual(len({b["name"] for b in B}), len(B))
+        self.assertFalse([b["name"] for b in B if re.search(r"\bowls?\b", b["name"], re.I)])       # crowds harm owls, so nobody can look them up
+        # the calendar everyone agrees on: orioles in May, ducks in winter, terns in summer, cardinals all year
+        letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+        def months(name):
+            row = next(b["s"] for b in B if b["name"] == name)
+            return [sum((letters.index(row[12 * p + m]) / 63) ** 2 for p in range(len(P))) for m in range(12)]
+        peak = lambda name: months(name).index(max(months(name))) + 1
+        self.assertEqual(peak("Baltimore Oriole"), 5)
+        self.assertIn(peak("Bufflehead"), (12, 1, 2, 3))
+        self.assertIn(peak("Common Tern"), (5, 6, 7, 8))
+        cardinal = months("Northern Cardinal")
+        self.assertGreater(min(cardinal), .4 * max(cardinal))
+        self.assertEqual(s["month"].index(max(s["month"])) + 1, 5)
+
     def test_affordable(self):
         d, s = load("affordable"), self.s["affordable"]
         p, H = d["p"], d["plan"]

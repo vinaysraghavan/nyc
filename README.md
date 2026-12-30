@@ -1,6 +1,6 @@
 # Legible City
 
-An interactive atlas of New York City for everyday questions: forty-four maps built from
+An interactive atlas of New York City for everyday questions: forty-five maps built from
 public data, each with a question to guess at, a plain-language finding, and an honest
 list of what it can't tell you.
 
@@ -26,6 +26,7 @@ host, such as GitHub Pages.
 | Where is housing being built? | Sized circles, with a year slider |
 | What trees grow on my block? | One dot per tree |
 | Can I walk to a park? | City parks by kind, New York State’s nine parks, and the ten sites the National Park Service runs, with homes beyond a walk shaded |
+| Where can I go birdwatching? | About 100 parks and shores as circles, by how many kinds of birds a typical visit finds, with a month slider and a menu to follow one kind of bird |
 | Where can I reach the water? | Ferry landings and routes, including to New Jersey, boat launches, marinas, beaches, piers, fishing spots, and waterfront parks |
 | What is the ground beneath me? | Elevation, water depth, contours, 3D hills, ten watersheds, surface deposits, and bedrock |
 | Would I have to evacuate for a hurricane? | Category map and address lookup |

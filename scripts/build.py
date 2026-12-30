@@ -25,6 +25,7 @@
     .venv/bin/python scripts/build.py districts  # only political districts
     .venv/bin/python scripts/build.py land       # only elevation and geology
     .venv/bin/python scripts/build.py waterfront # only ways to reach the water
+    .venv/bin/python scripts/build.py birds     # only birdwatching
     .venv/bin/python scripts/build.py crossings  # only bridges and tunnels
     .venv/bin/python scripts/build.py affordable # only public and affordable housing
 
@@ -3188,7 +3189,52 @@ def affordable():
             "plan": sum(count(r["all_counted_units"]) for r in plan), "plan_new": sum(count(r["all_counted_units"]) for r in plan if r["reporting_construction_type"] == "New Construction"), "bands": bands, "hidden": dict(hidden), "per_boro": per_boro, "asof": max(r["project_start_date"] for r in plan)[:10]}
 
 
-EXTRAS = [crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land]
+# ---------- birds ----------
+BIRD_GROUPS = ["Ducks, geese, and swans", "Herons, cormorants, and other waterbirds", "Shorebirds, gulls, and terns", "Hawks, eagles, and falcons", "Woodpeckers", "Pigeons, parakeets, hummingbirds, and others",
+               "Warblers", "Sparrows and finches", "Other songbirds"]
+BIRD_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+BIRD_LISTS = 20              # a month with fewer checklists than this says little about a place
+
+
+def bird_group(order, family):
+    if order == "Passeriformes":
+        return 6 if family == "Parulidae" else 7 if family in ("Passerellidae", "Passeridae", "Fringillidae", "Calcariidae") else 8
+    return {"Anseriformes": 0, "Gaviiformes": 1, "Podicipediformes": 1, "Suliformes": 1, "Pelecaniformes": 1, "Gruiformes": 1, "Charadriiformes": 2, "Accipitriformes": 3, "Falconiformes": 3, "Cathartiformes": 3, "Piciformes": 4}.get(order, 5)
+
+
+def birds():
+    """How often each kind of bird is reported at each birding place, by month, from eBird checklists."""
+    spec = json.loads((ROOT / "scripts" / "bird_places.json").read_text())["places"]
+    known = load("birds/_species.json")
+    data = {name: load("birds/" + re.sub(r"[^a-z]+", "-", name.lower()).strip("-") + ".json") for name in spec}
+    everywhere = Counter()
+    for months in data.values():
+        for m in months:
+            everywhere.update(m["species"])
+    is_kind = lambda k: known[k][0] and not re.search(r"\bsp\.|/| x |hybrid", known[k][0])
+    places = []
+    for name, months in data.items():
+        places.append({"name": name, "ll": spec[name]["ll"], "lists": [m["lists"] for m in months], "kinds": [round(m["records"] / m["lists"], 1) if m["lists"] >= BIRD_LISTS else 0 for m in months],
+                       "seen": [sum(map(is_kind, m["species"])) for m in months], "all": len({k for m in months for k in m["species"] if is_kind(k)})})
+    # Owls are left out of the birds people can look up: they sit in one place all day, and crowds harm them. eBird hides many of them for the same reason.
+    kept = []
+    for k, n in everywhere.most_common():
+        common, latin, order, family = known[k]
+        if not is_kind(k) or order == "Strigiformes":
+            continue
+        share = [m["species"].get(k, 0) / m["lists"] if m["lists"] >= BIRD_LISTS else 0 for months in data.values() for m in months]
+        regular = sum(max(share[i:i + 12]) >= .03 for i in range(0, len(share), 12))
+        if regular >= 3 and n >= 150:                    # in more than one or two places: a single lost bird can draw hundreds of people
+            # square roots keep small shares apart: 0 to 63, as one letter for each place and month
+            kept.append({"name": common.replace("'", "\u2019"), "latin": latin, "g": bird_group(order, family), "s": "".join(BIRD_LETTERS[min(63, round(63 * math.sqrt(min(1, v))))] for v in share)})
+    write("birds.json", {"groups": BIRD_GROUPS, "places": places, "birds": kept})
+    lists = [sum(p["lists"][m] for p in places) for m in range(12)]
+    month = [round(sum(p["kinds"][m] for p in places if p["kinds"][m]) / sum(1 for p in places if p["kinds"][m]), 1) for m in range(12)]
+    return {"places": len(places), "kinds": sum(map(is_kind, everywhere)), "birds": len(kept), "owls": sum(known[k][2] == "Strigiformes" and bool(is_kind(k)) for k in everywhere), "lists": sum(lists), "records": sum(everywhere.values()), "month": month, "per_month": lists,
+            "months_ok": sum(v > 0 for p in places for v in p["kinds"])}
+
+
+EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land]
 
 
 def tracts():

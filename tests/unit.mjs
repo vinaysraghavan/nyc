@@ -8,6 +8,7 @@ import { kinds } from '../js/layers/land.js';
 import { day, record } from '../js/layers/inspections.js';
 import { colors as park } from '../js/layers/parks.js';
 import { colors as shore } from '../js/layers/waterfront.js';
+import { share as birdShare, usual } from '../js/layers/birds.js';
 import { BANDS, colors as homes, range } from '../js/layers/affordable.js';
 import { away, classes, price, round, scale, tolls } from '../js/layers/bridges.js';
 import { label, named } from '../js/layers/represent.js';
@@ -74,6 +75,13 @@ for (const [mode, set] of [...Object.entries(categories), ...Object.entries(shor
 }
 eq('income bands in dollars', BANDS.map(range), ['up to $46,000', '$46,000 to $76,000', '$76,000 to $122,000', '$122,000 to $183,000', '$183,000 to $252,000']);
 t('both housing maps are under People and homes', ['affordable', 'housing'].every(id => layers.find(l => l.id === id).topic === 'people'));
+{ // Birds: shares are packed as one letter for each place and month
+  const s = v => v.map(x => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[x]).join('').padEnd(24, 'A');
+  const d = { places: [{ lists: Array(12).fill(100) }, { lists: Array(12).fill(5) }], birds: [{ name: 'Robin', s: s([63]) }, { name: 'Brant', s: s([0, 32]) }] };
+  eq('bird shares unpack', [birdShare(d, 0, 0, 0), Math.round(birdShare(d, 1, 0, 1)), birdShare(d, 1, 1, 11)], [100, 26, 0]);
+  eq('usual birds of a month', usual(d, 0, 0).common.map(b => b.name), ['Robin']);
+  eq('no usual birds after too few visits', usual(d, 1, 0), { common: [], special: [] });
+}
 // Bridges: tolls change on a date, and one-way and two-way tolls are compared as round trips
 { const old = tolls(Date.parse('2027-01-02T23:59:00-05:00')), next = tolls(Date.parse('2027-01-03T00:02:00-05:00'));
   eq('Port Authority tolls rise on January 3, 2027', [old.pa.pass, old.pa.mail, next.pa.pass, next.pa.mail], [16.79, 23.3, 17.67, 24.42]);
