@@ -613,6 +613,8 @@ class DataTest(unittest.TestCase):
         self.assertTrue(all(len(b["s"]) == 12 * len(P) for b in B))
         self.assertEqual(len({b["name"] for b in B}), len(B))
         self.assertFalse([b["name"] for b in B if re.search(r"\bowls?\b", b["name"], re.I)])       # crowds harm owls, so nobody can look them up
+        self.assertTrue(all((DATA / "birds" / f"{b['f']}.webp").exists() and b["by"] and b["page"] for b in B))
+        self.assertTrue(all(re.match(r"CC BY|CC0|Public domain", b["lic"]) for b in B), {b["lic"] for b in B})      # photos anyone may reuse
         # the calendar everyone agrees on: orioles in May, ducks in winter, terns in summer, cardinals all year
         letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
         def months(name):

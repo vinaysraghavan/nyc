@@ -15,7 +15,7 @@ export default {
   id: 'bus-speed', icon: 'bus', topic: 'moving',
   question: 'How slow is my bus?', form: 'Every local route, by speed and hour', placeZoom: 14,
   controls: [
-    { id: 'route', type: 'select', label: 'Route', default: 'all', options: [{ value: 'all', label: 'All routes' }] },
+    { id: 'route', type: 'select', label: 'Route', default: 'all', options: [] },
     { id: 'hour', type: 'time', label: 'Hour', min: 0, max: 23, default: 17, speed: 800, loop: true, fmt: fmt.hour },
   ],
   async load(ctx) {

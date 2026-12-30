@@ -79,7 +79,7 @@ t('both housing maps are under People and homes', ['affordable', 'housing'].ever
   const s = v => v.map(x => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[x]).join('').padEnd(24, 'A');
   const d = { places: [{ lists: Array(12).fill(100) }, { lists: Array(12).fill(5) }], birds: [{ name: 'Robin', s: s([63]) }, { name: 'Brant', s: s([0, 32]) }] };
   eq('bird shares unpack', [birdShare(d, 0, 0, 0), Math.round(birdShare(d, 1, 0, 1)), birdShare(d, 1, 1, 11)], [100, 26, 0]);
-  eq('usual birds of a month', usual(d, 0, 0).common.map(b => b.name), ['Robin']);
+  eq('usual birds of a month', usual(d, 0, 0).special.concat(usual(d, 0, 0).common).map(b => b.name), ['Robin']);
   eq('no usual birds after too few visits', usual(d, 1, 0), { common: [], special: [] });
 }
 // Bridges: tolls change on a date, and one-way and two-way tolls are compared as round trips

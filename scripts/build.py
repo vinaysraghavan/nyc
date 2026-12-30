@@ -3196,6 +3196,25 @@ BIRD_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_
 BIRD_LISTS = 20              # a month with fewer checklists than this says little about a place
 
 
+# Where to crop a photo square when the middle would cut off the bird's head: 0 is the left or top edge, 1 the right or bottom.
+BIRD_CROPS = {"Red-bellied Woodpecker": (.5, 0), "Swamp Sparrow": (.5, 0), "Orchard Oriole": (.5, 0), "Northern Harrier": (.5, 0), "Broad-winged Hawk": (.5, 0), "Yellow-breasted Chat": (0, .5), "Blue Grosbeak": (.5, 0), "Saltmarsh Sparrow": (.5, .2),
+              "Northern Cardinal": (.5, .2), "Hairy Woodpecker": (.5, 0), "Nelson\u2019s Sparrow": (.2, .5), "Rusty Blackbird": (.5, 0)}
+
+
+def bird_photo(bird, credit):
+    """Crop the photo square, save it small, and return what the page needs to credit it."""
+    from PIL import Image, ImageOps
+    slug = re.sub(r"[^a-z]+", "-", bird["name"].lower().replace("\u2019", "")).strip("-")
+    out = OUT / "birds" / f"{slug}.webp"
+    out.parent.mkdir(exist_ok=True)
+    img = Image.open(CACHE / "bird_photos" / (bird["latin"].lower().replace(" ", "-") + ".jpg")).convert("RGB")
+    ImageOps.fit(img, (320, 320), Image.LANCZOS, centering=BIRD_CROPS.get(bird["name"], (.5, .5))).save(out, quality=74, method=6)
+    by = html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"<(style|script).*?</\1>", "", credit["by"], flags=re.S)))
+    link = re.search(r"https?://(?:www\.)?(\S+?)/?(?:\s|$)", by)
+    by = re.sub(r"\s+", " ", re.sub(r"This picture was realized by|by using.*|No machine-readable author provided\.|assumed.*|User:|\(talk.*|https?://\S+", " ", by)).strip(" .,;")
+    return {"f": slug, "by": by if 0 < len(by) <= 70 else (by[:67].rsplit(" ", 1)[0] + "\u2026" if by else link[1] if link else "Mdf"), "lic": credit["license"], "page": credit["page"].rsplit("/File:", 1)[1], "wiki": credit["article"].replace(" ", "_")}
+
+
 def bird_group(order, family):
     if order == "Passeriformes":
         return 6 if family == "Parulidae" else 7 if family in ("Passerellidae", "Passeridae", "Fringillidae", "Calcariidae") else 8
@@ -3227,6 +3246,11 @@ def birds():
         if regular >= 3 and n >= 150:                    # in more than one or two places: a single lost bird can draw hundreds of people
             # square roots keep small shares apart: 0 to 63, as one letter for each place and month
             kept.append({"name": common.replace("'", "\u2019"), "latin": latin, "g": bird_group(order, family), "s": "".join(BIRD_LETTERS[min(63, round(63 * math.sqrt(min(1, v))))] for v in share)})
+    path = CACHE / "bird_photos" / "_credits.json"              # fetch.py gets the photos once this list exists, so a first build has none
+    credits = json.loads(path.read_text()) if path.exists() else {}
+    for b in kept:
+        if b["latin"] in credits:
+            b.update(bird_photo(b, credits[b["latin"]]))
     write("birds.json", {"groups": BIRD_GROUPS, "places": places, "birds": kept})
     lists = [sum(p["lists"][m] for p in places) for m in range(12)]
     month = [round(sum(p["kinds"][m] for p in places if p["kinds"][m]) / sum(1 for p in places if p["kinds"][m]), 1) for m in range(12)]

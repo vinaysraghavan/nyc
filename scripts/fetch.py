@@ -115,6 +115,53 @@ def birds():
         path.write_text(json.dumps(known))
 
 
+def bird_photos(latins):
+    """The lead photo of each bird's Wikipedia article, with who took it and its license. Only photos that anyone may reuse."""
+    folder = CACHE / "bird_photos"
+    folder.mkdir(exist_ok=True)
+    path = folder / "_credits.json"
+    known = json.loads(path.read_text()) if path.exists() else {}
+    def wiki(host, **params):
+        for wait in (3, 10, 30, 0):
+            r = requests.get(f"https://{host}/w/api.php", params={"action": "query", "format": "json", "formatversion": 2, **params}, headers=HEADERS, timeout=60)
+            if r.ok or not wait:
+                r.raise_for_status()
+                return r.json()["query"]
+            time.sleep(wait)
+    # GBIF keeps these with their European cousins, whose articles show a different-looking bird
+    title = {"Anas crecca": "Green-winged teal", "Circus cyaneus": "Northern harrier"}
+    todo = [n for n in latins if n not in known]
+    for i in range(0, len(todo), 50):
+        names = todo[i:i + 50]
+        q = wiki("en.wikipedia.org", titles="|".join(title.get(n, n) for n in names), redirects=1, prop="pageimages", piprop="name", pilimit=50, pilicense="free")
+        moved = {r["from"]: r["to"] for k in ("normalized", "redirects") for r in q.get(k, [])}
+        pages = {p["title"]: p for p in q["pages"]}
+        files = {}
+        for n in names:
+            t = title.get(n, n)
+            while t in moved:
+                t = moved[t]
+            if pages.get(t, {}).get("pageimage"):
+                files["File:" + pages[t]["pageimage"].replace("_", " ")] = (n, t)
+        for p in wiki("commons.wikimedia.org", titles="|".join(files), prop="imageinfo", iiprop="extmetadata|url|size", iiurlwidth=500)["pages"]:
+            if p["title"] in files and p.get("imageinfo"):
+                n, article = files[p["title"]]
+                info, meta = p["imageinfo"][0], p["imageinfo"][0]["extmetadata"]
+                known[n] = {"article": article, "file": p["title"], "url": info["thumburl"], "page": info["descriptionurl"], "by": meta.get("Artist", {}).get("value", ""), "license": meta.get("LicenseShortName", {}).get("value", "")}
+        path.write_text(json.dumps(known, ensure_ascii=False, indent=1))
+    for n, k in known.items():
+        out = folder / (n.lower().replace(" ", "-") + ".jpg")
+        if not out.exists():
+            for wait in (5, 20, 60, 0):
+                r = requests.get(k["url"], headers=HEADERS, timeout=60)
+                if r.ok or not wait:
+                    break
+                time.sleep(wait)
+            r.raise_for_status()
+            out.write_bytes(r.content)
+            time.sleep(.15)
+
+
 def get(name, url, **params):
     path = CACHE / name
     if path.exists() and "--refresh" not in sys.argv:
@@ -455,6 +502,9 @@ def main():
     get("water_osm.json", "https://overpass-api.de/api/interpreter",
         data='[out:json][timeout:120];area["wikidata"="Q60"]->.c;(nwr["leisure"="marina"]["name"](area.c);way["natural"="beach"]["name"](area.c);way(id:56469108,421695239,129700421,129700430,372701952,608663280,237393267,889019981,1257997467);relation(id:2389631,16066428););out body geom;')
     birds()                                                      # sightings by place and month, 2021 to 2025
+    listed = pathlib.Path(__file__).parent.parent / "data" / "birds.json"          # written by build.py birds, which decides which birds are listed
+    if listed.exists():
+        bird_photos([b["latin"] for b in json.loads(listed.read_text())["birds"]])
     # public and affordable housing: NYCHA, the City's plans since 2014, and the NYU Furman Center's list of subsidized lots
     get("hpd_affordable.csv", NYC + "hg8x-zxpr.csv", limit=50000)
     get("nycha_book.csv", NYC + "evjd-dqpz.csv", limit=1000)

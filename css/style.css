@@ -160,6 +160,36 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 24px; marg
 
 .pending .keys .n { display: none; }
 
+/* ---- bird photos ---- */
+#tip img { display: block; width: 160px; height: 160px; object-fit: cover; border-radius: 3px; margin: -3px 0 7px; }
+.cards img, .hero img, .spot img { height: auto; }
+.flock { display: grid; align-items: start; grid-template-columns: repeat(5, 1fr); gap: 10px 6px; }
+.flock button { border: 0; background: none; padding: 0; font-size: 12px; line-height: 1.2; text-align: center; color: var(--ink-2); }
+.flock img { display: block; width: 58px; height: 58px; max-width: 100%; margin: 0 auto 4px; border-radius: 50%; object-fit: cover; border: 3px solid transparent; outline: 1px solid var(--line); outline-offset: -3px; }
+.flock button:hover img { border-color: var(--mute); }
+.flock button[aria-pressed=true] { color: var(--ink); font-weight: 700; } .flock button[aria-pressed=true] img { border-color: var(--topic); outline: 0; }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 8px; margin-bottom: 14px; }
+.cards button { position: relative; border: 0; background: var(--raised); padding: 0 0 7px; border-radius: 5px; overflow: hidden; text-align: left; font-size: 13px; line-height: 1.2; display: flex; flex-direction: column; }
+.cards img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; transition: transform .25s; }
+.cards button:hover img { transform: scale(1.06); }
+.cards b { padding: 7px 8px 2px; position: relative; background: var(--raised); } .cards small { padding: 0 8px; color: var(--ink-2); font-size: 12px; margin-top: auto; }
+.cards em { position: absolute; top: 6px; left: 6px; font-style: normal; font-size: 11px; font-weight: 700; background: #fff; color: #17181a; padding: 2px 6px; border-radius: 9px; }
+.hero { background: var(--raised); border-radius: 6px; overflow: hidden; margin: 18px 0; }
+.hero img { display: block; width: 100%; aspect-ratio: 1.25; object-fit: cover; }
+.hero > div { padding: 10px 14px 14px; } .hero b { font-size: 20px; letter-spacing: -.01em; } .hero i { color: var(--ink-2); display: block; font-size: 14px; } .hero p { margin: 8px 0; }
+.hero .row, .spot .row { display: flex; flex-wrap: wrap; gap: 8px; } .hero small { display: block; margin-top: 10px; font-size: 12px; color: var(--ink-2); }
+.year { display: grid; grid-template-columns: minmax(96px, 1.1fr) repeat(12, 1fr); gap: 2px; align-items: center; font-size: 12px; color: var(--ink-2); }
+.year button { border: 0; background: none; padding: 3px 4px 3px 0; text-align: left; font-size: 13px; line-height: 1.15; } .year button:hover { text-decoration: underline; }
+.year span { text-align: center; cursor: pointer; } .year span.on { color: var(--ink); font-weight: 700; }
+.year i { height: 22px; border-radius: 2px; background: var(--c); cursor: pointer; } .year i.on { box-shadow: 0 0 0 2px var(--ink); z-index: 1; }
+.spot { margin: 22px 0; } .spot .t { font-weight: 700; font-size: 14px; margin-bottom: 8px; }
+.spot img { display: block; width: 100%; aspect-ratio: 1.4; object-fit: cover; border-radius: 5px; }
+.spot small { display: block; margin: 4px 0 10px; font-size: 12px; color: var(--ink-2); }
+.spot .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
+.spot .opts button { border: 1.5px solid var(--axis); background: none; border-radius: 4px; padding: 9px 8px; font-size: 14px; line-height: 1.2; }
+.spot .opts button:not(:disabled):hover { background: var(--raised); }
+.spot .opts .right { background: #17703f; border-color: #17703f; color: #fff; font-weight: 700; } .spot .opts .wrong { background: #b3362c; border-color: #b3362c; color: #fff; } .spot .opts button:disabled { opacity: 1; }
+
 /* ---- charts ---- */
 .chart { margin: 18px 0; position: relative; }
 .chart .t { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
