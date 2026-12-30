@@ -602,6 +602,33 @@ class DataTest(unittest.TestCase):
         self.assertEqual(self.s["districts"]["counts"]["community"], 59)
         self.assertFalse([f for f in d["council"]["features"] if any(w in f["properties"]["who"] for w in ("Speaker", "Leader", "Whip", "Dr."))])
 
+    def test_growth(self):
+        d, s = load("growth"), self.s["growth"]
+        js = (DATA.parent / "js" / "layers" / "growth.js").read_text(encoding="utf-8")
+        self.assertEqual(d["steps"], [int(y) for y in re.search(r"STEPS = \[([^\]]+)\]", js)[1].split(",")])
+        text = re.sub(r"(.)~(\d+)~", lambda m: m[1] * int(m[2]), d["cells"])
+        self.assertEqual(len(text), d["w"] * d["h"])
+        self.assertEqual(len(text) - text.count("."), s["cells"])
+        self.assertEqual(sum(map(sum, d["count"])), s["cells"])
+        share = {int(y): v for y, v in s["share"].items()}
+        self.assertEqual(sorted(share.values()), list(share.values()))
+        self.assertTrue(12 < share[1900] < 20 and share[1930] > 50 and share[1660] < .1, share)
+        self.assertTrue(10 < s["estimated"] < 17, "the map says about one square in seven")
+        by = dict(zip(d["boros"], d["count"])); at = d["steps"].index
+        # a square mile is 1,036 squares. Manhattan was mostly built by 1910, and Staten Island grew most after its bridge
+        self.assertGreater(sum(by["Manhattan"][:at(1910) + 1]) / sum(by["Manhattan"]), .7)
+        self.assertEqual(max(by["Staten Island"]), by["Staten Island"][at(1970)])
+        P = {r[0]: sum(r[1:]) for r in d["people"]}
+        self.assertEqual((P[1790], P[2020]), (49, 8804))
+        self.assertTrue(all(abs(P[y] - n) <= 3 for y, n in ((1900, 3437), (1930, 6930), (1950, 7892), (1980, 7072), (2010, 8175))), P)
+        self.assertTrue(all(in_city(*e["ll"]) or e["name"] == "Holland Tunnel" for e in d["events"]))
+        self.assertEqual([e["y"] for e in d["events"]], sorted(e["y"] for e in d["events"]))
+        lines = {(f["properties"]["n"], f["properties"]["y"]) for f in d["rail"]["features"]}
+        self.assertIn(("IRT Third Avenue Line", 1878), lines)
+        self.assertTrue(all(f["properties"]["y"] >= 1830 and f["properties"]["e"] >= f["properties"]["y"] for f in d["rail"]["features"]))
+        self.assertEqual([f["properties"]["y"] for f in d["limits"]["features"]], [1660, 1874, 1895, 1898])
+        self.assertIn("Collect Pond", {f["properties"].get("n") for f in d["shore"]["features"]})
+
     def test_birds(self):
         d, s = load("birds"), self.s["birds"]
         P, B = d["places"], d["birds"]

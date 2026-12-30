@@ -38,6 +38,7 @@ host, such as GitHub Pages.
 | How is my street shared? | Streets at their true width, with sidewalks, bike lanes, or bus lanes |
 | How old is that bridge, and is it free? | Major bridges and tunnels as lines and every other road bridge as a dot, colored by age, length, or toll |
 | How tall is the city? | 3D buildings |
+| How did the city grow? | Play the years 1660 to 2025 and watch land fill with buildings, train lines open and close, the shore move out, and the city’s border grow. Six stages with a short story for each |
 | When was my block built? | Hexagons, then every building, over time |
 | What was here before the grid? | John Randel Jr.’s farm maps of 1818 to 1820, and the 1811 Commissioners’ Plan, laid over today’s Manhattan with a fade slider |
 | What can be built on my block? | Category map, or size allowed |

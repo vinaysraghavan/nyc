@@ -308,7 +308,7 @@ function bindPointer() {
       return f ? tip.show(e.originalEvent, { title: f.properties.name, sub: f.properties.ok ? `${fmt.int(f.properties.pop)} residents` : f.properties.boro }) : tip.hide();
     }
     const s = ctx?.hoverSpec; if (!s) return tip.hide();
-    const f = ctx.pick(e.point, s.layers, s.slop), t = f && s.describe(f);
+    const f = ctx.pick(e.point, s.layers, s.slop), t = f && s.describe(f, e.lngLat);
     map.getCanvas().style.cursor = t ? 'pointer' : '';
     t ? tip.show(e.originalEvent, t) : tip.hide();
   });

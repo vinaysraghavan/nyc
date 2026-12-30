@@ -14,6 +14,7 @@ import { away, classes, price, round, scale, tolls } from '../js/layers/bridges.
 import { label, named } from '../js/layers/represent.js';
 import { radiusAt } from '../js/layers/pulse.js';
 import { unpack, tally, hues, surname } from '../js/layers/votes.js';
+import { STEPS, builtAt, stageOf, unpack as squares } from '../js/layers/growth.js';
 import { icons } from '../js/core/icons.js';
 
 let failed = 0, n = 0;
@@ -108,6 +109,13 @@ eq('tally finds the leader and the margin', (({ lead, ahead }) => [lead, Math.ro
 eq('tally of an empty district', tally([0, 0, 0]).n, 0);
 eq('party colors', hues({ party: ['Democratic', 'Fight and Deliver', 'Republican', 'Socialism & Lib'] }), ['blue', 'green', 'heat', 'amber']);
 eq('surname', surname('Kathy C. Hochul'), 'Hochul');
+
+// How the city grew: 29 stops, then the same 29 again for estimates.
+eq('growth squares unpack with runs', [...squares('A.~5~Bd', 8)], [0, 255, 255, 255, 255, 255, 1, 29]);
+{ const top = Math.log(Math.tan(Math.PI / 4 + 40.8 * Math.PI / 360)), d = { w: 4, h: 1, west: -74, top, dx: .001, grid: squares('...h', 4) };
+  eq('a spot takes the nearest square', builtAt(d, [-73.9975, 40.7997]), { step: 4, guess: true });
+  eq('a spot far from any building', builtAt(d, [-73.95, 40.7997]), null); }
+eq('stages of growth', [1660, 1790, 1800, 1900, 1910, 1970, 2025].map(y => stageOf(STEPS.indexOf(y))), [0, 0, 1, 2, 3, 4, 5]);
 
 out(`${n - failed} of ${n} logic checks passed`);
 if (failed) throw new Error(`${failed} failed`);

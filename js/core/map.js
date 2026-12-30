@@ -129,7 +129,7 @@ export class LayerContext {
     const ll = this.map.unproject(point), at = [ll.lng, ll.lat];
     return fs.reduce((a, b) => metres(a.geometry.coordinates, at) <= metres(b.geometry.coordinates, at) ? a : b);
   }
-  /** Show a tooltip for features in these layers. describe(feature) returns {big, title, sub}. */
+  /** Show a tooltip for features in these layers. describe(feature, lngLat) returns {big, title, sub}. */
   hover(layers, describe, slop) { this.hoverSpec = { layers, describe, slop }; }
 
   /** Diagonal hatch used everywhere for "not enough data". */

@@ -611,6 +611,15 @@ def main():
     get("michelin.csv", "https://raw.githubusercontent.com/ngshiheng/michelin-my-maps/main/data/michelin_my_maps.csv")
     get("nycha.geojson", NYC + "phvi-damg.geojson", limit=1000)
     get("trucks.geojson", NYC + "jjja-shxy.geojson", limit=50000, select="the_geom,street,routetype")
+    # The timelapse: researched dates of older buildings, buildings since torn down, and what volunteers and librarians traced from old maps.
+    get("landmark_dates.csv", NYC + "gpmc-yuvp.csv", limit=60000, select="bin,date_low,date_high,altered,build_type")
+    get("buildings_gone.csv", NYC + "9xsq-wn7d.csv", limit=200000, select="construction_year,demolition_year,feature_code,bin,last_status_type,the_geom")
+    # The library's own download page is gone, so this comes from its web archive.
+    get("atlas_buildings.zip", "https://wayback.archive-it.org/23478/20241118143457id_/http://s3.amazonaws.com/spacetime-nypl-org/datasets/building-inspector/building-inspector.zip")
+    ohm, box, lines_ = "https://overpass-api.openhistoricalmap.org/api/interpreter", "(40.49,-74.26,40.92,-73.70)", '["railway"~"^(subway|rail|light_rail|tram)$"]["start_date"]'
+    get("growth_rail.json", ohm, data=f'[out:json][timeout:90];(way{lines_}(40.49,-74.06,40.92,-73.70);way{lines_}(40.49,-74.26,40.65,-74.05););out tags geom;')
+    get("growth_limits.json", ohm, data="[out:json][timeout:90];relation(id:2780387,2780386);out geom;")
+    get("growth_shore.json", ohm, data=f'[out:json][timeout:90];(way["natural"="water"]["end_date"]{box};relation["natural"="water"]["start_date"]["end_date"]{box};);out geom;')
     (CACHE / "periods.json").write_text(json.dumps(dict(
         year=[YEAR_START, YEAR_END], ride=[RIDE_START, RIDE_END], od=[OD_MONTH, OD_DAY, "2026"])))
 

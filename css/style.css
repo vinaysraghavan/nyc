@@ -190,6 +190,14 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 24px; marg
 .spot .opts button:not(:disabled):hover { background: var(--raised); }
 .spot .opts .right { background: #17703f; border-color: #17703f; color: #fff; font-weight: 700; } .spot .opts .wrong { background: #b3362c; border-color: #b3362c; color: #fff; } .spot .opts button:disabled { opacity: 1; }
 
+/* ---- stages of growth ---- */
+.era { border-left: 6px solid var(--c); padding: 2px 0 2px 14px; margin: 18px 0 22px; }
+.era small, .era > b { display: block; } .era small { color: var(--ink-2); font-size: 13px; } .era > b { font-size: 21px; letter-spacing: -.01em; }
+.era p { margin: 6px 0; } .era .now { font-size: 15px; } .era .now b { font-variant-numeric: tabular-nums; }
+.era ul { margin: 10px 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 1.4; color: var(--ink-2); } .era li { margin-top: 6px; } .era li b { color: var(--ink); }
+.eras button { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; text-align: left; padding: 6px 8px; margin: 0 -8px; border-radius: 4px; font-size: 14px; }
+.eras button:hover, .eras button[aria-pressed=true] { background: var(--raised); } .eras button[aria-pressed=true] { font-weight: 700; } .eras .n { margin-left: auto; color: var(--ink-2); font-weight: 400; font-size: 13px; }
+
 /* ---- charts ---- */
 .chart { margin: 18px 0; position: relative; }
 .chart .t { font-weight: 700; font-size: 14px; margin-bottom: 6px; }

@@ -28,6 +28,7 @@
     .venv/bin/python scripts/build.py birds     # only birdwatching
     .venv/bin/python scripts/build.py crossings  # only bridges and tunnels
     .venv/bin/python scripts/build.py affordable # only public and affordable housing
+    .venv/bin/python scripts/build.py growth     # only the timelapse of the city's growth
 
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
@@ -3258,7 +3259,193 @@ def birds():
             "months_ok": sum(v > 0 for p in places for v in p["kinds"])}
 
 
-EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land]
+# ---------- how the city grew ----------
+
+GROWTH_STEPS = [1660, 1700, 1730, 1760, *range(1790, 2021, 10), 2025]
+GROWTH_CELL = 50                      # metres
+GROWTH_CODE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"      # first 29: dated by a record. Next 29: estimated
+ATLAS = {"Manhattan": 1857, "Brooklyn": 1855}
+
+
+def ohm_shape(e):
+    """An area from OpenHistoricalMap, put together from its pieces."""
+    line = lambda m: shapely.LineString([(p["lon"], p["lat"]) for p in m["geometry"] if p])
+    area = lambda parts: shapely.union_all(shapely.get_parts(shapely.polygonize(shapely.get_parts(shapely.union_all(parts)).tolist()))) if parts else shapely.Polygon()
+    if e["type"] == "way":
+        return area([line(e)])
+    parts = {True: [], False: []}
+    for m in e["members"]:
+        if m["type"] == "way" and len(m.get("geometry") or []) > 1:
+            parts[m["role"] == "inner"].append(line(m))
+    return area(parts[False]).difference(area(parts[True]))
+
+
+def growth():
+    """When each 50 metre square of the city was first built on, from four kinds of record.
+
+    1. The year in the City's building file, and in its file of buildings torn down since the 1990s.
+    2. The Landmarks Commission's researched dates, which replace the City's for about 35,000 older buildings.
+    3. Insurance atlases of 1855 to 1915 traced by the New York Public Library. They prove a block was built up, but not since when.
+    4. Where only an atlas, or one of the City's placeholder years (1899 to 1901), is known, an estimate: see `spread` below.
+    """
+    csv.field_size_limit(1 << 28)
+    shapes = [(f["properties"]["boro"], shape(f["geometry"])) for f in json.loads((OUT / "nta.json").read_text())["features"]]
+    boros = ["Manhattan", "Bronx", "Brooklyn", "Queens", "Staten Island"]
+    land = [shapely.union_all([g.buffer(0) for b, g in shapes if b == n]) for n in boros]
+    west, south, east, north = shapely.union_all(land).bounds
+    my = lambda la: np.log(np.tan(np.pi / 4 + np.radians(la) / 2))
+    dx = GROWTH_CELL / KX; dy = np.radians(dx)                            # square on the web map
+    W, H = math.ceil((east - west) / dx), math.ceil((my(north) - my(south)) / dy)
+    top = float(my(north))
+    def cells(c):
+        i, j = ((c[:, 0] - west) / dx).astype(int), ((top - my(c[:, 1])) / dy).astype(int)
+        ok = (i >= 0) & (i < W) & (j >= 0) & (j < H)
+        return np.where(ok, j * W + i, -1)
+    NONE = 9999
+    known, vague, atlas = np.full(W * H, NONE), np.full(W * H, NONE), np.full(W * H, NONE)
+
+    def mark(grid, geoms, years):
+        """Every cell a building touches gets the earliest year seen there."""
+        g = shapely.segmentize(geoms, dx / 2)
+        c, at = shapely.get_coordinates(g, return_index=True)
+        k = cells(np.vstack([c, shapely.get_coordinates(shapely.centroid(geoms))]))
+        y = np.concatenate([years[at], years[~shapely.is_empty(shapely.centroid(geoms))]])
+        np.minimum.at(grid, k[k >= 0], y[k >= 0])
+
+    researched = {r["bin"]: int(num(r["date_low"])) for r in rows("landmark_dates.csv") if 1640 <= num(r["date_low"]) <= 2025 and r["build_type"] != "Garage"}
+    used = 0
+    def take(src, year):
+        nonlocal used
+        while batch := list(islice(src, 40_000)):
+            batch = [r for r in batch if r["feature_code"] == "2100" and r["the_geom"]]
+            y = []
+            for r in batch:
+                fix = researched.get(r["bin"]); used += fix is not None
+                y.append(fix or year(r))
+            y = np.array(y)
+            g = shapely.from_wkt(np.array([r["the_geom"] for r in batch], dtype=object))
+            ph = (y >= 1899) & (y <= 1901) & np.array([r["bin"] not in researched for r in batch])
+            for grid, on in ((known, (y > 0) & ~ph), (vague, ph)):
+                if on.any():
+                    mark(grid, g[on], y[on])
+    fair = lambda r: y if 1650 <= (y := int(num(r["construction_year"]))) <= 2025 else 0
+    take(rows("buildings.csv"), fair)
+    take(rows("buildings_gone.csv"), fair)
+
+    with zipfile.ZipFile(CACHE / "atlas_buildings.zip") as z:
+        name = next(n for n in z.namelist() if n.endswith("building-inspector.csv"))
+        A = [(int(r["validSince"]), r["geometry"]) for r in csv.DictReader(io.TextIOWrapper(z.open(name), "utf-8")) if r["type"] == "st:Building" and r["geometry"]]
+    ag = shapely.make_valid(shapely.from_geojson(np.array([g for _, g in A], dtype=object)))
+    mark(atlas, ag, np.array([y for y, _ in A]))
+
+    # Cell centers, and the borough each is in.
+    any_ = np.minimum(np.minimum(known, vague), atlas)
+    idx = np.flatnonzero(any_ < NONE)
+    lon = west + (idx % W + .5) * dx
+    lat = np.degrees(2 * np.arctan(np.exp(top - (idx // W + .5) * dy)) - np.pi / 2)
+    b = locate(np.array([g.buffer(60 / KX) for g in land]), lon, lat)
+    idx, lon, lat, b = (v[b >= 0] for v in (idx, lon, lat, b))
+    K, V, T = known[idx], vague[idx], atlas[idx]
+    x, y = lon * KX, lat * KY
+    far = lambda lo, la: np.hypot(x - lo * KX, y - la * KY)
+
+    P = {int(r["year"]): [float(r[n]) for n in boros] for r in csv.DictReader((ROOT / "scripts" / "growth_population.csv").open())}
+    people = lambda yr, k: float(np.interp(yr, sorted(P), [P[t][k] for t in sorted(P)]))
+    est = np.full(len(idx), NONE)
+
+    # Before the first atlases. Manhattan: Angel and Lamson-Hall (2014) measured 290 built-up hectares in 1800, growing 4% a year to 1840 and 1.5% after,
+    # at about 200 people a hectare. Earlier areas come from that density and colonial counts. The town filled in from the Battery northward.
+    colonial = ([1660, 1698, 1723, 1737, 1756, 1771, 1790], [1500, 4937, 7248, 10664, 13046, 21863, 33131])
+    a = math.radians(29)
+    order = {0: (x - -74.0155 * KX) * math.sin(a) + (y - 40.7015 * KY) * math.cos(a),
+             # Brooklyn: outward from the Fulton ferry, and from the Grand Street ferry in Williamsburgh, which started later.
+             2: np.minimum(far(-73.9950, 40.7033), far(-73.9670, 40.7155) + 1200)}
+    grown = {0: lambda t: max(20, np.interp(t, *colonial) / 200) if t < 1800 else 290 * 1.04 ** (min(t, 1840) - 1800) * 1.015 ** max(0, t - 1840),
+             2: lambda t: max(0, people(t, 2) - 4) if t >= 1790 else 0}           # the first 4,000 or so lived on farms
+    for k, n in ((0, "Manhattan"), (2, "Brooklyn")):
+        mine = np.flatnonzero((b == k) & (T <= ATLAS[n]))
+        rank = np.argsort(np.argsort(order[k][mine])) / len(mine)
+        final = grown[k](ATLAS[n])
+        for t in reversed([t for t in GROWTH_STEPS if t < ATLAS[n]]):
+            est[mine[rank < grown[k](t) / final]] = t
+        est[mine] = np.minimum(est[mine], ATLAS[n])
+    # From the atlases to 1900: squares spread outward from the oldest dated ones, at the pace each borough's population grew.
+    from scipy.spatial import cKDTree
+    first = np.minimum(K, est)
+    for k in range(5):
+        seed = np.flatnonzero((b == k) & (first <= 1870))
+        mine = np.flatnonzero((b == k) & (first > 1900) & (np.minimum(V, T) <= 1901))
+        gap = cKDTree(np.c_[x[seed], y[seed]]).query(np.c_[x[mine], y[mine]])[0]
+        rank = np.argsort(np.argsort(gap, kind="stable")) / max(1, len(mine))
+        p0, p1 = people(1857, k), people(1900, k)
+        for t in (1900, 1890, 1880, 1870, 1860):
+            est[mine[rank < (people(t, k) - p0) / (p1 - p0)]] = t
+        est[mine] = np.minimum(est[mine], T[mine])
+    late = (T < NONE) & (T > 1857)
+    first = np.minimum(np.minimum(K, est), np.where(late, T, NONE))
+    guess = est < K
+    step = np.searchsorted(GROWTH_STEPS, first)
+    ok = step < len(GROWTH_STEPS)
+    idx, b, step, guess = idx[ok], b[ok], step[ok], guess[ok]
+    n = len(GROWTH_STEPS)
+
+    grid = np.full(W * H, -1); grid[idx] = step + n * guess
+    text = "".join("." if v < 0 else GROWTH_CODE[v] for v in grid.tolist())
+    packed_ = re.sub(r"(.)\1{3,}", lambda m: f"{m[1]}~{len(m[0])}~", text)     # runs as symbol~length~
+
+    # ---------- lines, limits, and land made from water ----------
+    year = lambda s: int(s[:4]) if s and re.match(r"\d{4}", s) else None
+    lines = defaultdict(list)
+    city = shapely.union_all(land).buffer(400 / KX)
+    shapely.prepare(city)
+    for e in load("growth_rail.json")["elements"]:
+        t = e["tags"]; name = (t.get("name") or t.get("official_name") or "").strip().replace("Canarise", "Canarsie")
+        if len(e["geometry"]) < 2 or t.get("service") or re.search(r"Yard|Lead|connector|Loop$", name):
+            continue
+        g = shapely.LineString([(p["lon"], p["lat"]) for p in e["geometry"]])
+        if city.intersects(g):
+            lines[name, year(t["start_date"]), year(t.get("end_date")) or 9999, 0 if t["railway"] == "subway" else 1].append(g)
+    rail = []
+    for (name, y0, y1, kind), gs in sorted(lines.items(), key=lambda v: (v[0][1], v[0][0])):
+        g = shapely.simplify(shapely.line_merge(shapely.union_all(gs)), 12 / KX)
+        rail.append({"type": "Feature", "properties": {"n": name or ("Transit line" if kind == 0 else "Railroad"), "y": y0, "e": y1, "k": kind}, "geometry": geo(g)})
+
+    L = {e["id"]: shapely.make_valid(ohm_shape(e)) for e in load("growth_limits.json")["elements"] if e["id"] in (2780386, 2780387)}
+    west_bronx = land[1].intersection(L[2780386]).buffer(-20 / KX).buffer(20 / KX)
+    west_bronx = max(shapely.get_parts(west_bronx), key=shapely.area)
+    pieces = [(1660, land[0]), (1874, west_bronx), (1895, land[1].difference(west_bronx.buffer(1 / KX))), (1898, shapely.union_all(land[2:]))]
+    def tidy(g):        # close the slivers between neighborhoods, and leave out ponds and islets too small to outline
+        g = shapely.make_valid(shapely.simplify(g.buffer(40 / KX, join_style=2).buffer(-40 / KX, join_style=2), 25 / KX))
+        whole = [shapely.Polygon(p.exterior, [r for r in p.interiors if shapely.Polygon(r).area * KX * KY > 5e5]) for p in getattr(g, "geoms", [g]) if p.geom_type == "Polygon" and p.area * KX * KY > 5e4]
+        return shapely.MultiPolygon(whole)
+    limits = [{"type": "Feature", "properties": {"y": y}, "geometry": geo(tidy(g))} for y, g in pieces]
+
+    today, shore = shapely.union_all(land), []
+    # OpenHistoricalMap gives all of the land west of West Street one early date. Battery Park City's fill was finished in 1976.
+    battery = shapely.Polygon([(-74.0162, 40.7045), (-74.0128, 40.7182), (-74.03, 40.7182), (-74.03, 40.7045)])
+    for e in load("growth_shore.json")["elements"]:
+        t = e["tags"]; end = year(t.get("end_date"))
+        if not end or end > 2000 or (year(t.get("start_date")) or 0) > 1700:       # leaves out reservoirs and pools that came and went
+            continue
+        g = shapely.make_valid(ohm_shape(e)).intersection(today)
+        for part, y in ((g.difference(battery), end), (g.intersection(battery), max(end, 1976))):
+            if part.area * KX * KY > 8000:
+                shore.append((y, part, t.get("name") or ""))
+    shore.sort(key=lambda v: v[0])
+    made = [{"type": "Feature", "properties": {"e": y} | ({"n": n_} if n_ else {}), "geometry": geo(shapely.simplify(g, 4 / KX))} for y, g, n_ in shore]
+
+    ev = [{"y": int(r["year"]), "name": r["name"], "text": r["text"], "ll": [float(r["lon"]), float(r["lat"])]} for r in csv.DictReader((ROOT / "scripts" / "growth_events.csv").open(encoding="utf-8"))]
+    count = [[int(((b == k) & (step == s)).sum()) for s in range(n)] for k in range(5)]
+    write("growth.json", {"steps": GROWTH_STEPS, "w": W, "h": H, "west": west, "top": top, "dx": dx, "cells": packed_, "boros": boros, "count": count,
+                          "people": [[y, *map(int, v)] for y, v in sorted(P.items())], "events": ev,
+                          "rail": {"type": "FeatureCollection", "features": rail}, "limits": {"type": "FeatureCollection", "features": limits}, "shore": {"type": "FeatureCollection", "features": made}})
+    total = np.cumsum(np.sum(count, axis=0))
+    by = {str(y): round(100 * float(total[i]) / float(total[-1]), 1) for i, y in enumerate(GROWTH_STEPS)}
+    return {"cells": len(idx), "km2": round(len(idx) * GROWTH_CELL ** 2 / 1e6), "estimated": round(100 * float(guess.mean()), 1), "share": by, "researched": used,
+            "atlas": len(A), "made_km2": round(float(shapely.union_all([g for _, g, _ in shore]).area) * KX * KY / 1e6, 1)}
+
+
+EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth]
 
 
 def tracts():
@@ -3360,7 +3547,6 @@ def neighborhoods(summary):
             props["race"] = [round(100 * v / max(1, est[i]["B03002001"]), 1) for v in race(est[i])]
         feats.append({"type": "Feature", "id": i, "properties": props, "geometry": geo(g)})
     write("nta.json", {"type": "FeatureCollection", "features": feats})
-
 
 
 def subway():

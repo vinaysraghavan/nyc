@@ -12,6 +12,7 @@ import trips from './trips.js';
 import crashes from './crashes.js';
 import bikes from './bikes.js';
 import skyline from './skyline.js';
+import growth from './growth.js';
 import age from './age.js';
 import randel from './randel.js';
 import zoning from './zoning.js';
@@ -50,4 +51,4 @@ export const topics = [
 ];
 /** Groups of maps from one source. Each is a single card on the home page with a page of its own. */
 export const collections = [streetsPlan];
-export const layers = [neighborhoods, people, enclaves, affordable, housing, streetTrees, parks, birds, waterfront, land, pollution, evacuation, pulse, trips, busSpeed, crashes, bikes, streets, bridges, skyline, age, randel, zoning, lead, venues, restaurants, inspections, museums, art, libraries, complaints, restrooms, schoolFinder, groceries, utilities, safety, represent, votes, ...planMaps];
+export const layers = [neighborhoods, people, enclaves, affordable, housing, streetTrees, parks, birds, waterfront, land, pollution, evacuation, pulse, trips, busSpeed, crashes, bikes, streets, bridges, skyline, growth, age, randel, zoning, lead, venues, restaurants, inspections, museums, art, libraries, complaints, restrooms, schoolFinder, groceries, utilities, safety, represent, votes, ...planMaps];
