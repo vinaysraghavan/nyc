@@ -10,6 +10,7 @@ import requests
 
 YEAR_START, YEAR_END = "2025-12-01", "2026-12-01"   # crashes, 311: twelve full months
 RIDE_START, RIDE_END = "2026-10-01", "2026-11-01"   # subway hourly counts: one month
+JOBS_YEAR, RATS_FROM = 2024, "2023-12-01"            # commuting, and rat inspections: three twelve-month periods
 OD_DATASET, OD_MONTH, OD_DAY = "28vm-gjqr", 10, "Wednesday"
 
 # Census Reporter asks clients to identify themselves; keep this free of personal details.
@@ -620,6 +621,15 @@ def main():
     get("growth_rail.json", ohm, data=f'[out:json][timeout:90];(way{lines_}(40.49,-74.06,40.92,-73.70);way{lines_}(40.49,-74.26,40.65,-74.05););out tags geom;')
     get("growth_limits.json", ohm, data="[out:json][timeout:90];relation(id:2780387,2780386);out geom;")
     get("growth_shore.json", ohm, data=f'[out:json][timeout:90];(way["natural"="water"]["end_date"]{box};relation["natural"="water"]["start_date"]["end_date"]{box};);out geom;')
+    # Where rain floods: four scenarios modeled by the City.
+    get("stormwater.zip", "https://data.cityofnewyork.us/api/views/9i7c-xyvv/files/6ce7b252-a38c-47ae-a823-680f443227e5?download=true")
+    # Jobs by the block they are in, and how many people from each home block work in each. The "aux" files hold people who cross a state line.
+    for name in ("ny/wac/ny_wac_S000_JT00", "ny/od/ny_od_main_JT00", "ny/od/ny_od_aux_JT00", "nj/od/nj_od_aux_JT00"):
+        get(f"jobs_{name.split('/')[-1]}.csv.gz", f"https://lehd.ces.census.gov/data/lodes/LODES8/{name}_{JOBS_YEAR}.csv.gz")
+    get("census_blocks.csv", NYC + "wmsu-5muw.csv", limit=50000, select="geoid,the_geom")
+    # Rat inspections. Only first visits count toward rates: later ones go back to places that already failed.
+    get("rats.csv", NYC + "p937-wjvj.csv", limit=2000000, select="inspection_date,inspection_type,result,bbl,house_number,street_name,borough,latitude,longitude,nta",
+        where=f"inspection_date>='{RATS_FROM}' and latitude>40", order="job_id,inspection_date")
     (CACHE / "periods.json").write_text(json.dumps(dict(
         year=[YEAR_START, YEAR_END], ride=[RIDE_START, RIDE_END], od=[OD_MONTH, OD_DAY, "2026"])))
 

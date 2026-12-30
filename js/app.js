@@ -1,4 +1,4 @@
-import { collections, layers, topics } from './layers/index.js';
+import { collections, layers, topics, findMaps } from './layers/index.js';
 import { icon as drawing } from './core/icons.js';
 import { h, contains, parseHash, toHash, toCSV, fmt } from './core/util.js';
 import { data } from './core/data.js';
@@ -130,7 +130,7 @@ async function renderPage(c, mine) {
 }
 const FIND = $('find').placeholder;
 function renderIndex() {
-  $('find').placeholder = FIND;
+  $('find').placeholder = 'Find a map, address, or neighborhood';
   document.title = 'Legible City: an interactive atlas of New York';
   $('timebar').hidden = true;
   renderSign([h('h1', {}, 'Legible City'), h('p', {}, 'New York, explained in maps you can question.')]);
@@ -326,7 +326,7 @@ function bindPointer() {
 function bindSearch() {
   const input = $('find'), list = $('find-list'); let items = [], at = -1, timer, ask = 0;
   const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); at = -1; };
-  const choose = i => { const d = items[i]; if (!d) return; input.value = d.name; close(); input.blur(); d.set ? set(d.set) : setPlace(d.ll, d.name, true); };
+  const choose = i => { const d = items[i]; if (!d) return; input.value = d.name; close(); input.blur(); if (d.map) { input.value = ''; activate(d.map); return; } d.set ? set(d.set) : setPlace(d.ll, d.name, true); };
   const draw = note => {
     list.replaceChildren(...(items.length ? items.map((d, i) => h('li', { role: 'option', id: `f${i}`, 'aria-selected': String(i === at), onpointerdown: e => { e.preventDefault(); choose(i); } }, d.name, h('small', {}, d.sub))) : [h('li', { class: 'none' }, note)]));
     list.hidden = false; input.setAttribute('aria-expanded', 'true');
@@ -335,15 +335,16 @@ function bindSearch() {
   input.addEventListener('input', () => {
     clearTimeout(timer); const q = input.value.trim(), mine = ++ask;
     if (q.length < 2) return close();
-    const local = [...(ctx?.def.find?.(loaded, q) || []), ...ntas.features.filter(f => f.properties.name.toLowerCase().includes(q.toLowerCase())).slice(0, 4).map(f => ({ name: f.properties.name, sub: `Neighborhood in ${f.properties.boro}`, ll: [f.properties.x, f.properties.y] }))];
+    const about = findMaps(q).filter(l => l !== current).map(l => ({ name: l.question, sub: 'Map', map: l.id }));
+    const local = [...(ctx?.def.find?.(loaded, q) || []), ...about, ...ntas.features.filter(f => f.properties.name.toLowerCase().includes(q.toLowerCase())).slice(0, 4).map(f => ({ name: f.properties.name, sub: `Neighborhood in ${f.properties.boro}`, ll: [f.properties.x, f.properties.y] }))];
     items = local; at = -1; draw('Searching…');
     timer = setTimeout(async () => {
-      let note = 'No match. Try a street address with the borough.';
+      let note = 'No match. Try a street address with the borough, or a topic such as “rent.”';
       try {
         const r = await fetch(`https://geosearch.planninglabs.nyc/v2/autocomplete?size=5&text=${encodeURIComponent(q)}`).then(r => r.json());
         if (mine !== ask) return;
         items = [...local, ...r.features.map(f => ({ name: f.properties.name, sub: [f.properties.borough, f.properties.postalcode].filter(Boolean).join(' '), ll: f.geometry.coordinates }))];
-      } catch { note = 'Address search is unavailable right now. Neighborhood names still work.'; }
+      } catch { note = 'Address search is unavailable right now. Map topics and neighborhood names still work.'; }
       if (mine === ask) draw(note);
     }, 220);
   });

@@ -22,13 +22,13 @@ const walk = (x, f) => { f(x); if (Array.isArray(x)) x.forEach(y => walk(y, f));
 
 const nta = json('nta'), summary = json('summary');
 const places = [[-73.9442, 40.6782], [-73.9857, 40.7484], [-74.15, 40.58], [-73.9654, 40.7829]].map(ll => ({ ll, label: null, nta: nta.features.find(f => contains(f.geometry, ll)) || null }));
-for (const theme of ['light', 'dark']) for (const l of layers.filter(l => collections.some(c => c.id === l.topic) || ['people', 'growth', 'enclaves', 'street-trees', 'lead', 'housing', 'bus-speed', 'restrooms', 'school-finder', 'groceries', 'libraries', 'streets', 'represent', 'votes', 'safety', 'pollution', 'museums', 'parks', 'randel', 'utilities', 'art', 'venues', 'restaurants', 'inspections', 'land', 'waterfront', 'bridges', 'affordable', 'birds'].includes(l.id))) {
+for (const theme of ['light', 'dark']) for (const l of layers.filter(l => collections.some(c => c.id === l.topic) || ['people', 'growth', 'enclaves', 'street-trees', 'lead', 'housing', 'bus-speed', 'restrooms', 'school-finder', 'groceries', 'libraries', 'streets', 'represent', 'votes', 'safety', 'pollution', 'museums', 'parks', 'randel', 'utilities', 'art', 'venues', 'restaurants', 'inspections', 'land', 'waterfront', 'bridges', 'affordable', 'birds', 'flooding', 'jobs', 'rats'].includes(l.id))) {
   const id = `${theme} ${l.id}`, sources = {}, drawn = {}, images = new Set(), hovers = [];
   // As in MapLibre: zoom may appear once, and only as the input of a top-level interpolate or step.
   const zooms = v => Array.isArray(v) ? (v.length === 1 && v[0] === 'zoom' ? 1 : v.reduce((n, x) => n + zooms(x), 0)) : 0;
   const zoomOk = (i, k, v) => { const n = zooms(v); if (n && !(n === 1 && ((v[0] === 'interpolate' && v[2]?.[0] === 'zoom') || (v[0] === 'step' && v[1]?.[0] === 'zoom')))) throw new Error(`${i} ${k}: zoom must be at the top of the expression`); };
   const map = { setPaintProperty: (i, k, v) => { if (!drawn[i]) throw new Error(`no layer ${i}`); zoomOk(i, k, v); walk(v, x => { if (x === undefined || Number.isNaN(x)) throw new Error(`bad ${i} ${k}`); }); drawn[i].paint[k] = v; },
-    setLayoutProperty: (i, k, v) => { if (!drawn[i]) throw new Error(`no layer ${i}`); (drawn[i].layout ??= {})[k] = v; }, setFilter: i => { if (!drawn[i]) throw new Error(`no layer ${i}`); }, once() {}, setTerrain() {}, easeTo() {}, getSource: i => sources[i] && { setData: d => { sources[i].data = d; } }, getLayer: i => drawn[i], hasImage: i => images.has(i), addImage: i => images.add(i), getZoom: () => 11,
+    setLayoutProperty: (i, k, v) => { if (!drawn[i]) throw new Error(`no layer ${i}`); (drawn[i].layout ??= {})[k] = v; }, setFilter: i => { if (!drawn[i]) throw new Error(`no layer ${i}`); }, once() {}, setTerrain() {}, easeTo() {}, getSource: i => sources[i] && { setData: d => { sources[i].data = d; } }, getLayer: i => drawn[i], hasImage: i => images.has(i), addImage: i => images.add(i), getZoom: () => 11, getCenter: () => ({ toArray: () => [-73.98, 40.74] }),
     getContainer: () => new El('div'), project: ([x, y]) => ({ x: (x + 74) * 4000, y: (41 - y) * 5000 }), getBounds: () => ({ getWest: () => -74.05, getEast: () => -73.9, getNorth: () => 40.83, getSouth: () => 40.7 }) };
   const ctx = { map, theme, summary, ntas: nta, alive: true, place: null, state: Object.fromEntries((l.controls || []).map(c => [c.id, c.default])), data: async f => json(f), set() {}, refresh() {}, flyTo() {}, flyToAll() {}, on() {}, onDispose() {}, hideStreetNames() {}, hideBasemapBuildings() {}, stripes: c => { images.add(c); return c; }, tiles: i => { sources[i] = { data: { type: 'FeatureCollection', features: [] } }; }, heights(i) { this.tiles(i); this.tiles(`${i}-3d`); }, heightAt: async () => 50, sizeLegendFollowsZoom() {},
     source: (i, s) => { sources[i] = s; }, geojson: (i, d) => { if (!d?.type) throw new Error(`source ${i} is not GeoJSON`); sources[i] = { data: d }; },
@@ -55,8 +55,10 @@ for (const theme of ['light', 'dark']) for (const l of layers.filter(l => collec
     }
     for (const x of Object.values(drawn)) walk(x.paint, v => { if (typeof v === 'string' && v[0] === '#') t(`${id} color`, /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v), v); });
     if (l.table) { const b = l.table(ctx, d, ctx.state); t(`${id} table is full`, b.rows.length && b.rows.every(r => b.columns.every(c => c.blank || r[c.key] != null && r[c.key] !== '')), JSON.stringify(b.rows.find(r => b.columns.some(c => r[c.key] == null || r[c.key] === '')))); }
+    // The search box calls find with whatever has been typed so far.
+    for (const q of ['a', 'park', 'East 9', '\'(', 'zoning']) { const r = l.find?.(d, q) || []; t(`${id} finds “${q}”`, Array.isArray(r) && r.every(x => x.name && (x.set || x.ll)), JSON.stringify(r).slice(0, 200)); }
     const g = l.guess?.(d, summary); if (g) t(`${id} quiz answer is on the scale`, g.options ? g.options[g.answer] : g.answer >= g.min && g.answer <= g.max && (g.answer - g.min) % g.step === 0, g.answer);
-    t(`${id} finding`, !bad.test(l.finding(d, summary))); t(`${id} sources`, l.sources(summary).every(s => s.name && /^https:/.test(s.url)));
+    t(`${id} finding`, !bad.test(l.finding(d, summary))); t(`${id} sources`, l.sources(summary).every(s => s.name && /^https:/.test(s.url) && !bad.test(`${s.name} ${s.when ?? ""}`)));
     const urls = Object.values(drawn).filter(x => x.paint['fill-pattern']).map(x => x.paint['fill-pattern']); t(`${id} patterns`, urls.every(u => u === 'hatch' || images.has(u)), urls);
   } catch (e) { t(`${id} runs`, false, e.stack || e); }
 }

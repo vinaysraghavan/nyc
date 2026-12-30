@@ -1,4 +1,4 @@
-import { contains, fmt, h, metres } from '../core/util.js';
+import { contains, fmt, h } from '../core/util.js';
 import { keys } from '../core/legend.js';
 import { bars, columns } from '../core/charts.js';
 

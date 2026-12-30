@@ -29,6 +29,9 @@
     .venv/bin/python scripts/build.py crossings  # only bridges and tunnels
     .venv/bin/python scripts/build.py affordable # only public and affordable housing
     .venv/bin/python scripts/build.py growth     # only the timelapse of the city's growth
+    .venv/bin/python scripts/build.py flooding   # only where rain floods
+    .venv/bin/python scripts/build.py jobs       # only where people work
+    .venv/bin/python scripts/build.py rats       # only rat inspections
 
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
@@ -43,7 +46,7 @@ import numpy as np
 import shapely
 from shapely.geometry import shape, mapping
 
-from fetch import DEM_STEP, ELECTIONS
+from fetch import DEM_STEP, ELECTIONS, JOBS_YEAR, RATS_FROM, YEAR_END
 from tiles import TileWriter, write_dots, write_points
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -3473,7 +3476,248 @@ def growth():
             "atlas": len(A), "made_km2": round(float(shapely.union_all([g for _, g, _ in shore]).area) * KX * KY / 1e6, 1)}
 
 
-EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth]
+# ---------- where rain floods ----------
+# The City's model at two strengths: about 2 inches in an hour with today's sea level, and nearly 4 with the sea of 2080.
+# Depth classes: 1 is 4 inches to a foot, 2 is a foot or more, and 3 is not rain at all but land the ordinary high tide would reach by 2080.
+# The folder also holds a smaller storm, but in a compressed format that open tools can't read.
+STORMS = [("Moderate Flood (2.13 inches per hr) with Current", 2), ("Extreme Flood", 3)]      # file name, and how many depth classes
+FLOOD_ZOOMS = {8: (10, 1000), 13: (2.5, 60)}         # tile zoom: how much to simplify, in metres, and the smallest patch to keep, in m2
+FLOOD_BOX, FLOOD_PX = (-74.26, 40.49, -73.69, 40.92), 5          # the grid used for measuring, in metres
+FLOOD_CELL = 5                                       # pixels to a square of the lookup grid, so 25 metres
+FLOOD_CODE = "ABCDEFGHIJKLMNOP"
+
+
+def flooding():
+    """Tiles of each storm's flooding by depth, a coarse grid for lookups, and the share of each neighborhood's street length that floods."""
+    import pyogrio, pyproj
+    from PIL import Image, ImageDraw
+    if not (CACHE / "stormwater").exists():
+        zipfile.ZipFile(CACHE / "stormwater.zip").extractall(CACHE / "stormwater")
+    to = pyproj.Transformer.from_crs(2263, 4326, always_xy=True)
+    x0, y0, x1, y1 = FLOOD_BOX
+    W, H = (int((x1 - x0) * KX / FLOOD_PX) // FLOOD_CELL * FLOOD_CELL, int((y1 - y0) * KY / FLOOD_PX) // FLOOD_CELL * FLOOD_CELL)
+    grids, tiles, km2 = [], [], []
+    for si, (name, classes) in enumerate(STORMS):
+        gdb = next(p for p in (CACHE / "stormwater").rglob("*.gdb") if name in p.parent.name)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            _, _, wkb, (kind,) = pyogrio.raw.read(gdb, columns=["Flooding_Category"])
+        g = shapely.force_2d(shapely.from_wkb(wkb))
+        g = shapely.transform(g, lambda c: np.column_stack(to.transform(c[:, 0], c[:, 1])))
+        grid, have, areas = np.zeros((H, W), np.uint8), {}, []
+        parts = {}
+        for k in range(1, classes + 1):
+            p = shapely.get_parts(g[[int(v) == k for v in kind]])
+            a = metric_area(p)
+            parts[k] = p, a
+            areas.append(round(float(a.sum()) / 1e6, 1))
+            im = Image.new("1", (W, H)); d = ImageDraw.Draw(im)
+            px = lambda c: list(map(tuple, ((c - [x0, y1]) * [KX / FLOOD_PX, -KY / FLOOD_PX]).tolist()))
+            for q in p[np.argsort(-a)]:                      # largest first, so a patch inside another's hole is drawn after the hole
+                d.polygon(px(shapely.get_coordinates(q.exterior)), fill=1)
+                for r in q.interiors:
+                    d.polygon(px(shapely.get_coordinates(r)), fill=0)
+            grid = np.where(np.asarray(im) & ((grid == 0) | (k == 2)), k, grid).astype(np.uint8)      # deep rain, then shallow rain, then tide
+        km2.append(areas)
+        for z, (tol, least) in FLOOD_ZOOMS.items():
+            tw = TileWriter(OUT / f"flooding-{si}", "flooding", z)
+            for k, (p, a) in parts.items():
+                p = shapely.make_valid(shapely.simplify(p[a >= least], tol / KX))
+                p = shapely.get_parts(p); p = p[shapely.get_type_id(p) == 3]
+                lo, hi = shapely.total_bounds(p)[:2], shapely.total_bounds(p)[2:]
+                n, tree = 2 ** z, shapely.STRtree(p)
+                tx = lambda lon: int((lon + 180) / 360 * n)
+                ty = lambda lat: int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n)
+                north = lambda t: math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * t / n))))
+                for i in range(tx(lo[0]), tx(hi[0]) + 1):              # cut at tile edges, since some patches run the length of a creek
+                    for j in range(ty(hi[1]), ty(lo[1]) + 1):
+                        e = 1e-7
+                        box = (i / n * 360 - 180 + e, north(j + 1) + e, (i + 1) / n * 360 - 180 - e, north(j) - e)
+                        near = p[tree.query(shapely.box(*box))]
+                        cut = shapely.get_parts(shapely.clip_by_rect(near, *box)); cut = cut[(shapely.get_type_id(cut) == 3) & ~shapely.is_empty(cut)]
+                        if len(cut):
+                            tw.add([shapely.multipolygons(cut)], [{"d": k}])
+            have[z], size = tw.finish()
+            print(f"  storm {si} z{z}: {len(have[z])} tiles, {size / 1e6:.1f} MB")
+        grids.append(grid); tiles.append(have)
+
+    # The worst class in each 25-metre square, for both storms, as one letter. Rain counts ahead of tide.
+    rank, back = np.array([0, 2, 3, 1], np.uint8), np.array([0, 3, 1, 2])
+    deep = [back[rank[g].reshape(H // FLOOD_CELL, FLOOD_CELL, W // FLOOD_CELL, FLOOD_CELL).max((1, 3))] for g in grids]
+    text = "".join(FLOOD_CODE[v] if v else "." for v in (deep[0] + 4 * deep[1]).ravel().tolist())
+    text = re.sub(r"(.)\1{3,}", lambda m: f"{m[1]}~{len(m[0])}~", text)
+
+    # Every street, looked at each 5 metres along its middle.
+    st = shapely.line_merge(np.array([shape(f["geometry"]) for f in load("streets.geojson")["features"]]))
+    metres = shapely.transform(st, lambda c: c * [KX, KY])
+    size = shapely.length(metres); steps = np.maximum(1, np.round(size / 5).astype(int))
+    at = shapely.get_coordinates(shapely.line_interpolate_point(metres[np.repeat(np.arange(len(st)), steps)], np.concatenate([(np.arange(n) + .5) * s / n for s, n in zip(size, steps)]))) / [KX, KY]
+    c, r = ((at[:, 0] - x0) * KX / FLOOD_PX).astype(int).clip(0, W - 1), ((y1 - at[:, 1]) * KY / FLOOD_PX).astype(int).clip(0, H - 1)
+    nta = json.loads((OUT / "nta.json").read_text())["features"]
+    hood = locate(shapely.make_valid(np.array([shape(f["geometry"]) for f in nta])), at[:, 0], at[:, 1])
+    pct = lambda v: round(100 * float(v.mean()), 1)
+    wet = [g[r, c] for g in grids]
+    shares = lambda on: [pct((wet[0][on] == 1) | (wet[0][on] == 2)), pct(wet[0][on] == 2), pct((wet[1][on] == 1) | (wet[1][on] == 2)), pct(wet[1][on] == 2), pct(wet[1][on] == 3)]
+    by = {f["properties"]["nta"]: shares(hood == i) for i, f in enumerate(nta) if (hood == i).sum() >= 600}       # at least 3 km of street
+    write("flooding.json", {"west": x0, "north": y1, "dx": FLOOD_PX * FLOOD_CELL / KX, "dy": FLOOD_PX * FLOOD_CELL / KY, "w": W // FLOOD_CELL, "h": H // FLOOD_CELL, "cells": text,
+                            "by_nta": by, "tiles": tiles})      # by_nta: % of street length under rain water, and under a foot or more, for each storm, then % reached by the 2080 tide
+    return {"km2": km2, "streets": shares(np.ones(len(at), bool)), "street_km": round(len(at) * 5 / 1000)}
+
+
+# ---------- where people work ----------
+JOB_DOTS = {8: 100, 12: 20}                          # tile zoom: jobs per dot
+JOB_KINDS = [("Offices, finance, and media", (9, 10, 11, 12, 13, 14)), ("Health care and social services", (16,)), ("Shops, food, hotels, and arts", (7, 17, 18)),
+             ("Schools and government", (15, 20)), ("Building, making, and moving things", (1, 2, 3, 4, 5, 6, 8)), ("Other services", (19,))]
+BOROS_LIST = ["Manhattan", "Bronx", "Brooklyn", "Queens", "Staten Island"]
+OUTSIDE = ["New Jersey", "Long Island", "Westchester and upstate New York", "Connecticut", "Other states"]
+
+
+def jobs():
+    """One dot for every few jobs, inside a building on the right block, and how many people go from each neighborhood to each other one."""
+    import gzip
+    csv.field_size_limit(1 << 28)
+    table = lambda name: csv.DictReader(gzip.open(CACHE / f"jobs_{name}.csv.gz", "rt"))
+    B = list(rows("census_blocks.csv")); ids = {b["geoid"]: i for i, b in enumerate(B)}
+    shapes = shapely.make_valid(shapely.from_wkt(np.array([b["the_geom"] for b in B], dtype=object)))
+    nta = json.loads((OUT / "nta.json").read_text())["features"]
+    spot = shapely.get_coordinates(shapely.point_on_surface(shapes))
+    tract = {f["properties"]["geoid"]: f["properties"]["nta2020"] for f in load("tracts.geojson")["features"]}
+    code = {f["properties"]["nta"]: i for i, f in enumerate(nta)}
+    hood = {g: code.get(tract.get(g[:11]), -1) for g in ids}
+
+    # ---- dots ----
+    rng = np.random.default_rng(2024)
+    n_kind, block, kind, missing = np.zeros(len(JOB_KINDS), int), [], [], 0
+    five = tuple("36" + c for c in ("005", "047", "061", "081", "085"))
+    per_hood = np.zeros((len(nta), len(JOB_KINDS)), int)
+    for r in table("ny_wac_S000_JT00"):
+        if not r["w_geocode"].startswith(five):
+            continue
+        n = [sum(int(r[f"CNS{i:02}"]) for i in which) for _, which in JOB_KINDS]
+        n_kind += n
+        b = ids.get(r["w_geocode"])
+        if b is None:
+            missing += sum(n); continue
+        per_hood[hood[r["w_geocode"]]] += n
+        for k, v in enumerate(n):
+            block += [b] * v; kind += [k] * v
+    block, kind = np.array(block), np.array(kind)
+    order = np.lexsort((kind, block)); step = min(JOB_DOTS.values())
+    keep = order[rng.integers(step)::step]                       # every twentieth job, in order of block and kind, so both stay in proportion
+    block, kind = block[keep], kind[keep]
+
+    tree, on_block, n = shapely.STRtree(shapes), defaultdict(list), 0
+    for g, _, high in building_batches():
+        c = shapely.get_coordinates(shapely.centroid(g))
+        pt, poly = tree.query(shapely.points(c), predicate="within")
+        vol = metric_area(g) * high
+        for i, b in zip(pt.tolist(), poly.tolist()):
+            on_block[b].append((n + i, float(vol[i])))
+        n += len(g)
+    xy, want = spot[block].copy(), defaultdict(list)
+    for mine in np.split(np.arange(len(block)), np.flatnonzero(np.diff(block)) + 1):
+        if here := on_block.get(int(block[mine[0]])):
+            w = np.array([v for _, v in here]); big = w >= .05 * w.max()       # a job is likelier in the block's larger buildings
+            for d, b in zip(mine.tolist(), rng.choice(np.array([i for i, _ in here])[big], len(mine), p=w[big] / w[big].sum()).tolist()):
+                want[b].append(d)
+        else:                                                                 # a park or a rail yard: near the middle of the block
+            xy[mine] += rng.normal(0, 12, (len(mine), 2)) / [KX, KY]
+    n = 0
+    for g, *_ in building_batches():
+        for k in range(len(g)):
+            if ds := want.get(n + k):
+                x0, y0, x1, y1 = g[k].bounds
+                got = np.empty((0, 2))
+                while len(got) < len(ds):
+                    p = rng.uniform((x0, y0), (x1, y1), (4 * len(ds) + 8, 2))
+                    got = np.vstack([got, p[shapely.contains_xy(g[k], p[:, 0], p[:, 1])]])
+                xy[ds] = got[:len(ds)]
+        n += len(g)
+    tiles, size = {}, 0
+    shutil.rmtree(OUT / "jobs", ignore_errors=True)
+    for z, per in JOB_DOTS.items():
+        tiles[z], b = write_dots(OUT / "jobs", "jobs", xy[::per // step, 0], xy[::per // step, 1], kind[::per // step], z, rng)
+        size += b
+    print(f"jobs/            {size / 1e6:6.2f} MB in {sum(map(len, tiles.values()))} tiles")
+
+    # ---- who goes where ----
+    N = len(nta)
+    od = np.zeros((N, N), int); away, into = np.zeros((N, len(OUTSIDE)), int), np.zeros((N, len(OUTSIDE)), int)
+    lost = 0
+    region = lambda g: 0 if g[:2] == "34" else 1 if g[:5] in ("36059", "36103") else 2 if g[:2] == "36" else 3 if g[:2] == "09" else 4
+    for name in ("ny_od_main_JT00", "ny_od_aux_JT00", "nj_od_aux_JT00"):
+        for r in table(name):
+            w, h, v = r["w_geocode"], r["h_geocode"], int(r["S000"])
+            cw, ch = w.startswith(five), h.startswith(five)
+            if not (cw or ch):
+                continue
+            a, b = hood.get(h, -1) if ch else None, hood.get(w, -1) if cw else None
+            if a == -1 or b == -1:
+                lost += v
+            elif cw and ch:
+                od[a, b] += v
+            elif ch:
+                away[a, region(w)] += v
+            else:
+                into[b, region(h)] += v
+    ok = [i for i, f in enumerate(nta) if f["properties"]["ok"] or od[i].sum() + od[:, i].sum() > 2000]
+    write("jobs.json", {"kinds": [k for k, _ in JOB_KINDS], "per": JOB_DOTS, "outside": OUTSIDE, "hoods": [nta[i]["properties"]["nta"] for i in ok],
+                        "od": od[np.ix_(ok, ok)].tolist(), "away": away[ok].tolist(), "into": into[ok].tolist(), "by_kind": per_hood[ok].tolist(), "tiles": tiles})
+    boro = np.array([f["properties"]["boro"] for f in nta])
+    held = per_hood.sum(1); residents = od.sum(1) + away.sum(1)
+    total = int(n_kind.sum())
+    return {"year": JOBS_YEAR, "n": total, "kinds": n_kind.tolist(), "unplaced": missing, "boro": {b: int(held[boro == b].sum()) for b in BOROS_LIST}, "workers": {b: int(residents[boro == b].sum()) for b in BOROS_LIST},
+            "from_outside": round(100 * float(into.sum() / (into.sum() + od.sum())), 1), "same_hood": round(100 * float(np.trace(od) / residents.sum()), 1), "away": round(100 * float(away.sum() / residents.sum()), 1)}
+
+
+# ---------- rats ----------
+RATS_ZOOM, RATS_LEAST = 12, 20                     # tile zoom, and the fewest inspections that make a fair rate
+
+
+def rats():
+    """First-visit rat inspections: how often each area fails, month by month, and the latest result at every lot."""
+    today = dt.date.fromisoformat(YEAR_END)
+    start = dt.date.fromisoformat(RATS_FROM)
+    months = (today.year - start.year) * 12 + today.month - start.month
+    seen, by_month, last = set(), [[0, 0] for _ in range(months)], {}
+    cells, hoods, nta = defaultdict(lambda: [0, 0]), defaultdict(lambda: [0, 0, 0]), json.loads((OUT / "nta.json").read_text())["features"]
+    R = []
+    for r in rows("rats.csv"):
+        d = r["inspection_date"][:10]
+        if not RATS_FROM <= d < YEAR_END or r["inspection_type"] != "Initial":       # a few dates are typing errors, years ahead
+            continue
+        key = (r["bbl"], d)
+        if key in seen:                                       # the same visit, listed once per complaint
+            continue
+        seen.add(key)
+        R.append((d, r["bbl"], 1 if "Rat Activity" in r["result"] else 2 if r["result"].startswith("Failed") else 0, float(r["longitude"]), float(r["latitude"])))
+    at = locate(shapely.make_valid(np.array([shape(f["geometry"]) for f in nta])), np.array([r[3] for r in R]), np.array([r[4] for r in R]))
+    year_ago = f"{today.year - 1}{YEAR_END[4:]}"
+    n = [0, 0, 0]
+    for (d, bbl, res, lon, lat), i in zip(R, at.tolist()):
+        m = (int(d[:4]) - start.year) * 12 + int(d[5:7]) - start.month
+        by_month[m][0] += 1; by_month[m][1] += res == 1
+        c = cells[h3.latlng_to_cell(lat, lon, 9)]; c[0] += 1; c[1] += res == 1
+        if d >= year_ago:
+            n[res] += 1
+            if i >= 0:
+                hoods[nta[i]["properties"]["nta"]][res] += 1
+        if bbl not in last or d > last[bbl][0]:
+            last[bbl] = (d, res, lon, lat, m)
+    feats = []
+    for h, (a, b) in cells.items():
+        if a >= RATS_LEAST:
+            ring = [[round(y, 5), round(x, 5)] for x, y in h3.cell_to_boundary(h)]
+            feats.append({"type": "Feature", "id": len(feats), "properties": {"n": a, "r": b}, "geometry": {"type": "Polygon", "coordinates": [ring + ring[:1]]}})
+    L = list(last.values())
+    lon, lat = np.array([v[2] for v in L]), np.array([v[3] for v in L])
+    have, size = write_points(OUT / "rats", "rats", lon, lat, {"r": np.array([v[1] for v in L]), "m": np.array([v[4] for v in L])}, RATS_ZOOM, np.random.default_rng(9))
+    print(f"rats/            {size / 1e6:6.2f} MB in {len(have)} tiles")
+    write("rats.json", {"hex": {"type": "FeatureCollection", "features": feats}, "from": RATS_FROM, "to": YEAR_END, "months": by_month, "by_nta": hoods, "zoom": RATS_ZOOM, "tiles": have})
+    return {"n": len(R), "year": n, "pct": round(100 * n[1] / sum(n), 1), "lots": len(L)}
+
+
+EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth, flooding, jobs, rats]
 
 
 def tracts():

@@ -643,6 +643,59 @@ class DataTest(unittest.TestCase):
         self.assertEqual([f["properties"]["y"] for f in d["limits"]["features"]], [1660, 1874, 1895, 1898])
         self.assertIn("Collect Pond", {f["properties"].get("n") for f in d["shore"]["features"]})
 
+    def test_flooding(self):
+        d, s = load("flooding"), self.s["flooding"]
+        text = re.sub(r"(.)~(\d+)~", lambda m: m[1] * int(m[2]), d["cells"])
+        self.assertEqual(len(text), d["w"] * d["h"])
+        self.assertTrue(set(text) <= set(".ABCDEFGHIJKLMNOP"))
+        self.assertFalse(any((ord(c) - 65) % 4 == 3 for c in set(text) - {"."}), "today's sea does not flood")
+        any_now, deep_now, any_later, deep_later, tide = s["streets"]
+        self.assertTrue(deep_now < any_now < any_later and deep_now < deep_later < any_later and 0 < tide < 10, s)
+        self.assertTrue(all(len(v) == 5 and v[1] <= v[0] and v[3] <= v[2] and max(v) <= 100 for v in d["by_nta"].values()))
+        at = lambda lon, lat: text[int((d["north"] - lat) / d["dy"]) * d["w"] + int((lon - d["west"]) / d["dx"])]
+        self.assertEqual(at(-73.829, 40.653), "M", "Hamilton Beach: tide by 2080")
+        self.assertEqual(at(-74.01, 40.62), ".")
+        n = {f["properties"]["name"]: f["properties"]["nta"] for f in load("nta")["features"]}
+        self.assertTrue(20 < d["by_nta"][n["South Williamsburg"]][0] < 25, "the map says nearly a quarter")
+        self.assertTrue(all(45 < d["by_nta"][n[k]][2] < 60 for k in ("Midwood", "Gravesend (South)", "Gravesend (West)")), "the map says about half")
+        self.assertTrue(all(d["by_nta"][n[k]][4] > 50 for k in ("Breezy Point-Belle Harbor-Rockaway Park-Broad Channel", "Rockaway Beach-Arverne-Edgemere")))
+        for i, sets in enumerate(d["tiles"]):
+            self.assertTrue(all((DATA / f"flooding-{i}" / z / f"{t}.pbf.gz").exists() for z, have in sets.items() for t in have))
+
+    def test_jobs(self):
+        d, s = load("jobs"), self.s["jobs"]
+        N, name = len(d["hoods"]), {f["properties"]["nta"]: f["properties"]["name"] for f in load("nta")["features"]}
+        self.assertTrue(len(d["od"]) == len(d["away"]) == len(d["into"]) == len(d["by_kind"]) == N and all(len(r) == N for r in d["od"]))
+        self.assertEqual(sum(s["kinds"]), s["n"])
+        self.assertEqual(len(d["kinds"]), len(s["kinds"]))
+        held = [sum(r) for r in d["by_kind"]]
+        self.assertGreater(sum(held) / s["n"], .995)
+        # people counted by where they live and by where they work must agree, neighborhood by neighborhood
+        for i in range(N):
+            self.assertLessEqual(abs(held[i] - sum(r[i] for r in d["od"]) - sum(d["into"][i])), max(50, .02 * held[i]), name[d["hoods"][i]])
+        at = {name[h]: i for i, h in enumerate(d["hoods"])}
+        mid, bp = at["Midtown-Times Square"], at["Borough Park"]
+        self.assertEqual((max(held), round(held[mid], -3)), (held[mid], 658000))
+        self.assertTrue(.37 < sum(d["into"][mid]) / held[mid] < .43, "the map says four in ten")
+        self.assertTrue(.28 < d["od"][bp][bp] / (sum(d["od"][bp]) + sum(d["away"][bp])) < .33, "the map says three in ten")
+        self.assertTrue(all((DATA / "jobs" / z / f"{t}.pbf.gz").exists() for z, have in d["tiles"].items() for t in have))
+
+    def test_rats(self):
+        d, s = load("rats"), self.s["rats"]
+        self.assertEqual(len(d["months"]), 36)
+        self.assertEqual(sum(m[0] for m in d["months"]), s["n"])
+        self.assertEqual(sum(m[0] for m in d["months"][24:]), sum(s["year"]))
+        self.assertAlmostEqual(100 * s["year"][1] / sum(s["year"]), s["pct"], delta=.06)
+        self.assertTrue(all(f["properties"]["n"] >= 20 and f["properties"]["r"] <= f["properties"]["n"] for f in d["hex"]["features"]))
+        self.assertLessEqual(sum(f["properties"]["n"] for f in d["hex"]["features"]), s["n"])
+        self.assertTrue(all((DATA / "rats" / str(d["zoom"]) / f"{t}.pbf.gz").exists() for t in d["tiles"]))
+        def near(lon, lat):       # the rate within about half a mile
+            p = [f["properties"] for f in d["hex"]["features"] if abs(f["geometry"]["coordinates"][0][0][0] - lon) < .009 and abs(f["geometry"]["coordinates"][0][0][1] - lat) < .007]
+            return sum(x["r"] for x in p) / sum(x["n"] for x in p)
+        self.assertTrue(.2 < near(-73.921, 40.699) < .3, near(-73.921, 40.699))
+        self.assertTrue(.28 < near(-73.879, 40.877) < .4, near(-73.879, 40.877))
+        self.assertLess(near(-73.944, 40.6655), .1)
+
     def test_birds(self):
         d, s = load("birds"), self.s["birds"]
         P, B = d["places"], d["birds"]

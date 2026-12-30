@@ -1,6 +1,6 @@
 # Legible City
 
-An interactive atlas of New York City: forty-five maps built from
+An interactive atlas of New York City: forty-nine maps built from
 public data, each with a question to guess at, a plain-language finding, and an honest
 list of what it can't tell you.
 
@@ -30,8 +30,10 @@ host, such as GitHub Pages.
 | Where can I reach the water? | Ferry landings and routes, including to New Jersey, boat launches, marinas, beaches, piers, fishing spots, and waterfront parks |
 | What is the ground beneath me? | Elevation, water depth, contours, 3D hills, ten watersheds, surface deposits, and bedrock |
 | Would I have to evacuate for a hurricane? | Category map and address lookup |
+| Will my street flood in heavy rain? | Depth of water in two sizes of storm, with address lookup |
 | When does each part of the city wake up? | Symbols over 24 hours |
 | Where do people go from this station? | Flow map, with step-free stations and trips |
+| Where do people work? | Job dots by kind, and commuting to or from any neighborhood |
 | How slow is my bus? | Route lines by speed, with an hour slider |
 | Where do people get hurt on our streets? | Heatmap to single events |
 | Is there a bike near me right now? | Live feed |
@@ -44,6 +46,7 @@ host, such as GitHub Pages.
 | What can be built on my block? | Category map, or size allowed |
 | Is there a lead pipe into my building? | Every building, by the pipe that serves it |
 | What do neighbors complain about? | Diverging choropleth |
+| Are there rats on my block? | Hexagons, then the latest inspection of each property |
 | Where can I find a restroom? | Dots, with a nearest-to-me lookup |
 | Which schools are near me? | Marks by who runs the school and its grades, with a nearest-to-me lookup |
 | Can I walk to a grocery store? | Store dots over shaded food deserts, with a distance switch |
@@ -126,6 +129,7 @@ That covers the data, the logic, and every Streets Plan map in every setting, wi
 
 ```js
 (await import('/tests/smoke.js')).run()   // every map, every control
+(await import('/tests/audit.js')).run()   // layout, contrast, and labels on every map
 (await import('/tests/flows.js')).run()   // search, compare, guess, table, themes, shared links
 ```
 

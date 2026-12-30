@@ -36,6 +36,9 @@ export const icons = {
   frame: [R(3, 4, 18, 16, 1.5), P('M3 16l5-5 4 4 3-3 6 6'), C(15.5, 8.5, 1.5)],   // a framed picture
   bridge: [P('M2 17h20M6.5 20V5M17.5 20V5M6.5 6c2.5 8 8.5 8 11 0M2 13c2.2-1.2 3.6-3.7 4.5-7M22 13c-2.2-1.2-3.6-3.7-4.5-7')],
   anchor: [C(12, 5, 2.4), P('M12 7.4V21M8 11h8M4 13c0 5 3.5 8 8 8s8-3 8-8')],
+  rain: [P('M7 14a4 4 0 0 1-.4-8A5.5 5.5 0 0 1 17 6.6 3.8 3.8 0 0 1 17 14Z'), P('M8 17.5l-1 3M12.5 17.5l-1 3M17 17.5l-1 3')],   // a cloud with rain falling
+  case: [R(3, 7.5, 18, 12.5, 2), P('M8.5 7.5V5a1.5 1.5 0 0 1 1.5-1.5h4A1.5 1.5 0 0 1 15.5 5v2.5M3 13h18M12 11.8v2.4')],                  // a briefcase
+  rat: [P('M21.5 15.5c-1.5-4-4.5-6-8.5-6-5 0-8 3-8 7.5h14.5c1.2 0 2-.5 2-1.5Z'), C(16, 8.5, 2), P('M5 17c-2.5 0-3-1.8-2-3.5s.5-3.5-1-4')],   // a rat with its tail behind it
   siren: [P('M6 18v-6a6 6 0 0 1 12 0v6M4 18h16v3H4ZM12 2v2M4.2 5.2l1.4 1.4M19.8 5.2l-1.4 1.4M12 10v4')],   // an emergency light on its base
   globe: [C(12, 12, 9), P('M3 12h18M12 3c-5 5.5-5 12.5 0 18M12 3c5 5.5 5 12.5 0 18')],                    // a globe
   grade: [P('M5 3h14v18H5Z'), P('M8.8 16.5 12 7.5l3.2 9M9.9 13.5h4.2')],                                       // the grade card in a restaurant's window

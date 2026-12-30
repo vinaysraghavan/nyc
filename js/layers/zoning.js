@@ -61,10 +61,10 @@ export default {
     ctx.map.setLayoutProperty('zones-mixed', 'visibility', see(byUse));
     ctx.map.setLayoutProperty('zone-shops', 'visibility', see(byUse && only == null));
   },
-  find: (d, ll) => d.zones.features.find(f => contains(f.geometry, ll)),
-  onPlace(ctx, d, place) { ctx.map.setFilter('zones-mine', ['==', ['id'], (place && this.find(d, place.ll)?.id) ?? -1]); },
+  holding: (d, ll) => d.zones.features.find(f => contains(f.geometry, ll)),
+  onPlace(ctx, d, place) { ctx.map.setFilter('zones-mine', ['==', ['id'], (place && this.holding(d, place.ll)?.id) ?? -1]); },
   answer(ctx, d, place) {
-    const f = this.find(d, place.ll); if (!f) return null;
+    const f = this.holding(d, place.ll); if (!f) return null;
     const c = d.codes[f.properties.z], special = d.special.filter(x => contains(x.geometry, place.ll)).map(x => x.properties.n);
     if (c[1] === 4) return { headline: 'This is parkland', text: 'Zoning limits do not apply here. Parks have rules of their own.' };
     const shops = contains(d.shops.geometry, place.ll) ? ' Shops are allowed here too.' : '', extra = special.length ? ` Extra rules apply: ${special.join('; ')}.` : '';

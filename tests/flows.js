@@ -25,6 +25,9 @@ export async function run() {
   check('measure changes legend and address', $('.legend .t').textContent.includes('no car') && location.hash.includes('m=nocar'));
   click('.ramp button'); check('legend click isolates a class', $('.ramp.dimmed') && a.ctx.state.only === 0); click('.ramp button[aria-pressed=true]');
 
+  { const f = $('#find'); await a.activate(null); f.value = 'bathroom'; f.dispatchEvent(new Event('input')); await until(() => $('#find-list [role=option]')); check('search finds a map by topic', /restroom/.test($('#find-list [role=option]')?.textContent));
+    f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); check('and opens it', await until(() => a.ctx?.def.id === 'restrooms'));
+    await a.activate('represent'); f.value = 'Asto'; f.dispatchEvent(new Event('input')); check('search works on the officials map', await until(() => /Astoria/.test($('#find-list').textContent))); f.value = ''; f.dispatchEvent(new Event('input')); await a.activate('neighborhoods', { m: 'nocar' }); }
   const f = $('#find'); f.value = 'Astoria'; f.dispatchEvent(new Event('input'));
   await until(() => $('#find-list [role=option]')); check('search finds neighborhoods', $('#find-list [role=option]'));
   f.value = '160 Convent Avenue'; f.dispatchEvent(new Event('input'));
@@ -106,6 +109,13 @@ export async function run() {
     a.set({ year: 11 }); const then = lit(); check('stepping back to 1860 removes later land', all > 200000 && then > 5000 && then < 20000 && $('#timebar output').textContent === '1860', `${all} ${then}`);
     document.querySelectorAll('.eras button')[3].click(); check('picking a stage moves the slider and tells its story', $('#timebar output').textContent === '1930' && /The subway city/.test($('.era').textContent) && /Holland Tunnel/.test($('.era').textContent));
     a.setPlace([-73.8830, 40.7490], null, true); check('a place tells when it was first built on', await until(() => /First built on.*Part of New York City.*Since 1898.*First train line/.test($('#profile .answer')?.textContent)), says()); if (was) a.setPlace(was.ll, was.label, false); else a.clearPlace(); }
+  { const was = a.place, box = t => $('#profile .answer')?.textContent || '';
+    await a.activate('flooding'); a.setPlace([-73.829, 40.653], null, true); check('flood map tells tide from rain', await until(() => /high tide by 2080/i.test(box())), box());
+    a.set({ storm: '1' }); a.set({ only: 2 }); a.set({ storm: '0' }); check('the smaller storm drops the tide filter', a.ctx.state.only === null && a.map.getLayoutProperty('flood-0-13', 'visibility') === 'visible' && a.map.getLayoutProperty('flood-1-13', 'visibility') === 'none');
+    a.clearPlace(); await a.activate('jobs'); check('the job map starts with dots and no menu', $('#c-hood').closest('.control').hidden); a.set({ show: 'go' });
+    a.setPlace([-73.9857, 40.7484], null, true); check('a place picks its neighborhood on the job map', await until(() => a.ctx.state.hood === 'MN0501' || /has [\d,]+ jobs/.test(box())) && $('#c-hood').value === a.ctx.state.hood, `${a.ctx.state.hood} ${box()}`); a.clearPlace();
+    await a.activate('rats'); a.setPlace([-73.921, 40.699], null, true); check('rat map lists properties close by', await until(() => /(close by|No inspections this close)/.test(box())), box()); check('its key switches to properties up close', /Latest first visit/.test($('#dynamic').textContent));
+    if (was) a.setPlace(was.ll, was.label, false); else a.clearPlace(); }
   await a.activate('affordable'); a.set({ only: 2 }); a.set({ show: 'plan' }); check('switching to the City’s plans clears the pick and offers incomes', a.ctx.state.only === null && !$('#c-income').closest('.control').hidden && $('#c-tax').closest('.control').hidden && a.map.getLayoutProperty('aff-homes', 'visibility') === 'none');
   a.set({ income: 'low' }); check('an income level filters and resizes the plan', /"low"/.test(JSON.stringify(a.map.getFilter('aff-plan'))) && /"low"/.test(JSON.stringify(a.map.getPaintProperty('aff-plan', 'circle-radius')))); a.set({ show: 'kind', income: 'all' });
   { const was = a.place, f = a.ctx.def.find(a.data, 'queensbridge')[0]; a.setPlace(f.ll, f.name, true); check('a housing development found by name counts homes nearby', await until(() => /affordable homes within half a mile.*Queensbridge/.test($('#profile .answer')?.textContent)), says()); if (was) a.setPlace(was.ll, was.label, false); else a.clearPlace(); }

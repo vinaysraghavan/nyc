@@ -13,7 +13,8 @@ export async function run(only) {
   for (const l of a.layers.filter(l => !only || only.includes(l.id))) {
     const t0 = performance.now(); errors.length = 0;
     await a.activate(l.id); a.map.resize(); await idle(a.map); a.map.stop();
-    if (l.camera) a.map.jumpTo(l.camera); else if (l.id === 'crashes') a.map.jumpTo({ center: [-73.984, 40.691], zoom: 14.5 }); await idle(a.map);
+    const go = l.camera || (l.id === 'crashes' && { center: [-73.984, 40.691], zoom: 14.5 });
+    if (go) { const still = idle(a.map); a.map.jumpTo(go); a.map.triggerRepaint(); await still; }      // a map that has not moved sends no second signal
     const mine = a.map.getStyle().layers.map(x => x.id).filter(id => !base.has(id));
     // Elevation is a picture, not shapes that can be counted, so it counts once its tiles are in and it is switched on.
     const raster = id => /^(color-relief|hillshade)$/.test(a.map.getLayer(id)?.type);

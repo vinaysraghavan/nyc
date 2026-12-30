@@ -1,7 +1,10 @@
 // Logic tests that need no browser. Run with ./tests/run.sh
 import * as U from '../js/core/util.js';
 import { categories, ramps, diverging } from '../js/core/colors.js';
-import { collections, layers, topics } from '../js/layers/index.js';
+import { around } from '../js/layers/flooding.js';
+import { flow } from '../js/layers/jobs.js';
+import { month, yearly } from '../js/layers/rats.js';
+import { collections, findMaps, layers, topics } from '../js/layers/index.js';
 import { nearest, far } from '../js/layers/streets-plan/shared.js';
 import { meaning } from '../js/layers/zoning.js';
 import { kinds } from '../js/layers/land.js';
@@ -76,6 +79,20 @@ for (const [mode, set] of [...Object.entries(categories), ...Object.entries(shor
 }
 eq('income bands in dollars', BANDS.map(range), ['up to $46,000', '$46,000 to $76,000', '$76,000 to $122,000', '$122,000 to $183,000', '$183,000 to $252,000']);
 t('both housing maps are under People and homes', ['affordable', 'housing'].every(id => layers.find(l => l.id === id).topic === 'people'));
+{ // Flooding: each square is a letter, holding the worst depth in the smaller storm and in the larger
+  const d = { west: 0, north: 10, dx: 1, dy: 1, w: 10, h: 10, grid: '.'.repeat(55) + 'J' + '.'.repeat(44) };      // J is 9: shallow, then deep, at column 5 of row 5
+  eq('flood lookup reads both storms', around(d, [5.5, 4.5]), [{ rain: 1, tide: false }, { rain: 2, tide: false }]);
+  eq('flood lookup reaches two squares and no farther', [around(d, [7.5, 4.5])[1].rain, around(d, [8.5, 4.5])[1].rain, around(d, [-50, 90])[1].rain], [2, 0, 0]);
+  eq('tide is not rain', around({ ...d, grid: d.grid.replace('J', 'M') }, [5.5, 4.5])[1], { rain: 0, tide: true });
+}
+{ // Jobs: the same table read by row and by column
+  const d = { od: [[1, 2], [3, 4]], away: [[5], [6]], into: [[7], [8]] };
+  eq('job flows out and in', [flow(d, 0, 'go'), flow(d, 0, 'come')], [{ inside: [1, 2], outside: [5], total: 8 }, { inside: [1, 3], outside: [7], total: 11 }]);
+}
+{ // Rats
+  const d = { from: '2023-12-01', months: Array.from({ length: 36 }, (_, i) => [10, Math.floor(i / 12) + 1]) };
+  eq('rat months and yearly rates', [month(d, 0), month(d, 35), ...yearly(d)], ['December 2023', 'November 2026', 10, 20, 30]);
+}
 { // Birds: shares are packed as one letter for each place and month
   const s = v => v.map(x => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[x]).join('').padEnd(24, 'A');
   const d = { places: [{ lists: Array(12).fill(100) }, { lists: Array(12).fill(5) }], birds: [{ name: 'Robin', s: s([63]) }, { name: 'Brant', s: s([0, 32]) }] };
@@ -116,6 +133,11 @@ eq('growth squares unpack with runs', [...squares('A.~5~Bd', 8)], [0, 255, 255, 
   eq('a spot takes the nearest square', builtAt(d, [-73.9975, 40.7997]), { step: 4, guess: true });
   eq('a spot far from any building', builtAt(d, [-73.95, 40.7997]), null); }
 eq('stages of growth', [1660, 1790, 1800, 1900, 1910, 1970, 2025].map(y => stageOf(STEPS.indexOf(y))), [0, 0, 1, 2, 3, 4, 5]);
+
+// Searching for a map by topic
+for (const [q, id] of [['rats', 'rats'], ['basement flood', 'flooding'], ['office', 'jobs'], ['hospital', 'safety'], ['bathroom', 'restrooms'], ['school', 'school-finder'], ['trees', 'street-trees'], ['who lives', 'people'], ['CITI bike', 'bikes'], ['museum', 'museums']]) t(`searching “${q}” finds ${id}`, findMaps(q).some(l => l.id === id), findMaps(q).map(l => l.id));
+eq('an address finds no maps', ['350 5th avenue', '', '  ', 'Astoria', '(['].flatMap(q => findMaps(q)).length, 0);
+eq('a match in the question comes first', findMaps('bus')[0].id, 'bus-speed');
 
 out(`${n - failed} of ${n} logic checks passed`);
 if (failed) throw new Error(`${failed} failed`);

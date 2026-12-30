@@ -37,11 +37,11 @@ export default {
     ctx.map.getSource?.('district-names').setData({ type: 'FeatureCollection', features: fs.map(f => ({ type: 'Feature', properties: { t: short(s.kind, f.id) }, geometry: { type: 'Point', coordinates: f.properties.at } })) });
     this.mark(ctx, d, ctx.place);
   },
-  find: (d, k, ll) => d[k].features.find(f => contains(f.geometry, ll)),
-  mark(ctx, d, place) { ctx.map.setFilter('districts-mine', ['==', ['id'], (place && this.find(d, ctx.state.kind, place.ll)?.id) ?? -1]); },
+  holding: (d, k, ll) => d[k].features.find(f => contains(f.geometry, ll)),
+  mark(ctx, d, place) { ctx.map.setFilter('districts-mine', ['==', ['id'], (place && this.holding(d, ctx.state.kind, place.ll)?.id) ?? -1]); },
   onPlace(ctx, d, place) { ctx.place = place; this.mark(ctx, d, place); },
   answer(ctx, d, place) {
-    const mine = ids.map(k => [k, this.find(d, k, place.ll)]).filter(x => x[1]); if (!mine.length) return null;
+    const mine = ids.map(k => [k, this.holding(d, k, place.ll)]).filter(x => x[1]); if (!mine.length) return null;
     const council = mine.find(x => x[0] === 'council')?.[1], who = council && named('council', council.properties.who);
     return { headline: who ? `${who} represents this spot on the City Council` : 'Who represents this spot', text: 'Select a name or district for its official page.',
       list: mine.map(([k, f]) => { const n = f.id, w = named(k, f.properties.who); return [`${offices[k].one}, ${k === 'community' ? label(k, n).replace('No community board', 'none here') : label(k, n).toLowerCase()}`, w || (k === 'community' ? noBoard(n) ? 'Park or airport' : 'Find its meetings' : 'See who holds it'), w && f.properties.url || offices[k].link(n)]; }) };
