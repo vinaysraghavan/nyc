@@ -1,6 +1,6 @@
 # Legible City
 
-An interactive atlas of New York City for everyday questions: forty-five maps built from
+An interactive atlas of New York City: forty-five maps built from
 public data, each with a question to guess at, a plain-language finding, and an honest
 list of what it can't tell you.
 
