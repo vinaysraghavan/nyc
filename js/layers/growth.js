@@ -26,7 +26,8 @@ export function unpack(text, size) {
   for (const [, c, run] of text.matchAll(/([A-Za-z0-9.])(?:~(\d+)~)?/g)) { const n = +run || 1; if (c !== '.') out.fill(CODE.get(c), k, k + n); k += n; }
   return out;
 }
-const merc = lat => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)), latOf = m => (2 * Math.atan(Math.exp(m)) - Math.PI / 2) * 180 / Math.PI;
+/** Latitude to the height the browser draws it at, and back. */
+export const merc = lat => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)), latOf = m => (2 * Math.atan(Math.exp(m)) - Math.PI / 2) * 180 / Math.PI;
 /** The step a spot was first built on, looking a square or two around it so that a street counts with its block. */
 export function builtAt(d, [lon, lat]) {
   const x = Math.floor((lon - d.west) / d.dx), y = Math.floor((d.top - merc(lat)) / (d.dx * Math.PI / 180));

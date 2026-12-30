@@ -20,7 +20,7 @@ host, such as GitHub Pages.
 | Question | Form |
 |---|---|
 | How does my neighborhood compare? | Choropleth, nineteen measures in four groups |
-| Who lives where? | Dot density, by race and ethnicity or by age |
+| Who lives where? | Dot density by race and ethnicity or by age, and each age group compared with the city average |
 | Where are the city’s ethnic enclaves? | Where 52 ethnic groups are concentrated, by one rule for all, and how names like Little Italy compare with who lives there now |
 | Where is the city’s affordable housing? | NYCHA, Mitchell-Lama, Section 8, and other homes with income limits as sized circles by kind, or what the City has built and preserved since 2014, by income |
 | Where is housing being built? | Sized circles, with a year slider |
@@ -29,8 +29,8 @@ host, such as GitHub Pages.
 | Where can I go birdwatching? | About 100 parks and shores, each with a photo of a bird that stands out there that month. Browse photo cards by type, play the year, follow one bird, see a calendar of who is here when, or try the photo quiz |
 | Where can I reach the water? | Ferry landings and routes, including to New Jersey, boat launches, marinas, beaches, piers, fishing spots, and waterfront parks |
 | What is the ground beneath me? | Elevation, water depth, contours, 3D hills, ten watersheds, surface deposits, and bedrock |
-| Would I have to evacuate for a hurricane? | Category map and address lookup |
-| Will my street flood in heavy rain? | Depth of water in two sizes of storm, with address lookup |
+| Could my block flood? | Rain depth in two storms and hurricane zones, with address lookup |
+| How hot does my block get? | Satellite heat grid, heat risk by ZIP code, and the coolest spot nearby |
 | When does each part of the city wake up? | Symbols over 24 hours |
 | Where do people go from this station? | Flow map, with step-free stations and trips |
 | Where do people work? | Job dots by kind, and commuting to or from any neighborhood |

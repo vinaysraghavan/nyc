@@ -662,6 +662,25 @@ class DataTest(unittest.TestCase):
         for i, sets in enumerate(d["tiles"]):
             self.assertTrue(all((DATA / f"flooding-{i}" / z / f"{t}.pbf.gz").exists() for z, have in sets.items() for t in have))
 
+    def test_heat(self):
+        d, s = load("heat"), self.s["heat"]
+        text = re.sub(r"(.)~(\d+)~", lambda m: m[1] * int(m[2]), d["cells"])
+        self.assertEqual(len(text), d["w"] * d["h"])
+        code = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+        v = [code.index(c) - 26 for c in text if c != "."]
+        self.assertLess(abs(sum(v) / len(v)), .5, "measured from the city's own average")
+        self.assertEqual(s["days"], 24)
+        self.assertTrue(-12 < s["parks"] < -8 and 95 < s["mean_f"] < 110, s)
+        n = {f["properties"]["name"]: d["by_nta"].get(f["properties"]["nta"]) for f in load("nta")["features"]}
+        self.assertTrue(-11.5 < n["Central Park"] < -10.5, "the map says about 11")
+        ok = {f["properties"]["name"] for f in load("nta")["features"] if f["properties"]["ok"]}
+        hot = sorted((k for k in ok if n[k] is not None), key=lambda k: -n[k])[:8]
+        self.assertTrue({"South Richmond Hill", "South Ozone Park", "Jamaica"} <= set(hot), hot)
+        z = {f["properties"]["zip"]: f["properties"] for f in d["zips"]["features"]}
+        self.assertEqual({p["risk"] for p in z.values()}, {1, 2, 3, 4, 5})
+        self.assertTrue(all(z[k]["risk"] == 5 for k in ("10030", "10037", "10039", "10454", "10456")), "Harlem and the South Bronx")
+        self.assertEqual(sum(s["risk_pop"]), sum(p["pop"] for p in z.values()))
+
     def test_jobs(self):
         d, s = load("jobs"), self.s["jobs"]
         N, name = len(d["hoods"]), {f["properties"]["nta"]: f["properties"]["name"] for f in load("nta")["features"]}

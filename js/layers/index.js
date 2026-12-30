@@ -6,7 +6,7 @@ import enclaves from './enclaves.js';
 import birds from './birds.js';
 import streetTrees from './street-trees.js';
 import parks from './parks.js';
-import evacuation from './evacuation.js';
+import heat from './heat.js';
 import flooding from './flooding.js';
 import pulse from './pulse.js';
 import trips from './trips.js';
@@ -54,15 +54,15 @@ export const topics = [
 ];
 /** Groups of maps from one source. Each is a single card on the home page with a page of its own. */
 export const collections = [streetsPlan];
-export const layers = [neighborhoods, people, enclaves, affordable, housing, streetTrees, parks, birds, waterfront, land, pollution, evacuation, flooding, pulse, trips, jobs, busSpeed, crashes, bikes, streets, bridges, skyline, growth, age, randel, zoning, lead, venues, restaurants, inspections, museums, art, libraries, complaints, rats, restrooms, schoolFinder, groceries, utilities, safety, represent, votes, ...planMaps];
+export const layers = [neighborhoods, people, enclaves, affordable, housing, streetTrees, parks, birds, waterfront, land, pollution, flooding, heat, pulse, trips, jobs, busSpeed, crashes, bikes, streets, bridges, skyline, growth, age, randel, zoning, lead, venues, restaurants, inspections, museums, art, libraries, complaints, rats, restrooms, schoolFinder, groceries, utilities, safety, represent, votes, ...planMaps];
 
 /** Other words people might type for a map, when its question and one-line description don't use them. */
 const words = {
-  flooding: 'storm water stormwater basement sewer rainfall climate ida', jobs: 'jobs employment office industry commute commuting business economy', rats: 'rodent mice vermin pest garbage inspection',
+  flooding: 'hurricane evacuate evacuation zone storm surge water stormwater street basement sewer rainfall climate ida sandy', jobs: 'jobs employment office industry commute commuting business economy', rats: 'rodent mice vermin pest garbage inspection',
   neighborhoods: 'income poverty rent race education commute language statistics census', people: 'race ethnicity age children seniors population density demographics census',
   enclaves: 'immigrants chinatown language ancestry', affordable: 'nycha projects rent low income lottery', housing: 'construction development apartments', 'street-trees': 'nature shade species',
   parks: 'playground green space nature', birds: 'nature wildlife', waterfront: 'ferry beach swimming kayak fishing', land: 'elevation hills geology rock soil topography watershed flood', pollution: 'air quality toxic pm2.5 asthma',
-  evacuation: 'flood storm surge climate', pulse: 'ridership rush hour', trips: 'mta train commute accessible elevator wheelchair', 'bus-speed': 'mta transit', crashes: 'traffic accidents pedestrian cyclist injuries deaths',
+  heat: 'temperature summer climate cool shade air conditioning trees weather', pulse: 'ridership rush hour', trips: 'mta train commute accessible elevator wheelchair', 'bus-speed': 'mta transit', crashes: 'traffic accidents pedestrian cyclist injuries deaths',
   bikes: 'citi bike share bicycle', streets: 'sidewalk width bus bike lanes', bridges: 'toll tunnel crossing', skyline: 'height skyscraper tallest', growth: 'history timeline subway landfill', age: 'history year old buildings',
   randel: 'history farm mannahatta grid', zoning: 'land use far height rules', lead: 'water pipes drinking health', venues: 'theater broadway music concert comedy dance', restaurants: 'food michelin best eat dining', inspections: 'food health grade dining rats mice',
   museums: 'art history science', art: 'movie film tv photo sculpture', libraries: 'books bookstore reading', complaints: '311 noise rats heat parking', restrooms: 'bathroom toilet', 'school-finder': 'education college university kindergarten',

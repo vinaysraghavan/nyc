@@ -10,6 +10,11 @@ import requests
 
 YEAR_START, YEAR_END = "2025-12-01", "2026-12-01"   # crashes, 311: twelve full months
 RIDE_START, RIDE_END = "2026-10-01", "2026-11-01"   # subway hourly counts: one month
+# Clear summer mornings when a Landsat satellite passed over with no more than a tenth of the city under cloud, 2022 to 2026.
+HEAT_DAYS = {"LC08_L2SP_013032": "20220619 20220806 20230809 20240827 20250611 20250729 20250830",
+             "LC08_L2SP_014032": "20230731 20240717 20250602 20260723 20260808",
+             "LC09_L2SP_013032": "20230801 20240702 20250603 20250822 20260708 20260809",
+             "LC09_L2SP_014032": "20220704 20220720 20230723 20240810 20250728 20260613"}
 JOBS_YEAR, RATS_FROM = 2024, "2023-12-01"            # commuting, and rat inspections: three twelve-month periods
 OD_DATASET, OD_MONTH, OD_DAY = "28vm-gjqr", 10, "Wednesday"
 
@@ -630,6 +635,13 @@ def main():
     # Rat inspections. Only first visits count toward rates: later ones go back to places that already failed.
     get("rats.csv", NYC + "p937-wjvj.csv", limit=2000000, select="inspection_date,inspection_type,result,bbl,house_number,street_name,borough,latitude,longitude,nta",
         where=f"inspection_date>='{RATS_FROM}' and latitude>40", order="job_id,inspection_date")
+    # Surface temperature from space: each pass, cut to the city, with the flags that mark clouds. Then the Health Department's heat risk by ZIP code.
+    for scene, days in HEAT_DAYS.items():
+        for day in days.split():
+            get(f"heat_{scene}_{day}_02_T1.tif", "https://planetarycomputer.microsoft.com/api/data/v1/item/bbox/-74.26,40.49,-73.69,40.92/1140x860.tif?collection=landsat-c2-l2"
+                f"&item={scene}_{day}_02_T1&assets=lwir11&assets=qa_pixel&asset_as_band=true&unscale=false&resampling=nearest")
+    get("heat_risk.csv", NYC + "4mhf-duep.csv", limit=500)
+    get("zips.geojson", NYC + "pri4-ifjk.geojson", limit=500)
     (CACHE / "periods.json").write_text(json.dumps(dict(
         year=[YEAR_START, YEAR_END], ride=[RIDE_START, RIDE_END], od=[OD_MONTH, OD_DAY, "2026"])))
 

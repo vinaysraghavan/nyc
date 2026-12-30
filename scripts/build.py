@@ -32,6 +32,7 @@
     .venv/bin/python scripts/build.py flooding   # only where rain floods
     .venv/bin/python scripts/build.py jobs       # only where people work
     .venv/bin/python scripts/build.py rats       # only rat inspections
+    .venv/bin/python scripts/build.py heat       # only summer heat
 
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
@@ -46,7 +47,7 @@ import numpy as np
 import shapely
 from shapely.geometry import shape, mapping
 
-from fetch import DEM_STEP, ELECTIONS, JOBS_YEAR, RATS_FROM, YEAR_END
+from fetch import DEM_STEP, ELECTIONS, HEAT_DAYS, JOBS_YEAR, RATS_FROM, YEAR_END
 from tiles import TileWriter, write_dots, write_points
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -3717,7 +3718,66 @@ def rats():
     return {"n": len(R), "year": n, "pct": round(100 * n[1] / sum(n), 1), "lots": len(L)}
 
 
-EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth, flooding, jobs, rats]
+# ---------- summer heat ----------
+HEAT_CELL, HEAT_CODE = 50, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"      # square size in metres; A is 26 degrees below the city's average
+
+
+def heat():
+    """How much hotter or cooler than the city's average each 50 metre square is on clear summer mornings, and heat risk by ZIP code."""
+    import tifffile
+    from scipy.ndimage import distance_transform_edt, map_coordinates
+    west, south, east, north = -74.26, 40.49, -73.69, 40.92                 # the box the pictures were cut to
+    nta = json.loads((OUT / "nta.json").read_text())["features"]
+    G = shapely.make_valid(np.array([shape(f["geometry"]) for f in nta]))
+    days, sum_mean = [], []
+    for scene, ds in HEAT_DAYS.items():
+        for day in ds.split():
+            a = np.moveaxis(tifffile.imread(CACHE / f"heat_{scene}_{day}_02_T1.tif"), -1, 0)
+            clear = (a[0] > 0) & (a[1] & 0b11111 == 0)                    # the first five flags are no data, haze, thin cloud, cloud, and shadow
+            t = np.where(clear, (a[0] * .00341802 + 149 - 273.15) * 1.8 + 32, np.nan)
+            if not days:
+                H0, W0 = t.shape
+                X, Y = np.meshgrid(west + (np.arange(W0) + .5) * (east - west) / W0, north - (np.arange(H0) + .5) * (north - south) / H0)
+                land = shapely.contains_xy(shapely.union_all(G), X, Y)
+            assert np.isfinite(t[land]).mean() > .9, (scene, day)
+            sum_mean.append(float(np.nanmean(t[land]))); days.append(t - sum_mean[-1])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        typical = np.nanmedian(np.array(days), 0)                         # the usual gap from the city's average, whatever that day's weather
+    gap = ~np.isfinite(typical)                                            # a few bright roofs are taken for cloud every time, so use the closest reading
+    assert (gap & land).sum() < 200, (gap & land).sum()
+    print(f"  {int((gap & land).sum())} of {int(land.sum())} readings filled from next door")
+    typical = typical[tuple(distance_transform_edt(gap, return_distances=False, return_indices=True))]
+    typical -= float(typical[land].mean())
+
+    # squares on the browser's own projection, so the picture lines up
+    dx = HEAT_CELL / KX
+    merc = lambda lat: math.log(math.tan(math.pi / 4 + lat * math.pi / 360))
+    top, dy = merc(north), dx * math.pi / 180
+    W, H = int((east - west) / dx), int((top - merc(south)) / dy)
+    lon = west + (np.arange(W) + .5) * dx
+    lat = np.degrees(2 * np.arctan(np.exp(top - (np.arange(H) + .5) * dy)) - math.pi / 2)
+    x, y = np.meshgrid(lon, lat)
+    v = map_coordinates(typical, [(north - y) / (north - south) * H0 - .5, (x - west) / (east - west) * W0 - .5], order=1, mode="nearest")
+    hood = locate(G, x.ravel(), y.ravel()).reshape(H, W)
+    code = np.clip(np.round(v), -26, 25).astype(int) + 26
+    text = "".join(HEAT_CODE[c] if h >= 0 else "." for c, h in zip(code.ravel().tolist(), hood.ravel().tolist()))
+    text = re.sub(r"(.)\1{3,}", lambda m: f"{m[1]}~{len(m[0])}~", text)
+    by = {f["properties"]["nta"]: round(float(v[hood == i].mean()), 1) for i, f in enumerate(nta) if (hood == i).sum() >= 40}
+    green = shapely.union_all([shapely.make_valid(shape(f["geometry"])) for f in load("parks.geojson")["features"] if f["geometry"] and num(f["properties"]["acres"]) >= 20])
+    park = shapely.contains_xy(green, x, y) & (hood >= 0)
+
+    risk = {r["zcta20"]: int(r["hvi"]) for r in rows("heat_risk.csv")}
+    F = [f for f in load("zips.geojson")["features"] if f["properties"]["modzcta"] in risk]
+    zg = coverage(shapely.make_valid(np.array([shape(f["geometry"]) for f in F])), 15)
+    zips = [{"type": "Feature", "properties": {"zip": f["properties"]["modzcta"], "risk": risk[f["properties"]["modzcta"]], "pop": int(num(f["properties"]["pop_est"]) or 0)}, "geometry": geo(g)} for f, g in zip(F, zg)]
+    write("heat.json", {"west": west, "top": top, "dx": dx, "w": W, "h": H, "cells": text, "by_nta": by, "zips": {"type": "FeatureCollection", "features": zips}})
+    pop = [sum(z["properties"]["pop"] for z in zips if z["properties"]["risk"] == k) for k in range(1, 6)]
+    on = v[hood >= 0]
+    return {"days": len(days), "mean_f": round(float(np.mean(sum_mean))), "parks": round(float(v[park].mean()), 1), "hot_pct": round(100 * float((on >= 6).mean()), 1), "cool_pct": round(100 * float((on <= -8).mean()), 1), "risk_pop": pop}
+
+
+EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth, flooding, jobs, rats, heat]
 
 
 def tracts():

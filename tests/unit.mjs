@@ -2,6 +2,9 @@
 import * as U from '../js/core/util.js';
 import { categories, ramps, diverging } from '../js/core/colors.js';
 import { around } from '../js/layers/flooding.js';
+import { coolest, heatAt } from '../js/layers/heat.js';
+import { merc } from '../js/layers/growth.js';
+import { ratio } from '../js/layers/people.js';
 import { flow } from '../js/layers/jobs.js';
 import { month, yearly } from '../js/layers/rats.js';
 import { collections, findMaps, layers, topics } from '../js/layers/index.js';
@@ -85,6 +88,16 @@ t('both housing maps are under People and homes', ['affordable', 'housing'].ever
   eq('flood lookup reaches two squares and no farther', [around(d, [7.5, 4.5])[1].rain, around(d, [8.5, 4.5])[1].rain, around(d, [-50, 90])[1].rain], [2, 0, 0]);
   eq('tide is not rain', around({ ...d, grid: d.grid.replace('J', 'M') }, [5.5, 4.5])[1], { rain: 0, tide: true });
 }
+{ // Ages: a neighborhood's share over the city's
+  const d = { age_counts: [20, 80], by_nta: { X: [30, 70] } };
+  eq('age share compared with the city', [ratio(d, 'X', 0), ratio(d, 'X', 1)], [1.5, .875]);
+}
+{ // Heat: degrees from the city's average, plus 26
+  const dx = .0006, d = { west: -74, top: merc(40.7), dx, w: 60, h: 60, grid: new Uint8Array(3600).fill(26) }, ll = [-74 + 30.5 * dx, 40.7 - 30.5 * dx * Math.cos(40.7 * Math.PI / 180)];
+  d.grid[30 * 60 + 30] = 33; d.grid[30 * 60 + 36] = 14; d.grid[30 * 60 + 55] = 2; d.grid[0] = 255;
+  eq('heat at a spot', [heatAt(d, ll), heatAt(d, [-74 + dx / 2, 40.69999]), heatAt(d, [-80, 40])], [7, null, null]);
+  const c = coolest(d, ll); eq('coolest spot stays within half a mile', [c.v, c.m > 280 && c.m < 330], [-12, true]);
+}
 { // Jobs: the same table read by row and by column
   const d = { od: [[1, 2], [3, 4]], away: [[5], [6]], into: [[7], [8]] };
   eq('job flows out and in', [flow(d, 0, 'go'), flow(d, 0, 'come')], [{ inside: [1, 2], outside: [5], total: 8 }, { inside: [1, 3], outside: [7], total: 11 }]);
@@ -135,7 +148,7 @@ eq('growth squares unpack with runs', [...squares('A.~5~Bd', 8)], [0, 255, 255, 
 eq('stages of growth', [1660, 1790, 1800, 1900, 1910, 1970, 2025].map(y => stageOf(STEPS.indexOf(y))), [0, 0, 1, 2, 3, 4, 5]);
 
 // Searching for a map by topic
-for (const [q, id] of [['rats', 'rats'], ['basement flood', 'flooding'], ['office', 'jobs'], ['hospital', 'safety'], ['bathroom', 'restrooms'], ['school', 'school-finder'], ['trees', 'street-trees'], ['who lives', 'people'], ['CITI bike', 'bikes'], ['museum', 'museums']]) t(`searching “${q}” finds ${id}`, findMaps(q).some(l => l.id === id), findMaps(q).map(l => l.id));
+for (const [q, id] of [['rats', 'rats'], ['evacuate hurricane', 'flooding'], ['hot', 'heat'], ['basement flood', 'flooding'], ['office', 'jobs'], ['hospital', 'safety'], ['bathroom', 'restrooms'], ['school', 'school-finder'], ['trees', 'street-trees'], ['who lives', 'people'], ['CITI bike', 'bikes'], ['museum', 'museums']]) t(`searching “${q}” finds ${id}`, findMaps(q).some(l => l.id === id), findMaps(q).map(l => l.id));
 eq('an address finds no maps', ['350 5th avenue', '', '  ', 'Astoria', '(['].flatMap(q => findMaps(q)).length, 0);
 eq('a match in the question comes first', findMaps('bus')[0].id, 'bus-speed');
 
