@@ -1,4 +1,5 @@
 import * as gl from '../../vendor/maplibre-gl.mjs';
+import { unzip } from './data.js';
 import { h, metres } from './util.js';
 
 const HEIGHTS = new URL('../../data/', import.meta.url).href;
@@ -12,9 +13,7 @@ gl.addProtocol('packed', async ({ url }, abort) => {
   if (!tileSets.get(`${name}/${z}`)?.has(`${x}/${y}`)) return { data: new ArrayBuffer(0) };   // open water, or outside the city
   const r = await fetch(new URL(`../../data/${name}/${z}/${x}/${y}.pbf.gz`, import.meta.url), { signal: abort.signal });
   if (!r.ok) throw new Error(`data/${name}/${tile}: HTTP ${r.status}`);
-  const b = await r.arrayBuffer(), h = new Uint8Array(b, 0, 2);
-  if (h[0] !== 0x1f || h[1] !== 0x8b) return { data: b };                          // the server already unpacked it
-  return { data: await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() };
+  return { data: await unzip(r) };
 });
 
 /** Quiet the basemap so data is the loudest thing on screen. */

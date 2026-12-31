@@ -19,6 +19,8 @@ import age from './age.js';
 import randel from './randel.js';
 import sheds from './sheds.js';
 import energy from './energy.js';
+import sun from './sun.js';
+import upkeep from './upkeep.js';
 import zoning from './zoning.js';
 import complaints from './complaints.js';
 import rats from './rats.js';
@@ -56,7 +58,7 @@ export const topics = [
 ];
 /** Groups of maps from one source. Each is a single card on the home page with a page of its own. */
 export const collections = [streetsPlan];
-export const layers = [neighborhoods, people, enclaves, affordable, housing, streetTrees, parks, birds, waterfront, land, pollution, flooding, heat, pulse, trips, jobs, busSpeed, crashes, bikes, streets, bridges, skyline, growth, age, randel, zoning, sheds, energy, lead, venues, restaurants, inspections, museums, art, libraries, complaints, rats, restrooms, schoolFinder, groceries, utilities, safety, represent, votes, ...planMaps];
+export const layers = [neighborhoods, people, enclaves, affordable, upkeep, housing, streetTrees, parks, birds, waterfront, land, pollution, flooding, heat, sun, pulse, trips, jobs, busSpeed, crashes, bikes, streets, bridges, skyline, growth, age, randel, zoning, sheds, energy, lead, venues, restaurants, inspections, museums, art, libraries, complaints, rats, restrooms, schoolFinder, groceries, utilities, safety, represent, votes, ...planMaps];
 
 /** Other words people might type for a map, when its question and one-line description don't use them. */
 const words = {
@@ -64,13 +66,14 @@ const words = {
   neighborhoods: 'income poverty rent race education commute language statistics census', people: 'race ethnicity age children seniors population density demographics census',
   enclaves: 'immigrants chinatown language ancestry', affordable: 'nycha projects rent low income lottery', housing: 'construction development apartments', 'street-trees': 'nature shade species',
   parks: 'playground green space nature', birds: 'nature wildlife', waterfront: 'ferry beach swimming kayak fishing', land: 'elevation hills geology rock soil topography watershed flood', pollution: 'air quality toxic pm2.5 asthma',
+  sun: 'sunlight sunshine daylight shade shadows dark bright solar garden height', upkeep: 'landlord owner violations hpd apartment repairs mold heat hot water pests roaches mice lead tenant rent complaints maintenance',
   energy: 'electricity gas efficiency grade letter sign climate emissions carbon local law 97 84 33 benchmarking green',
   sheds: 'scaffold sidewalk shed construction facade local law 11 repair building permit',
   heat: 'temperature summer climate cool shade air conditioning trees weather', pulse: 'ridership rush hour', trips: 'mta train commute accessible elevator wheelchair', 'bus-speed': 'mta transit', crashes: 'traffic accidents pedestrian cyclist injuries deaths',
   bikes: 'citi bike share bicycle', streets: 'sidewalk width bus bike lanes', bridges: 'toll tunnel crossing', skyline: 'height skyscraper tallest', growth: 'history timeline subway landfill', age: 'history year old buildings',
   randel: 'history farm mannahatta grid', zoning: 'land use far height rules', lead: 'water pipes drinking health', venues: 'theater broadway music concert comedy dance', restaurants: 'food michelin best eat dining', inspections: 'food health grade dining rats mice',
   museums: 'art history science', art: 'movie film tv photo sculpture', libraries: 'books bookstore reading', complaints: '311 noise rats heat parking', restrooms: 'bathroom toilet', 'school-finder': 'education college university kindergarten',
-  groceries: 'food supermarket farmers market desert', utilities: 'electricity water gas steam energy power', safety: 'police fire ambulance hospital precinct emergency', represent: 'council senator assembly mayor politician community board', votes: 'election president mayor ballot results politics',
+  groceries: 'food supermarket farmers market desert', utilities: 'electricity water gas steam energy power', safety: 'police fire ambulance hospital precinct emergency response time ems crime', represent: 'council senator assembly mayor politician community board', votes: 'election president mayor ballot results politics',
 };
 const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 /** Maps about what someone typed. Every word must begin a word that describes the map; matches in the question come first. */

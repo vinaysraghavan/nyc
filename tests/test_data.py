@@ -335,6 +335,15 @@ class DataTest(unittest.TestCase):
         for name in ("Bellevue Hospital Center", "Kings County Hospital Center", "Elmhurst Hospital Center", "Jacobi Medical Center"):
             self.assertIn(name, {x["name"] for x in hosp if x.get("ed") and x.get("public")})
         self.assertNotIn("ed", next(x for x in hosp if x["name"] == "Hospital for Special Surgery"))
+        for k in ("fire", "ems", "police"):
+            self.assertEqual((len(s["hours"][k]), len(s["parts"][k])), (24, 4))
+            self.assertTrue(min(s["hours"][k]) <= s[f"{k}_median"] <= max(s["hours"][k]))
+            for f in ps:                                                         # the parts of the day add up to no more than the whole, with thin ones left out
+                p = f["properties"]
+                self.assertLessEqual(sum(p.get(f"{k}_n{i}", 0) for i in range(4)), p.get(f"{k}_n", 0))
+                self.assertTrue(all(p[f"{k}_n{i}"] >= 30 for i in range(4) if f"{k}{i}" in p))
+        self.assertTrue(240 < s["police_median"] < 340 and 50000 < s["police_calls"] < 56000)
+        self.assertTrue(16 <= 100 / s["no_time_pct"] <= 18, "the map says about one call in 17")
         # a sanity range around the FDNY's own published figures, not a pinned value
         self.assertTrue(220 < s["fire_median"] < 330 and 380 < s["ems_median"] < 600)
 
@@ -677,6 +686,55 @@ class DataTest(unittest.TestCase):
         self.assertTrue(5500 < d["grades"][0][3] < 6500, "the map says around six thousand apartment buildings")
         esb = [i for i in range(s["reports"]) if abs(p["lon"][i] + 7398566) < 40 and abs(p["lat"][i] - 4074844) < 40]
         self.assertEqual([p["score"][i] for i in esb], [79], "Empire State Building")
+
+    def test_sun(self):
+        d, s = load("sun"), self.s["sun"]
+        self.assertEqual(d["tiles"], sorted(load("age")["tiles"]))              # it reads heights from the building tiles
+        grids = []
+        for k in range(7):
+            text = re.sub(r"(.)~(\d+)~", lambda m: m[1] * int(m[2]), load(f"sun-{k}")["cells"])
+            self.assertEqual(len(text), d["w"] * d["h"])
+            grids.append([-1 if c == "." else (ord(c) - 65 if c < "a" else ord(c) - 71) / 2 for c in text])
+        land = [i for i, v in enumerate(grids[0]) if v >= 0]
+        self.assertEqual(len(land), s["squares"])
+        for k, g in enumerate(grids):
+            v = [g[i] for i in land]
+            self.assertLess(max(v), s["day"][k] + .6, "never more sun than daylight")
+            self.assertAlmostEqual(sum(v) / len(v), s["city"][k], delta=.1)
+            self.assertAlmostEqual(100 * sum(x < 2 for x in v) / len(v), s["dark_pct"][k], delta=5)      # the squares are rounded to half hours
+        self.assertEqual(s["city"], sorted(s["city"], reverse=True))            # shorter days, longer shadows
+        n = {f["properties"]["name"]: f["properties"]["nta"] for f in load("nta")["features"]}
+        self.assertLess(d["by_nta"][n["Midtown-Times Square"]][6], 1)
+        self.assertGreater(d["by_nta"][n["Central Park"]][6], 6)
+
+    def test_upkeep(self):
+        d, s = load("upkeep"), self.s["upkeep"]
+        kinds = list(d["kinds"])
+        for f in d["hex"]["features"]:
+            p = f["properties"]
+            self.assertGreaterEqual(p["u"], 20)
+            self.assertLessEqual(p.get("clean", 0), p["n"])
+            self.assertEqual(sum(p.get(k, 0) for k in kinds), p.get("B", 0) + p.get("C", 0))      # each violation is one kind and one class
+        self.assertEqual(sum(s["kinds"].values()), s["open"])
+        self.assertLess(s["open"], s["all_open"])
+        self.assertAlmostEqual(10 * s["open"] / s["homes"], s["per10"], delta=.01)
+        self.assertTrue(2_300_000 < s["homes"] < 3_000_000 and s["unplaced"] < .02 * s["drawn"])
+        self.assertEqual(sorted(s["kinds"], key=s["kinds"].get)[-3:], ["pest", "fire", "wall"], "the finding names them in this order")
+        n = {f["properties"]["name"]: f["properties"]["nta"] for f in load("nta")["features"]}
+        rate = {k: 10 * (v["B"] + v["C"]) / v["u"] for k, v in d["by_nta"].items()}
+        self.assertEqual({k for k, v in rate.items() if v > 10}, {n["Belmont"], n["Fordham Heights"]}, "the map says these have the most")
+        town = d["by_nta"][n["Stuyvesant Town-Peter Cooper Village"]]
+        self.assertTrue(town["u"] > 11000 and 45 <= town["B"] + town["C"] <= 55, "the map says about 50")
+        self.assertTrue(all((DATA / "upkeep" / str(d["zoom"]) / f"{t}.pbf.gz").exists() for t in d["tiles"]))
+
+    def test_company_names(self):
+        import sys
+        sys.path.insert(0, str(DATA.parent / "scripts"))
+        try:
+            from build import company_name
+        except ImportError:
+            self.skipTest("needs the build tools")
+        self.assertEqual([company_name(x) for x in ("184TH REALTY GROUP LLC", "Jane Doe", "ST. MARK'S HOUSING CORP.")], ["184th Realty Group LLC", "", "St Mark’s Housing Corp"])
 
     def test_sheds(self):
         d, s = load("sheds"), self.s["sheds"]

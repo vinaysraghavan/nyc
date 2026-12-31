@@ -27,14 +27,14 @@ export function bars(title, items, fmt) {
   }));
 }
 
-/** Columns over an ordered scale (hours, decades). `at` highlights one; `upTo` highlights all through it. */
-export function columns(title, values, { label, fmt, at, upTo, ticks, onpick }) {
+/** Columns over an ordered scale (hours, decades). `at` highlights one; `upTo` highlights all through it, and `within` highlights a stretch: [first, last]. */
+export function columns(title, values, { label, fmt, at, upTo, within, ticks, onpick }) {
   const H = 132, base = 108, top = 16, max = Math.max(...values, 1), bw = W / values.length;
   return frame(title, H,
     h('line', { x1: 0, x2: W, y1: base + .5, y2: base + .5, stroke: 'var(--axis)' }),
     h('text', { x: 0, y: 10 }, `Highest: ${fmt(max)}`),
     values.map((v, i) => {
-      const hgt = v / max * (base - top), on = at != null ? i === at : upTo != null ? i <= upTo : true;
+      const hgt = v / max * (base - top), on = at != null ? i === at : upTo != null ? i <= upTo : within ? i >= within[0] && i <= within[1] : true;
       const show = e => tip.show(e, { big: fmt(v), title: label(i) });
       return h('g', { onpointermove: show, onpointerleave: tip.hide, onclick: onpick && (() => onpick(i)), style: onpick ? 'cursor:pointer' : '' },
         h('rect', { x: i * bw, y: 0, width: bw, height: base, fill: 'transparent' }),

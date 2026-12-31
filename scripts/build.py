@@ -35,6 +35,8 @@
     .venv/bin/python scripts/build.py heat       # only summer heat
     .venv/bin/python scripts/build.py sheds      # only sidewalk sheds
     .venv/bin/python scripts/build.py energy     # only energy use in large buildings
+    .venv/bin/python scripts/build.py sun        # only hours of sun (about four minutes)
+    .venv/bin/python scripts/build.py upkeep     # only housing violations
 
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
@@ -49,7 +51,7 @@ import numpy as np
 import shapely
 from shapely.geometry import shape, mapping
 
-from fetch import DEM_STEP, ELECTIONS, ENERGY_YEAR, HEAT_DAYS, JOBS_YEAR, RATS_FROM, SHEDS_ON, YEAR_END
+from fetch import DEM_STEP, ELECTIONS, ENERGY_YEAR, HEAT_DAYS, JOBS_YEAR, RATS_FROM, SHEDS_ON, UPKEEP_FROM, UPKEEP_ON, YEAR_END
 from tiles import TileWriter, write_dots, write_points
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -218,6 +220,18 @@ def building_batches(size=20_000):
                np.array([max(10.0, num(b["height_roof"])) for _, b in batch]))
 
 
+def building_heights():
+    """Height in feet of every outline in buildings.csv, in order. Garages and other small structures have none recorded, so they get a typical one."""
+    lots = rows("building_lots.csv")
+    for r in rows("buildings.csv"):
+        if r["feature_code"] != "2100":
+            yield LOW_FEET
+            continue
+        b = next(lots)
+        assert b["bin"] == r["bin"], "buildings.csv and building_lots.csv are from different days: run fetch.py --refresh"
+        yield max(LOW_FEET, round(num(b["height_roof"])))
+
+
 def lot(bbl):
     return int(float(bbl)) if bbl else 0
 
@@ -320,6 +334,7 @@ def buildings():
     centers, year, code = [], [], []
     pipes = lead_lots()
     pipe = {r["bin"]: pipes[lot(r["mappluto_bbl"])] for r in rows("building_lots.csv") if lot(r["mappluto_bbl"]) in pipes}      # so the lead map can share these tiles
+    high = building_heights()                                                                                                    # and the sun map
     while batch := [r for r in islice(src, 20_000)]:        # in batches, because the outlines are too big to hold at once
         g = shapely.from_wkt(np.array([r["the_geom"] for r in batch], dtype=object))   # plain text arrays would pad every outline to the longest
         props = []
@@ -327,7 +342,7 @@ def buildings():
             y, n = int(num(r["construction_year"])), " ".join(r["name"].split())
             y = y if 1650 <= y <= dt.date.today().year else 0            # blank, or a planned date
             year.append(y); code.append(r["feature_code"])
-            props.append({"y": y} | ({} if code[-1] == "2100" else {"g": 1 if code[-1] == "5110" else 2}) | ({"n": n} if n else {}) | ({"l": pipe[r["bin"]]} if code[-1] == "2100" and r["bin"] in pipe else {}))
+            props.append({"y": y} | ({} if code[-1] == "2100" else {"g": 1 if code[-1] == "5110" else 2}) | ({"n": n} if n else {}) | ({"l": pipe[r["bin"]]} if code[-1] == "2100" and r["bin"] in pipe else {}) | {"h": next(high)})
         centers.append(shapely.get_coordinates(shapely.centroid(g)))
         tiles.add(shapely.simplify(g, .4 / KX), props)
     year, code, c = np.array(year), np.array(code), np.vstack(centers)
@@ -2194,6 +2209,9 @@ def ordinal(n):
     return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
+SERVICES = ("fire", "ems", "police")
+
+
 def median_from(counts):
     """Median of a histogram {value: count}."""
     total, run = sum(counts.values()), 0
@@ -2206,7 +2224,7 @@ def median_from(counts):
 
 def safety():
     """Police stations, firehouses, and ambulance stations; the precinct and first-due fire companies for every spot;
-    and how long firefighters and ambulances took to arrive, by precinct."""
+    and how long firefighters, ambulances, and police took to arrive, by precinct and time of day."""
     stations, park = [], None
     for r in load("safety_stations.json"):
         up, kind = " ".join(r["facname"].upper().split()), r["factype"]
@@ -2276,13 +2294,26 @@ def safety():
 
     # precincts, with their station and response times
     PF, PG = areas("precincts.geojson", "precinct")
-    times = {}
+    times = {k: defaultdict(Counter) for k in SERVICES}                       # by precinct and hour: how many calls took each number of seconds
     for kind in ("fire", "ems"):
-        h = defaultdict(Counter)
-        for r in load(f"{kind}_times.json"):
-            if r.get("policeprecinct") and r.get("incident_response_seconds_qy") is not None:
-                h[int(r["policeprecinct"])][int(r["incident_response_seconds_qy"])] += int(r["n"])
-        times[kind] = h
+        for r in rows(f"{kind}_times.csv"):
+            if r["policeprecinct"] and r["incident_response_seconds_qy"]:
+                times[kind][int(r["policeprecinct"]), int(r["hour"])][int(float(r["incident_response_seconds_qy"]))] += int(r["n"])
+    known, calls, no_time = {int(float(f["properties"]["precinct"])) for f in PF}, {}, 0
+    for name in ("police_times_old.csv", "police_times_new.csv"):
+        calls |= {r["cad_evnt_id"]: r for r in rows(name)}                    # a call can be listed more than once
+    for r in calls.values():
+        # Sensors that hear gunshots, and officers asking for help, are not people calling 911.
+        if not r["nypd_pct_cd"].isdigit() or int(r["nypd_pct_cd"]) not in known or "SHOT SPOTTER" in r["typ_desc"] or "ASSIST POLICE" in r["typ_desc"]:
+            continue
+        if not r["arrivd_ts"]:
+            no_time += 1
+            continue
+        start = dt.datetime.fromisoformat(r["add_ts"])
+        took = int((dt.datetime.fromisoformat(r["arrivd_ts"]) - start).total_seconds())
+        if took >= 10:                                                       # less means officers were already there
+            times["police"][int(r["nypd_pct_cd"]), start.hour][took] += 1
+    added = lambda kind, p=None, part=None: sum((c for (q, h), c in times[kind].items() if p in (None, q) and part in (None, h // 6)), Counter())
     police = {s["p"]: i for i, s in enumerate(stations) if s["k"] == "police" and s.get("p")}
     precincts = []
     for f, g in zip(PF, PG):
@@ -2291,10 +2322,12 @@ def safety():
         props = {"n": n, "at": [round(p.x, 5), round(p.y, 5)]}
         if n in police:
             props["st"] = police[n]
-        for kind in ("fire", "ems"):
-            c = times[kind].get(n, Counter())
-            if sum(c.values()) >= 30:                    # too few calls for a steady figure otherwise
-                props[kind], props[kind + "_n"] = median_from(c), sum(c.values())
+        for kind in SERVICES:
+            for part in (None, 0, 1, 2, 3):              # the whole day, then six hours at a time from midnight
+                c = added(kind, n, part)
+                if sum(c.values()) >= 30:                # too few calls for a steady figure otherwise
+                    end = "" if part is None else str(part)
+                    props[kind + end], props[f"{kind}_n{end}"] = median_from(c), sum(c.values())
         precincts.append({"type": "Feature", "id": n, "properties": props, "geometry": geo(g)})
     missing = [f["id"] for f in precincts if "st" not in f["properties"]]
     assert not missing, missing
@@ -2313,14 +2346,14 @@ def safety():
     write("safety.json", {"stations": stations, "precincts": {"type": "FeatureCollection", "features": precincts},
                           "companies": {"type": "FeatureCollection", "features": companies}})
 
-    city = {k: median_from(sum(times[k].values(), Counter())) for k in times}
+    city = {k: median_from(added(k)) for k in SERVICES}
+    hours = {k: [median_from(sum((c for (_, h), c in times[k].items() if h == hour), Counter())) for hour in range(24)] for k in SERVICES}
     rank = lambda k: sorted((f["properties"][k], f["id"]) for f in precincts if k in f["properties"])
     return {"hospitals": sum(s["k"] == "hosp" for s in stations), "er": sum(s["k"] == "hosp" and "ed" in s for s in stations),
             "police": sum(s["k"] == "police" for s in stations), "fire": sum(s["k"] == "fire" for s in stations), "ems": sum(s["k"] == "ems" for s in stations),
             "precincts": len(precincts), "companies": len(companies), "no_station": missing,
-            "fire_median": city["fire"], "ems_median": city["ems"], "fire_calls": sum(sum(c.values()) for c in times["fire"].values()),
-            "ems_calls": sum(sum(c.values()) for c in times["ems"].values()),
-            "fire_range": [rank("fire")[0], rank("fire")[-1]], "ems_range": [rank("ems")[0], rank("ems")[-1]], "from": "2025-10-01", "to": "2026-09-30"}
+            "hours": hours, "parts": {k: [median_from(added(k, None, part)) for part in range(4)] for k in SERVICES}, "no_time_pct": round(100 * no_time / (no_time + sum(added("police").values()))),
+            **{f"{k}_median": city[k] for k in SERVICES}, **{f"{k}_calls": sum(added(k).values()) for k in SERVICES}, **{f"{k}_range": [rank(k)[0], rank(k)[-1]] for k in SERVICES}, "from": "2025-10-01", "to": "2026-09-30"}
 
 
 # ---------- elections ----------
@@ -3894,7 +3927,204 @@ def energy():
             "home": round(float(np.median(homes)) / 1000), "grades": grades, "top5_pct": round(100 * sum(alone[:len(alone) // 20]) / sum(alone)), "estimated_pct": round(100 * sum("q" in x for x in extra) / len(extra))}
 
 
-EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth, flooding, jobs, rats, heat, sheds, energy]
+# ---------- sunlight ----------
+SUN_CELL, SUN_FINE = 40, 10                 # metres on a side, and how many shadow steps fit across one
+SUN_DAYS = [(6, 21), (5, 21), (4, 21), (3, 21), (2, 21), (1, 21), (12, 21)]      # from the longest day to the shortest. The 21sts of the other months mirror these.
+SUN_AT = (40.71, -73.95)
+LOW_FEET = 12
+
+
+def sun_at(month, day, solar_minutes):
+    """Where the sun is at a time by the sun's own clock, when noon is its highest point: angle above the horizon, and direction clockwise from north, in radians. js/layers/sun.js has the same."""
+    g = 2 * math.pi / 365 * (dt.date(2026, month, day).timetuple().tm_yday - 1)
+    tilt = .006918 - .399912 * math.cos(g) + .070257 * math.sin(g) - .006758 * math.cos(2 * g) + .000907 * math.sin(2 * g) - .002697 * math.cos(3 * g) + .00148 * math.sin(3 * g)
+    turn, lat = math.radians(solar_minutes / 4 - 180), math.radians(SUN_AT[0])
+    up = math.asin(math.sin(lat) * math.sin(tilt) + math.cos(lat) * math.cos(tilt) * math.cos(turn))
+    return up, math.atan2(-math.cos(tilt) * math.sin(turn), math.sin(tilt) * math.cos(lat) - math.cos(tilt) * math.sin(lat) * math.cos(turn)) % (2 * math.pi)
+
+
+def sun_block(job):
+    """Hours of direct sun in one part of the city, on each of SUN_DAYS, as an average over the open ground in each square. Heights come with a margin on every side, for shadows cast from outside."""
+    path, x0, y0, size, margin = job
+    H = np.load(path, mmap_mode="r")
+    a = np.zeros((size + 2 * margin,) * 2, np.int16)
+    ya, xa = max(0, y0 - margin), max(0, x0 - margin)
+    part = H[ya:y0 + size + margin, xa:x0 + size + margin]
+    a[ya - y0 + margin:ya - y0 + margin + part.shape[0], xa - x0 + margin:xa - x0 + margin + part.shape[1]] = part
+    top, cell, n = int(a.max()), SUN_CELL / SUN_FINE * 10, size // SUN_FINE              # heights are in tenths of a metre
+    inner = slice(margin, margin + size)
+    open_ground = a[inner, inner] == 0
+    squares = lambda v: v.reshape(n, SUN_FINE, n, SUN_FINE).sum((1, 3))
+    free, out = squares(open_ground), []
+    for month, day in SUN_DAYS:
+        lit = np.zeros((size, size), np.uint8)
+        for m in range(SUN_STEP // 2, 1440, SUN_STEP):
+            up, way = sun_at(month, day, m)
+            if up <= 0:
+                continue
+            s, far, drop = a, 1, cell * math.tan(up)
+            while far * drop < top and far < margin:                          # each pass doubles how far shadows have been carried
+                dx, dy, d = round(far * math.sin(way)), round(-far * math.cos(way)), int(min(far * drop, 32000))
+                t = np.full_like(s, -1)
+                h, w = s.shape
+                ys, xs = slice(max(0, dy), h + min(0, dy)), slice(max(0, dx), w + min(0, dx))      # the spot toward the sun
+                t[slice(max(0, -dy), h + min(0, -dy)), slice(max(0, -dx), w + min(0, -dx))] = np.maximum(s[ys, xs], d - 1) - d
+                s, far = np.maximum(s, t), far * 2
+            lit += s[inner, inner] <= 0
+        out.append(squares(lit * open_ground) * (SUN_STEP / 60) / np.maximum(free, 1))
+    return x0 // SUN_FINE, y0 // SUN_FINE, np.where(free >= 8, np.array(out), np.nan)
+
+
+SUN_STEP = 30                               # minutes
+
+
+def sun():
+    """Hours of direct sun on open ground on the 21st of each month, in 40 metre squares, from every building's shadow. Needs the building tiles."""
+    from concurrent.futures import ProcessPoolExecutor
+    from PIL import Image, ImageDraw
+    from scipy.ndimage import distance_transform_edt
+    csv.field_size_limit(1 << 28)
+    west, south, east, north = -74.26, 40.49, -73.69, 40.92
+    dx = SUN_CELL / KX
+    merc = lambda lat: np.log(np.tan(math.pi / 4 + np.asarray(lat) * math.pi / 360))
+    top, dy = float(merc(north)), dx * math.pi / 180
+    W, H = int((east - west) / dx), int((top - float(merc(south))) / dy)
+    heights, shapes, src = building_heights(), [], rows("buildings.csv")
+    while batch := [r for r in islice(src, 50_000)]:
+        g, owner = shapely.get_parts(shapely.from_wkt(np.array([r["the_geom"] for r in batch], dtype=object)), return_index=True)
+        high = [next(heights) for _ in batch]
+        for q, k in zip(g, owner.tolist()):
+            rings = [shapely.get_coordinates(r) for r in (q.exterior, *q.interiors)]
+            shapes.append((round(high[k] * 3.048), [np.column_stack([(c[:, 0] - west) / dx * SUN_FINE - .5, (top - merc(c[:, 1])) / dy * SUN_FINE - .5]).astype(np.float32) for c in rings]))
+    shapes.sort(key=lambda s: s[0])                                              # tallest last, so it wins where outlines overlap
+    img = Image.new("I", (W * SUN_FINE, H * SUN_FINE))
+    draw = ImageDraw.Draw(img)
+    for high, rings in shapes:
+        for k, c in enumerate(rings):
+            draw.polygon(c.ravel().tolist(), fill=0 if k else high)
+    path = CACHE / "sun_heights.npy"
+    np.save(path, np.asarray(img).astype(np.int16))
+    del shapes, img, draw
+
+    nta = json.loads((OUT / "nta.json").read_text())["features"]
+    G = shapely.make_valid(np.array([shape(f["geometry"]) for f in nta]))
+    x, y = np.meshgrid(west + (np.arange(W) + .5) * dx, np.degrees(2 * np.arctan(np.exp(top - (np.arange(H) + .5) * dy)) - math.pi / 2))
+    hood = locate(G, x.ravel(), y.ravel()).reshape(H, W)
+    size, margin = 100 * SUN_FINE, 300                                             # 4 km blocks, with shadows followed for at least 1.2 km
+    n = size // SUN_FINE
+    jobs = [(path, i * SUN_FINE, j * SUN_FINE, size, margin) for j in range(0, H, n) for i in range(0, W, n) if (hood[j:j + n, i:i + n] >= 0).any()]
+    hours = np.full((len(SUN_DAYS), H + n, W + n), np.nan)
+    with ProcessPoolExecutor(6) as pool:
+        for i, j, v in pool.map(sun_block, jobs):
+            hours[:, j:j + n, i:i + n] = v
+    hours = hours[:, :H, :W]
+    path.unlink()
+    gap = np.isnan(hours[0])
+    print(f"  {int((gap & (hood >= 0)).sum())} of {int((hood >= 0).sum())} squares are nearly all building, so they take the closest reading")
+    near = tuple(distance_transform_edt(gap, return_distances=False, return_indices=True))
+    hours = np.array([v[near] for v in hours])
+    for k, v in enumerate(hours):
+        code = np.round(v * 2).astype(int)
+        text = "".join(HEAT_CODE[c] if h >= 0 else "." for c, h in zip(code.ravel().tolist(), hood.ravel().tolist()))
+        write(f"sun-{k}.json", {"cells": re.sub(r"(.)\1{3,}", lambda m: f"{m[1]}~{len(m[0])}~", text)})
+    by = {f["properties"]["nta"]: [round(float(v[hood == i].mean()), 1) for v in hours] for i, f in enumerate(nta) if (hood == i).sum() >= 40}
+    land = hood >= 0
+    write("sun.json", {"w": W, "h": H, "west": west, "top": round(top, 9), "dx": dx, "by_nta": by, "zoom": TILE_ZOOM,
+                       "tiles": sorted(f"{p.parent.name}/{p.name.split('.')[0]}" for p in (OUT / "buildings" / str(TILE_ZOOM)).glob("*/*.pbf.gz"))})      # the outlines and heights the shadows are drawn from
+    day = [round(sum(sun_at(*d, m)[0] > 0 for m in range(0, 1440)) / 60, 1) for d in SUN_DAYS]
+    return {"squares": int(land.sum()), "city": [round(float(v[land].mean()), 1) for v in hours], "day": day,
+            "dark_pct": [round(100 * float((v[land] < 2).mean()), 1) for v in hours], "low": LOW_FEET}
+
+
+# ---------- housing violations ----------
+UPKEEP_KINDS = {"heat": "Heat and water", "mold": "Mold and leaks", "pest": "Pests", "lead": "Lead paint", "fire": "Fire and gas safety", "wall": "Walls, floors, and windows", "else": "Everything else"}
+UPKEEP_CODES = {"heat": "497 499 576 577 664 666 670 671 672 876 877 964 966 970", "mold": "507 550 583 807 850 883", "pest": "566 567 568 569 570 866 867 868 869 870",
+                "lead": "614 615 616 617 618 619 620 621 622 623 624 625 626", "fire": "512 513 521 522 524 525 526 529 530 536 538 539 542 546 693 702 742 826 838 846 1042 1503",
+                "wall": "501 502 503 504 506 508 509 790 791 801 802 804 806 808 809"}      # the housing department's own number for each kind of violation
+COMPANY = re.compile(r"\d|\b(L ?L ?C|INC|INCORPORATED|CORP|CORPORATION|CO|COMPANY|LTD|L ?L?P|TRUST|H\.?D\.?F\.?C|HOUSING|REALTY|MANAGEMENT|MGMT|MGT|ASSOCIATES|ASSOC|PROPERTY|PROPERTIES|HOLDINGS?|GROUP|PARTNERS|OWNERS|"
+                     r"CONDO|CONDOMINIUM|CHURCH|FUND|ENTERPRISES?|EQUITIES|DEVELOPMENT|CAPITAL|SERVICES|ESTATES?|UNIVERSITY|COLLEGE|HOSPITAL|SOCIETY|ALLIANCE|CITY|COOPERATIVE|TENANTS|APARTMENTS|INVESTORS|VENTURES|HOMES)\b")
+
+
+def company_name(s):
+    """A tidy company name, or nothing if it looks like a person's."""
+    up = " ".join(s.upper().replace(".", "").split())
+    if not COMPANY.search(up):
+        return ""
+    s = re.sub(r"\b(Llc|Llp|Lp|Hdfc|Ii|Iii|Iv|Usa|Ny|Nyc)\b", lambda m: m[1].upper(), re.sub(r"\bL L C\b", "LLC", up).title())
+    return re.sub(r"(\d)(St|Nd|Rd|Th)\b", lambda m: m[1] + m[2].lower(), s).replace("'S", "’s").replace("'", "’")[:60]
+
+
+def upkeep():
+    """Hazardous housing violations still open: on each residential building's outline, and added up in hexagons and by neighborhood."""
+    csv.field_size_limit(1 << 28)
+    kind_of, keys = {c: k for k, v in UPKEEP_CODES.items() for c in v.split()}, list(UPKEEP_KINDS)
+    found, latest = defaultdict(Counter), {}
+    for p in sorted(CACHE.glob("upkeep_20*.csv")):
+        for r in rows(p.name):
+            c = found[r["buildingid"]]
+            c[p.stem[-1]] += 1; c[kind_of.get(r["ordernumber"], "else")] += 1
+            latest[r["buildingid"]] = max(latest.get(r["buildingid"], ""), r["inspectiondate"][:7])
+    owner = defaultdict(dict)
+    for r in rows("upkeep_owners.csv"):
+        if r["registrationid"] != "0" and (n := company_name(r["corporationname"])):
+            owner[r["registrationid"]].setdefault(r["type"], n)
+    # Several records can share one building. Add them up, and name it after the one with the most homes.
+    B, matched = {}, set()
+    for r in sorted(rows("upkeep_buildings.csv"), key=lambda r: -num(r["legalclassa"]) - num(r["legalclassb"])):
+        homes, c = int(num(r["legalclassa"]) + num(r["legalclassb"])), found.get(r["buildingid"], Counter())
+        if (homes < 3 and not c) or len(r["bin"]) != 7 or r["bin"].endswith("000000"):
+            continue
+        matched.add(r["buildingid"])
+        b = B.setdefault(r["bin"], {"u": 0, "c": Counter(), "id": int(r["buildingid"]), "a": street_name(f"{r['housenumber']} {r['streetname']}"), "public": r["managementprogram"] == "NYCHA", "own": owner.get(r["registrationid"], {}), "t": ""})
+        b["u"] += homes; b["c"] += c; b["t"] = max(b["t"], latest.get(r["buildingid"], ""))
+    total = sum(c["B"] + c["C"] for c in found.values())
+    placed, lon, lat, bins = TileWriter(OUT / "upkeep", "upkeep", TILE_ZOOM), [], [], []
+    src = rows("buildings.csv")
+    while batch := [r for r in islice(src, 50_000)]:
+        batch = [r for r in batch if r["feature_code"] == "2100" and r["bin"] in B]
+        if not batch:
+            continue
+        g, props = shapely.from_wkt(np.array([r["the_geom"] for r in batch], dtype=object)), []
+        for r in batch:
+            b = B[r["bin"]]; c = b["c"]
+            props.append({"u": b["u"], "a": b["a"], "j": b["id"]} | ({"p": 1} if b["public"] else {}) | {k: c[k] for k in ("B", "C", *keys) if c[k]}
+                         | ({"t": b["t"]} if b["t"] else {}) | ({"o": b["own"]["CorporateOwner"]} if "CorporateOwner" in b["own"] else {}) | ({"g": b["own"]["Agent"]} if "Agent" in b["own"] and b["own"]["Agent"] != b["own"].get("CorporateOwner") else {}))
+        xy = shapely.get_coordinates(shapely.centroid(g))
+        lon += xy[:, 0].tolist(); lat += xy[:, 1].tolist(); bins += [r["bin"] for r in batch]
+        placed.add(shapely.simplify(g, .4 / KX), props)
+    have, size = placed.finish()
+    print(f"upkeep/          {size / 1e6:6.2f} MB in {len(have)} tiles")
+
+    # Rates use private buildings with three or more homes, which must register and are all on the list. Public housing is inspected in another way.
+    fair = lambda b: b["u"] >= 3 and not b["public"]
+    nta = json.loads((OUT / "nta.json").read_text())["features"]
+    hood = locate(shapely.make_valid(np.array([shape(f["geometry"]) for f in nta])), lon, lat).tolist()
+    cells, hoods, seen = defaultdict(Counter), defaultdict(Counter), set()
+    for x, y, n, h in zip(lon, lat, bins, hood):
+        b = B[n]
+        if n in seen or not fair(b):
+            continue
+        seen.add(n)
+        for box in (cells[h3.latlng_to_cell(y, x, 9)], hoods[nta[h]["properties"]["nta"]] if h >= 0 else Counter()):
+            box.update(b["c"]); box["u"] += b["u"]; box["n"] += 1; box["clean"] += not b["c"]
+    hexes = []
+    for h, c in sorted(cells.items()):
+        if c["u"] < 20:
+            continue
+        ring = [[round(b, 5), round(a, 5)] for a, b in h3.cell_to_boundary(h)]
+        hexes.append({"type": "Feature", "id": len(hexes), "geometry": {"type": "Polygon", "coordinates": [ring + ring[:1]]}, "properties": {k: c[k] for k in ("u", "n", "clean", "B", "C", *keys) if c[k]}})
+    every = [B[n] for n in seen]
+    city, load_ = sum((b["c"] for b in every), Counter()), sorted((b["c"]["B"] + b["c"]["C"] for b in every), reverse=True)
+    write("upkeep.json", {"kinds": UPKEEP_KINDS, "zoom": TILE_ZOOM, "tiles": have, "hex": {"type": "FeatureCollection", "features": hexes},
+                          "by_nta": {k: {x: v[x] for x in ("u", "n", "clean", "B", "C", *keys)} for k, v in sorted(hoods.items()) if v["u"] >= 200}})
+    homes = sum(b["u"] for b in every)
+    return {"buildings": len(every), "homes": homes, "open": city["B"] + city["C"], "worst": city["C"], "all_open": total, "drawn": len(set(bins)), "unplaced": len(B) - len(set(bins)),
+            "clean_pct": round(100 * sum(not b["c"] for b in every) / len(every), 1), "top5_pct": round(100 * sum(load_[:len(load_) // 20]) / sum(load_), 1),
+            "per10": round(10 * (city["B"] + city["C"]) / homes, 2), "kinds": {k: city[k] for k in keys}, "from": UPKEEP_FROM, "to": UPKEEP_ON,
+            "owned_pct": round(100 * sum(bool(b["own"]) for b in every) / len(every))}
+
+
+EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth, flooding, jobs, rats, heat, sheds, energy, sun, upkeep]
 
 
 def tracts():

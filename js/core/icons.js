@@ -39,6 +39,8 @@ export const icons = {
   rain: [P('M7 14a4 4 0 0 1-.4-8A5.5 5.5 0 0 1 17 6.6 3.8 3.8 0 0 1 17 14Z'), P('M8 17.5l-1 3M12.5 17.5l-1 3M17 17.5l-1 3')],   // a cloud with rain falling
   case: [R(3, 7.5, 18, 12.5, 2), P('M8.5 7.5V5a1.5 1.5 0 0 1 1.5-1.5h4A1.5 1.5 0 0 1 15.5 5v2.5M3 13h18M12 11.8v2.4')],                  // a briefcase
   gauge: [P('M4.5 18.5a9 9 0 1 1 15 0M12 14l4-5.5'), C(12, 14.5, 1.4)],                      // a dial with its needle
+  shadow: [P('M4 13V7l4-3.5L12 7v6ZM12 13l9 7.5H11L4 13'), C(19, 5, 2)],                      // a house, its shadow, and the sun
+  wrench: [P('M14.5 6.5a4.5 4.5 0 0 1 5.6-1.2L17 8.4l.6 2 2 .6 1.2-1.2a4.6 4.6 0 0 1-6.4 4.4L8 20.5a2.1 2.1 0 0 1-3-3L11.3 11a4.6 4.6 0 0 1 3.2-4.5Z')],
   scaffold: [P('M3 5h18v4H3ZM5 9v12M12 9v12M19 9v12M5 20l7-9M12 20l7-9')],                      // a shed's roof on braced posts
   rat: [P('M21.5 15.5c-1.5-4-4.5-6-8.5-6-5 0-8 3-8 7.5h14.5c1.2 0 2-.5 2-1.5Z'), C(16, 8.5, 2), P('M5 17c-2.5 0-3-1.8-2-3.5s.5-3.5-1-4')],   // a rat with its tail behind it
   siren: [P('M6 18v-6a6 6 0 0 1 12 0v6M4 18h16v3H4ZM12 2v2M4.2 5.2l1.4 1.4M19.8 5.2l-1.4 1.4M12 10v4')],   // an emergency light on its base

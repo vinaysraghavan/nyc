@@ -403,6 +403,34 @@ def sheds():
     get("shed_facades.csv", NYC + "xubg-57si.csv", limit=100000, select="bin,cycle,current_status,filing_status,filing_date,submitted_on", where="cycle in('9','10')")
 
 
+UPKEEP_FROM, UPKEEP_ON = "2024-01-01", "2026-12-29"      # housing violations found since the first date and still open on the second
+
+
+def upkeep():
+    """Hazardous housing violations that are still open, every building the housing department inspects, and the companies registered as owners."""
+    for year in range(int(UPKEEP_FROM[:4]), int(UPKEEP_ON[:4]) + 1):
+        for kind in "BC":
+            get(f"upkeep_{year}{kind}.csv", NYC + "wvxf-dwi5.csv", limit=600000, order="violationid", select="violationid,buildingid,ordernumber,inspectiondate",
+                where=f"violationstatus='Open' and class='{kind}' and inspectiondate between '{year}-01-01' and '{min(str(year) + '-12-31', UPKEEP_ON)}'")
+    get("upkeep_buildings.csv", NYC + "kj4p-ruqc.csv", limit=500000, order="buildingid", where="recordstatus='Active' and lifecycle='Building'",
+        select="buildingid,bin,boroid,block,lot,housenumber,streetname,managementprogram,legalclassa,legalclassb,registrationid")
+    # Company names only. The same list names individual people, which this site has no reason to repeat.
+    get("upkeep_owners.csv", NYC + "feu5-w2e2.csv", limit=500000, order="registrationcontactid", select="registrationid,type,corporationname",
+        where="type in('CorporateOwner','Agent') and corporationname is not null")
+
+
+def response():
+    """How long firefighters, ambulances, and police took to arrive, by precinct and hour of the day."""
+    for name, data, where in (("fire_times.csv", "8m42-w767", "incident_classification_group='Structural Fires'"),
+                              ("ems_times.csv", "76xm-jjuj", "initial_severity_level_code in ('1','2','3')")):     # the City's "life-threatening" calls
+        get(name, NYC + f"{data}.csv", limit=1000000, select="policeprecinct,date_extract_hh(incident_datetime) as hour,incident_response_seconds_qy,count(*) as n",
+            where=f"{where} AND valid_incident_rspns_time_indc='Y' AND incident_datetime between '{SAFETY_FROM}' and '{SAFETY_TO}'",
+            group="policeprecinct,hour,incident_response_seconds_qy", order="policeprecinct,hour,incident_response_seconds_qy")
+    for name, data in (("police_times_old.csv", "d6zx-ckhd"), ("police_times_new.csv", "n2zq-pubd")):     # past years, and this year
+        get(name, NYC + f"{data}.csv", limit=1000000, order="cad_evnt_id", select="cad_evnt_id,nypd_pct_cd,typ_desc,add_ts,arrivd_ts",
+            where=f"cip_jobs='Critical' AND add_ts between '{SAFETY_FROM}' and '{SAFETY_TO}'")
+
+
 def main():
     CACHE.mkdir(exist_ok=True)
     get("nta.geojson", NYC + "9nt8-h7nd.geojson", limit=500)
@@ -615,11 +643,7 @@ def main():
     get("precinct_list.html", "https://www.nyc.gov/site/nypd/bureaus/patrol/precincts-landing.page")     # station addresses and phones
     precinct_places()
     get("fire_companies.geojson", NYC + "bst7-5464.geojson", limit=1000)
-    for name, data, where in (("fire_times.json", "8m42-w767", "incident_classification_group='Structural Fires'"),
-                              ("ems_times.json", "76xm-jjuj", "initial_severity_level_code in ('1','2','3')")):     # the City's "life-threatening" calls
-        get(name, NYC + f"{data}.json", limit=400000, select="policeprecinct,incident_response_seconds_qy,count(*) as n",
-            where=f"{where} AND valid_incident_rspns_time_indc='Y' AND incident_datetime between '{SAFETY_FROM}' and '{SAFETY_TO}'",
-            group="policeprecinct,incident_response_seconds_qy", order="policeprecinct,incident_response_seconds_qy")
+    response()
     get("libraries.json", NYC + "ji82-xba5.json", limit=1000, order="uid", select="uid,facname,address,boro,opname,latitude,longitude",
         where="facsubgrp='PUBLIC LIBRARIES' AND opname like '%Library'")
     # bookstores, as mapped by OpenStreetMap volunteers inside the city line (Q60 is New York City on Wikidata)
@@ -669,6 +693,7 @@ def main():
     get("zips.geojson", NYC + "pri4-ifjk.geojson", limit=500)
     sheds()
     energy()
+    upkeep()
     (CACHE / "periods.json").write_text(json.dumps(dict(
         year=[YEAR_START, YEAR_END], ride=[RIDE_START, RIDE_END], od=[OD_MONTH, OD_DAY, "2026"])))
 

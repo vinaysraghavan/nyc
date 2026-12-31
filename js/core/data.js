@@ -13,3 +13,9 @@ export function data(name) {
   }
   return cache.get(name);
 }
+
+/** The contents of a gzipped file. Some servers unpack it on the way, so look before unpacking. */
+export async function unzip(response) {
+  const b = await response.arrayBuffer(), h = new Uint8Array(b, 0, 2);
+  return h[0] !== 0x1f || h[1] !== 0x8b ? b : new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
