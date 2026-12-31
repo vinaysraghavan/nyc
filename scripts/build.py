@@ -37,6 +37,8 @@
     .venv/bin/python scripts/build.py energy     # only energy use in large buildings
     .venv/bin/python scripts/build.py sun        # only hours of sun (about four minutes)
     .venv/bin/python scripts/build.py upkeep     # only housing violations
+    .venv/bin/python scripts/build.py trash      # only where trash goes
+    .venv/bin/python scripts/build.py dogs       # only licensed dogs
 
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
@@ -51,7 +53,7 @@ import numpy as np
 import shapely
 from shapely.geometry import shape, mapping
 
-from fetch import DEM_STEP, ELECTIONS, ENERGY_YEAR, HEAT_DAYS, JOBS_YEAR, RATS_FROM, SHEDS_ON, UPKEEP_FROM, UPKEEP_ON, YEAR_END
+from fetch import DEM_STEP, DOGS_YEAR, ELECTIONS, ENERGY_YEAR, HEAT_DAYS, JOBS_YEAR, RATS_FROM, SHEDS_ON, TRASH_FROM, TRASH_TO, TRASH_YEAR, UPKEEP_FROM, UPKEEP_ON, YEAR_END
 from tiles import TileWriter, write_dots, write_points
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -4124,7 +4126,184 @@ def upkeep():
             "owned_pct": round(100 * sum(bool(b["own"]) for b in every) / len(every))}
 
 
-EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth, flooding, jobs, rats, heat, sheds, energy, sun, upkeep]
+
+# ---------- trash ----------
+# The three files spell the same places differently. For each: the names in the district list, the number in the yearly files, and a plain name.
+TRASH_STOPS = {
+    "Reworld - Essex": (["Reworld – Essex"], "115", "Reworld Essex, Newark"),
+    "91 St MTS": (["91st St. - MTS"], "181", "East 91st Street Marine Transfer Station"),
+    "North Shore MTS": (["North Shore - MTS"], "148", "North Shore Marine Transfer Station"),
+    "Hamilton MTS": (["Hamilton"], "54", "Hamilton Avenue Marine Transfer Station"),
+    "Southwest MTS": (["Southwest MTS"], "376", "Southwest Brooklyn Marine Transfer Station"),
+    "SITS": (["S.I.T.S."], "67", "Staten Island Transfer Station"),
+    "WM - Harlem River": (["WM - Harlem River"], "101", "Harlem River Yard, Bronx"),
+    "WM - Review": (["WM - Review"], "31", "Review Avenue Transfer Station, Queens"),
+    "WM - Varick": (["WM - Varick"], "103", "Varick Avenue Transfer Station, Brooklyn"),
+    "Tully": ([], "2", "Tully Environmental, Queens"),
+    "American Recycling": (["American Recycling"], "367", "American Recycling, Queens"),
+    "Regal": ([], "407", "Regal Recycling, Queens"),
+    "SMR - BK": (["Sims - Bklyn"], None, "Sims recycling plant, Sunset Park"),
+    "Sims - NJ": (["Sims - Jersey"], None, "Sims, Jersey City"),
+    "Sims - BX": (["Sims - Bronx"], None, "Sims, Hunts Point"),
+    "Sims - LIC": (["Sims - LIC"], None, "Sims, Long Island City"),
+    "Pratt - SI": (["Visy SI"], None, "Pratt paper mill, Staten Island"),
+    "59th St MTS": (["Visy 59th St."], None, "West 59th Street paper pier"),
+    "SICF": (["Fresh Kills / SI Compost"], None, "Staten Island Compost Facility"),
+    "MET-Denali": (["Metropolitan"], None, "Metropolitan Transfer Station, Bronx"),
+    "WM - Elizabeth": (["WM - Elizabeth"], None, "Waste Management, Elizabeth"),
+    "WM - A1 Yonkers": (["WM A1 Compaction - Yonkers"], None, "Waste Management, Yonkers"),
+}
+TRASH_ENDS = {"10": "Maplewood Landfill", "370": "Atlantic Waste Landfill", "403": "High Acres Landfill", "180": "Lee County Landfill", "616": "McKean County Landfill", "162": "Seneca Meadows Landfill",
+              "345": "Keystone Landfill", "175": "Commonwealth Landfill", "100": "Fairless Landfill", "339": "Tullytown Landfill", "668": "Arrowhead Landfill",
+              "115": "Reworld Essex", "65": "Reworld Delaware Valley", "237": "Reworld Niagara", "114": "Reworld Hempstead"}
+STATES = {"NY": "New York", "NJ": "New Jersey", "PA": "Pennsylvania", "VA": "Virginia", "SC": "South Carolina", "AL": "Alabama"}
+
+
+def trash():
+    """The trip each district's trash takes: the first stop, then the landfill or the plant that burns it."""
+    pop = Counter()
+    for f in json.loads((OUT / "nta.json").read_text())["features"]:
+        pop[{"MN": 1, "BX": 2, "BK": 3, "QN": 4, "SI": 5}[f["properties"]["nta"][:2]] * 100 + int(f["properties"]["nta"][2:4])] += f["properties"]["pop"]
+    raw, sites, got = {r["label"]: r for r in rows("trash_stops.csv")}, {r["unique_id"]: r for r in rows("trash_ends.csv")}, {r["facility_id"]: r for r in rows("trash_received.csv")}
+    assert {i for _, i, _ in TRASH_STOPS.values() if i} == set(got), "a transfer station is missing from the list"
+    routes = list(rows("trash_routes.csv"))
+    far = defaultdict(float)
+    for r in routes:
+        far[r["disposal_site_id"]] = max(far[r["disposal_site_id"]], num(r["miles_to_site"]))
+    where = {"65": (-75.3865, 39.8265, "Chester", "PA")}                          # missing from the City's list of places
+    where |= {k: (float(r["longitude"]), float(r["latitude"]), r["borough_city"], r["state"]) for k, r in sites.items()}
+    ends, order = {}, []
+    stops, alias = [], {}
+    for label, (names, fid, name) in TRASH_STOPS.items():
+        r = raw[label]
+        x, y = map(float, re.findall(r"-?\d+\.\d+", r["point"]))
+        s = {"name": name, "at": [round(x, 5), round(y, 5)], "address": f"{r['address']}, {r['city']}"}
+        if fid:
+            s["tons"] = round(num(got[fid]["facility_actual_tons_delivered"]))
+            if got[fid]["facility_type"] == "MTS":
+                s["barge"] = 1
+            out, mine = [], [r for r in routes if r["facility_id"] == fid]
+            day = sum(num(r["facility_tons_day_by_disposal"]) for r in mine)
+            for r in sorted(mine, key=lambda r: -num(r["facility_tons_day_by_disposal"])):
+                e = r["disposal_site_id"] if r["disposal_site_id"] in TRASH_ENDS else fid      # the plant in Newark burns what it receives
+                lo, la, town, state = where[e]
+                miles = num(r["miles_to_site"])
+                if miles and miles < .9 * math.hypot((lo - x) * KX, (la - y) * 111320) / 1609.34:      # one trip to Alabama is listed as 24 miles
+                    miles = far[e]
+                share = num(r["facility_tons_day_by_disposal"]) / day
+                if e not in ends:
+                    ends[e] = {"name": TRASH_ENDS[e], "town": f"{town}, {STATES[state]}", "state": STATES[state], "burn": int(r["type_of_disposal_site"] == "WTE"), "at": [round(lo, 4), round(la, 4)], "tons": 0}
+                    order.append(e)
+                ends[e]["tons"] += share * s["tons"]
+                out.append([order.index(e), round(share, 4), round(miles), {"RR": "rail", "T": "truck", "T/RR": "truck and rail"}.get(r["truck_or_rr"], "")])
+            s["out"] = out
+            s["burn"] = round(sum(o[1] for o in out if ends[order[o[0]]]["burn"]), 3)
+        for n in names:
+            alias[n] = len(stops)
+        stops.append(s)
+    tons = defaultdict(Counter)
+    months = set()
+    for r in rows("trash_tons.csv"):
+        months.add(r["month"])
+        cd = {"Manhattan": 1, "Bronx": 2, "Brooklyn": 3, "Queens": 4, "Staten Island": 5}[r["borough"]] * 100 + int(re.sub(r"\D", "", r["communitydistrict"]))
+        tons[cd].update(refuse=num(r["refusetonscollected"]), paper=num(r["papertonscollected"]), mgp=num(r["mgptonscollected"]), food=num(r["resorganicstons"]), school=num(r["schoolorganictons"]))
+    assert len(months) == 12 and len(tons) == 59, (len(months), len(tons))
+    shapes = {int(f["properties"]["boro_cd"]): f for f in load("district_community.geojson")["features"]}
+    G = coverage(shapely.make_valid(np.array([shape(f["geometry"]) for f in shapes.values()])), 12)
+    geom, feats = dict(zip(shapes, G)), []
+    for r in sorted(rows("trash_vendors.csv"), key=lambda r: r["districtcode"]):
+        cd = int(r["districtcode"])
+        parts = shapely.get_parts(geom[cd])
+        p = shapely.point_on_surface(parts[np.argmax(shapely.area(parts))])
+        c = tons[cd]
+        feats.append({"type": "Feature", "id": cd, "properties": {"cd": cd, "pop": pop[cd], "at": [round(p.x, 5), round(p.y, 5)], **{k: round(v) for k, v in c.items()},
+            "to": {k: alias[r[f"{q}_curb_pri"]] for k, q in (("refuse", "ref"), ("paper", "pap"), ("mgp", "mgp"), ("food", "org"))}, **({"back": alias[r["ref_curb_sec"]]} if r["ref_curb_sec"] else {})}, "geometry": geo(geom[cd])})
+    E = [e | {"tons": round(e["tons"])} for e in (ends[k] for k in order)]
+    write("trash.json", {"districts": {"type": "FeatureCollection", "features": feats}, "stops": stops, "ends": E})
+    total, sent = sum((Counter(c) for c in tons.values()), Counter()), sum(s.get("tons", 0) for s in stops)
+    trips = [(s["tons"] * o[1], o[2], o[3], ends[order[o[0]]]) for s in stops for o in s.get("out", [])]
+    all_ = sum(total.values())
+    return {"from": TRASH_FROM, "to": TRASH_TO, "year": TRASH_YEAR, "tons": {k: round(v) for k, v in total.items()}, "sent": sent,
+            "burn_pct": round(100 * sum(t for t, _, _, e in trips if e["burn"]) / sent, 1), "miles": round(sum(t * m for t, m, _, _ in trips) / sent),
+            "rail_pct": round(100 * sum(t for t, _, h, _ in trips if h == "rail") / sent, 1), "states": dict(Counter({s: round(100 * sum(t for t, _, _, e in trips if e["state"] == s) / sent, 1) for s in STATES.values()}).most_common()),
+            "sorted_pct": round(100 * (1 - total["refuse"] / all_), 1), "pounds": round(2000 * total["refuse"] / sum(pop[c] for c in tons))}
+
+
+# ---------- dogs ----------
+DOG_BREEDS = [(r"pit bull|staffordshire", "Pit bull"), (r"^(french )?poodle", "Poodle"), (r"^dachshund", "Dachshund"), (r"pembroke|cardigan|^corgi", "Corgi"), (r"^jindo", "Jindo"), (r"french bulldog|bull dog, french", "French bulldog"),
+              (r"^bulldog$|bull dog, english", "English bulldog"), (r"cattle ?dog", "Australian cattle dog"), (r"miniature schnauzer|schnauzer, miniature", "Miniature schnauzer"), (r"^shepard", "Shepherd mix, unspecified"),
+              (r"^terrier( mix)?$", "Terrier mix, unspecified"), (r"^hound", "Hound mix, unspecified"), (r"australian shepherd|american shepherd", "Australian shepherd"), (r"^goldendoodle", "Goldendoodle"), (r"wheat[eo]n", "Wheaten terrier"),
+              (r"^west high", "West Highland terrier"), (r"^cot[to]+n de", "Coton de Tulear"), (r"^collie, border", "Border collie"), (r"^bass?ett? hound", "Basset hound"), (r"jack russell|parson russell|^russell", "Jack Russell terrier"),
+              (r"^labrador", "Labrador retriever"), (r"^yorkshire", "Yorkshire terrier"), (r"^german shepherd", "German shepherd"), (r"^cavalier", "Cavalier King Charles spaniel"), (r"^siberian", "Siberian husky"), (r"^shih tzu", "Shih tzu"), (r"^shiba", "Shiba inu")]
+NO_NAME = re.compile(r"^(unknown|name|name not provided|none|no name|not provided|n/?a|na|unnamed|dog|puppy|tbd|test|x+|\W*|\.)$", re.I)
+
+
+def dog_breed(raw):
+    """One plain name for a breed and its mixes, or None if the license does not say."""
+    if not raw or raw.lower() == "unknown":
+        return None
+    plain = re.sub(r"\s*(crossbreed|\bmix)\s*$", "", raw, flags=re.I).strip()
+    for pattern, name in DOG_BREEDS:
+        if re.search(pattern, plain, re.I):
+            return name
+    first, *rest = plain.split()
+    return " ".join([first] + [w if w in ("Russell", "King", "Charles", "Highland") else w.lower() for w in rest])
+
+
+def dogs():
+    """Licensed dogs by ZIP code: how many, which breeds, and what they are called."""
+    R, seen, twice = rows("dogs.csv"), set(), 0
+    F = load("zips.geojson")["features"]
+    home = {z.strip(): f["properties"]["modzcta"] for f in F for k in ("label", "zcta", "modzcta") for z in f["properties"][k].split(",")}
+    n, breeds, names, lost = Counter(), defaultdict(Counter), defaultdict(Counter), 0
+    allb, alln, known = Counter(), Counter(), 0
+    for r in R:
+        name = " ".join(r["animalname"].split()).upper()
+        real = not NO_NAME.match(name)
+        key = (name, r["breedname"], r["animalgender"], r["animalbirth"], r["zipcode"])
+        if real and key in seen:                                                   # a license renewed during the year is listed twice
+            twice += 1
+            continue
+        seen.add(key)
+        z = home.get(r["zipcode"][:5])
+        if not z or z == "99999":
+            lost += 1
+            continue
+        n[z] += 1
+        b = dog_breed(r["breedname"])
+        if b:
+            breeds[z][b] += 1; allb[b] += 1; known += 1
+        if real:
+            names[z][name.title()] += 1; alln[name.title()] += 1
+    B, N = [b for b, _ in allb.most_common(40)], [x for x, _ in alln.most_common(100)]
+    G = coverage(shapely.make_valid(np.array([shape(f["geometry"]) for f in F])), 12)
+    feats = []
+    for f, g in zip(F, G):
+        z, people = f["properties"]["modzcta"], int(num(f["properties"]["pop_est"]) or 0)
+        if z == "99999":
+            continue
+        parts = shapely.get_parts(g)
+        p = shapely.point_on_surface(parts[np.argmax(shapely.area(parts))])
+        d = {"zip": z, "pop": people, "n": n[z], "at": [round(p.x, 5), round(p.y, 5)]}
+        if people >= MIN_POP:
+            d["rate"] = round(1000 * n[z] / people, 1)
+        if n[z] >= 100:
+            d["known"] = sum(breeds[z].values())
+            d["breeds"] = [breeds[z][b] for b in B]
+            d["names"] = [names[z][x] for x in N]
+            d["top"] = sorted(((c, x) for x, c in names[z].items()), key=lambda t: (-t[0], -alln[t[1]]))[:5]
+            d["top"] = [[x, c] for c, x in d["top"]]
+        feats.append({"type": "Feature", "id": int(z), "properties": d, "geometry": geo(g)})
+    runs = [f for f in load("dog_runs.geojson")["features"] if f["geometry"] and f["properties"].get("featurestatus", "Active") == "Active"]
+    rg = shapely.make_valid(np.array([shape(f["geometry"]) for f in runs]))
+    pts = shapely.get_coordinates(shapely.point_on_surface(rg)).tolist()
+    write("dogs.json", {"zips": {"type": "FeatureCollection", "features": feats}, "breeds": [[b, allb[b]] for b in B], "names": [[x, alln[x]] for x in N],
+        "runs": sorted([(f["properties"]["name"] or "Dog run").strip(), round(x, 5), round(y, 5), int("off" in (f["properties"].get("dog_area_type") or "").lower())] for f, (x, y) in zip(runs, pts))})
+    people = sum(f["properties"]["pop"] for f in feats)
+    return {"year": DOGS_YEAR, "n": sum(n.values()), "known": known, "twice": twice, "lost": lost, "runs": len(runs), "rate": round(1000 * sum(n.values()) / people, 1), "kinds": len(allb)}
+
+
+EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth, flooding, jobs, rats, heat, sheds, energy, sun, upkeep, trash, dogs]
 
 
 def tracts():

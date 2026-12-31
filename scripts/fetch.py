@@ -15,6 +15,8 @@ HEAT_DAYS = {"LC08_L2SP_013032": "20220619 20220806 20230809 20240827 20250611 2
              "LC08_L2SP_014032": "20230731 20240717 20250602 20260723 20260808",
              "LC09_L2SP_013032": "20230801 20240702 20250603 20250822 20260708 20260809",
              "LC09_L2SP_014032": "20220704 20220720 20230723 20240810 20250728 20260613"}
+TRASH_FROM, TRASH_TO, TRASH_YEAR = "2025 / 12", "2026 / 11", 2025      # collection: twelve full months. Where it went: the latest full year
+DOGS_YEAR = 2025                                     # the file calls this 2026, after the year it was made
 JOBS_YEAR, RATS_FROM = 2024, "2023-12-01"            # commuting, and rat inspections: three twelve-month periods
 OD_DATASET, OD_MONTH, OD_DAY = "28vm-gjqr", 10, "Wednesday"
 
@@ -406,6 +408,22 @@ def sheds():
 UPKEEP_FROM, UPKEEP_ON = "2024-01-01", "2026-12-29"      # housing violations found since the first date and still open on the second
 
 
+def trash():
+    """What the Sanitation Department collects in each district, where each kind goes first, and where trash ends up."""
+    get("trash_tons.csv", NYC + "ebb7-mvp5.csv", limit=5000, order="month,communitydistrict", where=f"month>='{TRASH_FROM}' and month<='{TRASH_TO}'")
+    get("trash_vendors.csv", NYC + "fpv2-r9br.csv", limit=100, select="districtcode,ref_curb_pri,ref_curb_sec,pap_curb_pri,mgp_curb_pri,org_curb_pri")
+    get("trash_stops.csv", NYC + "mf9g-zhbw.csv", limit=100, select="name,label,address,city,state,swm_facility_id,point")
+    get("trash_ends.csv", NYC + "ufxk-pq9j.csv", limit=100, select="name,unique_id,type,borough_city,state,latitude,longitude")
+    get("trash_received.csv", NYC + "6r9j-qrwz.csv", limit=1000, where=f"calendar_year='{TRASH_YEAR}'")
+    get("trash_routes.csv", NYC + "99xv-he3n.csv", limit=1000, where=f"calendar_year='{TRASH_YEAR}'")
+
+
+def dogs():
+    """Dogs with a license that was active at some point in the year, and fenced dog runs in parks."""
+    get("dogs.csv", NYC + "nu7n-tubp.csv", limit=300000, order=":id", where=f"extract_year='{DOGS_YEAR + 1}'", select="animalname,animalgender,animalbirth,breedname,zipcode,licenseissueddate,licenseexpireddate")
+    get("dog_runs.geojson", NYC + "hxx3-bwgv.geojson", limit=1000)
+
+
 def upkeep():
     """Hazardous housing violations that are still open, every building the housing department inspects, and the companies registered as owners."""
     for year in range(int(UPKEEP_FROM[:4]), int(UPKEEP_ON[:4]) + 1):
@@ -694,6 +712,8 @@ def main():
     sheds()
     energy()
     upkeep()
+    trash()
+    dogs()
     (CACHE / "periods.json").write_text(json.dumps(dict(
         year=[YEAR_START, YEAR_END], ride=[RIDE_START, RIDE_END], od=[OD_MONTH, OD_DAY, "2026"])))
 

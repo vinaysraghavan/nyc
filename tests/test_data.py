@@ -1,6 +1,7 @@
 """Checks on the published data files.  python3 -m unittest discover tests"""
 from collections import Counter
 import gzip, json, math, pathlib, re, unittest
+from collections import Counter
 
 DATA = pathlib.Path(__file__).resolve().parent.parent / "data"
 load = lambda n: json.loads((DATA / f"{n}.json").read_text())
@@ -726,6 +727,55 @@ class DataTest(unittest.TestCase):
         town = d["by_nta"][n["Stuyvesant Town-Peter Cooper Village"]]
         self.assertTrue(town["u"] > 11000 and 45 <= town["B"] + town["C"] <= 55, "the map says about 50")
         self.assertTrue(all((DATA / "upkeep" / str(d["zoom"]) / f"{t}.pbf.gz").exists() for t in d["tiles"]))
+
+    def test_trash(self):
+        d, s = load("trash"), self.s["trash"]
+        D, stops, ends = [f["properties"] for f in d["districts"]["features"]], d["stops"], d["ends"]
+        self.assertEqual(len(D), 59)
+        for p in D:
+            self.assertEqual(set(p["to"]), {"refuse", "paper", "mgp", "food"})
+            self.assertTrue(stops[p["to"]["refuse"]]["out"], "every district's trash has somewhere to end up")
+        for x in stops:
+            self.assertTrue(-74.3 < x["at"][0] < -73.7 and 40.5 < x["at"][1] < 41)
+            if "out" in x:
+                self.assertAlmostEqual(sum(o[1] for o in x["out"]), 1, delta=.002)
+                for e, _, miles, how in x["out"]:                                       # never shorter than a straight line
+                    a, b = x["at"], ends[e]["at"]
+                    self.assertGreater(miles + (0 if how else 5), .89 * math.hypot((a[0] - b[0]) * math.cos(math.radians((a[1] + b[1]) / 2)), a[1] - b[1]) * 69)
+        self.assertEqual(s["sent"], sum(x.get("tons", 0) for x in stops))
+        self.assertAlmostEqual(sum(e["tons"] for e in ends), s["sent"], delta=20)
+        self.assertLess(abs(s["sent"] / s["tons"]["refuse"] - 1), .1, "tons received and tons collected are counted separately, a few months apart")
+        self.assertAlmostEqual(100 * sum(e["tons"] for e in ends if e["burn"]) / s["sent"], s["burn_pct"], delta=.1)
+        first = lambda n: sum(p["to"]["refuse"] == n for p in D)
+        self.assertEqual((stops[0]["name"], first(0), {p["cd"] // 100 for p in D if p["to"]["refuse"] == 0}), ("Reworld Essex, Newark", 8, {1}), "a view says eight Manhattan districts")
+        self.assertEqual((stops[6]["name"], first(6), max(stops, key=lambda x: x.get("tons", 0))["name"]), ("Harlem River Yard, Bronx", 12, "Harlem River Yard, Bronx"), "a view says all twelve Bronx districts, and the most trash")
+        self.assertEqual({stops[p["to"]["paper"]]["name"] for p in D if p["cd"] < 200}, {"West 59th Street paper pier"})
+        buried = sorted((e for e in ends if not e["burn"]), key=lambda e: -e["tons"])
+        self.assertEqual([e["state"] for e in buried[:3]], ["Virginia", "Virginia", "New York"], "the finding names them in this order")
+        self.assertEqual(sum(x.get("barge", 0) for x in stops), 4)
+
+    def test_dogs(self):
+        d, s = load("dogs"), self.s["dogs"]
+        Z = {f["properties"]["zip"]: f["properties"] for f in d["zips"]["features"]}
+        B = [b for b, _ in d["breeds"]]
+        self.assertEqual(sum(z["n"] for z in Z.values()), s["n"])
+        self.assertTrue(80_000 < s["n"] < 96_459 and 11 < 100 * (1 - s["known"] / s["n"]) + 4 < 14, "about one license in twelve gives no breed")
+        self.assertEqual([n for n, _ in d["names"][:3]], ["Luna", "Bella", "Coco"])
+        self.assertEqual(B[:3], ["Poodle", "Shih tzu", "Labrador retriever"])
+        self.assertFalse({n.lower() for n, _ in d["names"]} & {"unknown", "none", "name", "name not provided", "n/a", "dog"})
+        for z in Z.values():
+            self.assertEqual("breeds" in z, z["n"] >= 100)
+            if "breeds" in z:
+                self.assertLessEqual(sum(z["breeds"]), z["known"])
+                self.assertEqual(z["top"][0][1], max(n for _, n in z["top"]))
+        times = lambda k, b: Z[k]["breeds"][B.index(b)] / Z[k]["known"] / (d["breeds"][B.index(b)][1] / s["known"])
+        self.assertTrue(all(3.5 < times(k, "Shiba inu") < 5 for k in ("11354", "11355")), "the map says about four times")
+        self.assertGreater(min(times(k, "Jindo") for k in ("11222", "11211", "11101")), 3)
+        lab = Z["11215"]
+        self.assertEqual(round(lab["known"] / lab["breeds"][B.index("Labrador retriever")]), 9)
+        first = Counter(B[max((i for i, b in enumerate(B) if "unspecified" not in b), key=lambda i: z["breeds"][i])] for z in Z.values() if "breeds" in z)
+        self.assertLessEqual({b for b, n in first.items() if n > 2}, {"Poodle", "Shih tzu", "Labrador retriever", "Yorkshire terrier", "Chihuahua", "Pit bull"}, "each needs a color of its own")
+        self.assertEqual(len(d["runs"]), s["runs"])
 
     def test_company_names(self):
         import sys

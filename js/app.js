@@ -268,12 +268,12 @@ function setPlace(ll, label, fly) {
   place = { ll, label, nta }; comparing = false;
   marker?.remove(); marker = pin(map, ll);
   if (fly) flyTo({ center: ll, zoom: Math.max(map.getZoom(), current?.placeZoom || 13.5) });
-  afterPlace();
+  afterPlace(!!fly);
   // Keep the chosen spot clear of the profile card.
   if (!fly && !phone.matches) { const x = map.project(ll).x, edge = $('stage').clientWidth - 430; if (x > edge) map.panBy([x - edge, 0]); }
 }
 function clearPlace() { place = compare = null; comparing = false; marker?.remove(); marker = null; $('profile').hidden = true; afterPlace(); }
-function afterPlace() { renderPlace(); drawOutline(); if (ctx) { ctx.def.onPlace?.(ctx, loaded, place); renderDynamic(ctx.def, loaded); } saveHash(); }
+function afterPlace(flying = false) { renderPlace(); drawOutline(); if (ctx) { ctx.def.onPlace?.(ctx, loaded, place, { flying }); renderDynamic(ctx.def, loaded); } saveHash(); }
 function renderPlace() {
   if (!place) { if ($('answer')) $('answer').replaceChildren(); return; }
   const answer = ctx?.def.answer?.(ctx, loaded, place, ctx.state);

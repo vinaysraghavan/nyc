@@ -5,6 +5,8 @@ import { around } from '../js/layers/flooding.js';
 import { daylight, hoursOf, inside as within, skyline, readings, sideSun, stretches, sunAt, sunny, toLngLat, toMetres, trace } from '../js/layers/shade.js';
 import { clock as timeOfDay, hours as sunHours } from '../js/layers/sun.js';
 import { per10, problems } from '../js/layers/upkeep.js';
+import { fate, how, name as districtName, near as roundMiles } from '../js/layers/trash.js';
+import { leaders, times } from '../js/layers/dogs.js';
 import { compare, grade } from '../js/layers/energy.js';
 import { nearby, reason, span } from '../js/layers/sheds.js';
 import { coolest, heatAt } from '../js/layers/heat.js';
@@ -111,6 +113,18 @@ t('both housing maps are under People and homes', ['affordable', 'housing'].ever
   eq('a shadow at 45 degrees is as long as the building is tall', Math.round(-Math.min(...pts.map(p => p[1]))), 50);
   eq('times and hours read well', [timeOfDay(720), timeOfDay(810), timeOfDay(5), sunHours(.1), sunHours(.5), sunHours(1), sunHours(2.4)], ['noon', '1:30 p.m.', '12:05 a.m.', 'under half an hour', 'half an hour', '1 hour', '2.5 hours']);
 }
+{ // Trash: where it ends up and how it gets there, in words
+  const d = { ends: [{ town: 'Waverly, Virginia', burn: 0 }, { town: 'Newark, New Jersey', burn: 1 }, { town: 'Chester, Pennsylvania', burn: 1 }, { town: 'Niagara Falls, New York', burn: 1 }] };
+  eq('trash fates', [fate(d, { burn: 0, out: [[0, 1, 665]] }), fate(d, { burn: 0, out: [[0, .6, 665]] }), fate(d, { burn: 1, out: [[1, 1, 0]] }), fate(d, { burn: .9, out: [[2, .5, 109], [3, .4, 445], [0, .1, 600]] })],
+    ['Trash from here is buried in Virginia, about 675 miles away', 'Trash from here is mostly buried in Virginia, about 675 miles away', 'Trash from here is burned for energy in New Jersey', 'Trash from here is mostly burned for energy, in Pennsylvania and New York']);
+  eq('trash travel', [how({ barge: 1 }, 'rail'), how({}, 'truck'), how({}, ''), how({}, 'truck and rail')], ['by barge, then train', 'by truck', 'burned on site', 'by truck and train']);
+  eq('district names and round miles', [districtName(204), districtName(503), roundMiles(109), roundMiles(18), roundMiles(1000)], ['Bronx District 4', 'Staten Island District 3', '110', '20', '1,000']);
+}
+{ // Dogs: shares next to the city's, and nothing from too few dogs
+  const z = { known: 200, breeds: [30, 40, 5] };
+  eq('how common a breed is', [times(z, 0, .075), times(z, 2, .01), times({}, 0, .05)], [2, null, null]);
+  eq('top breeds skip vague ones', leaders(z, ['Poodle', 'Terrier mix, unspecified', 'Pug']), [[0, 30], [2, 5]]);
+}
 { // Upkeep: rates in words, and the most common problems first
   eq('violations for every ten homes', [per10(5, 10), per10(0, 10), per10(1, 5000)], ['5', '0', 'fewer than 0.1']);
   eq('problems in order', problems({ heat: 1, pest: 4, B: 9 }, { heat: '', mold: '', pest: '' }), ['pest', 'heat']);
@@ -185,7 +199,7 @@ eq('growth squares unpack with runs', [...squares('A.~5~Bd', 8)], [0, 255, 255, 
 eq('stages of growth', [1660, 1790, 1800, 1900, 1910, 1970, 2025].map(y => stageOf(STEPS.indexOf(y))), [0, 0, 1, 2, 3, 4, 5]);
 
 // Searching for a map by topic
-for (const [q, id] of [['rats', 'rats'], ['sunlight', 'sun'], ['shadows', 'sun'], ['landlord', 'upkeep'], ['mold', 'upkeep'], ['response time', 'safety'], ['evacuate hurricane', 'flooding'], ['hot', 'heat'], ['scaffolding', 'sheds'], ['energy', 'energy'], ['efficiency grade', 'energy'], ['sidewalk shed', 'sheds'], ['basement flood', 'flooding'], ['office', 'jobs'], ['hospital', 'safety'], ['bathroom', 'restrooms'], ['school', 'school-finder'], ['trees', 'street-trees'], ['who lives', 'people'], ['CITI bike', 'bikes'], ['museum', 'museums']]) t(`searching “${q}” finds ${id}`, findMaps(q).some(l => l.id === id), findMaps(q).map(l => l.id));
+for (const [q, id] of [['rats', 'rats'], ['sunlight', 'sun'], ['shadows', 'sun'], ['landlord', 'upkeep'], ['mold', 'upkeep'], ['garbage', 'trash'], ['landfill', 'trash'], ['compost', 'trash'], ['puppy', 'dogs'], ['poodle', 'dogs'], ['response time', 'safety'], ['evacuate hurricane', 'flooding'], ['hot', 'heat'], ['scaffolding', 'sheds'], ['energy', 'energy'], ['efficiency grade', 'energy'], ['sidewalk shed', 'sheds'], ['basement flood', 'flooding'], ['office', 'jobs'], ['hospital', 'safety'], ['bathroom', 'restrooms'], ['school', 'school-finder'], ['trees', 'street-trees'], ['who lives', 'people'], ['CITI bike', 'bikes'], ['museum', 'museums']]) t(`searching “${q}” finds ${id}`, findMaps(q).some(l => l.id === id), findMaps(q).map(l => l.id));
 eq('an address finds no maps', ['350 5th avenue', '', '  ', 'Astoria', '(['].flatMap(q => findMaps(q)).length, 0);
 eq('a match in the question comes first', findMaps('bus')[0].id, 'bus-speed');
 

@@ -42,7 +42,7 @@ export default {
 | `chart(ctx, data, state, place)` | A chart from `core/charts.js`: `bars`, `columns`. |
 | `table(ctx, data, state)` | `{title, columns, rows}` for the sortable table and CSV. Columns with `fmt` are numeric. |
 | `answer(ctx, data, place, state)` | `{headline, text}` about the place someone clicked or searched for. Add `list`, rows of `[label, value, link]`, when there are several facts. This is what makes a map personal. |
-| `onPlace(ctx, data, place, {opening})` | React when a place is chosen or cleared. Also runs when the map opens with a place already chosen, with `opening` set. |
+| `onPlace(ctx, data, place, {opening, flying})` | React when a place is chosen or cleared. Also runs when the map opens with a place already chosen, with `opening` set. `flying` is set when the map is already moving to the place, as after a search. |
 | `onClick(ctx, data, event)` | Handle a map click yourself. Return `true` to stop the profile opening. |
 | `views` | "Places to look": `{label, text, camera, state}`. |
 | `limits` | `{bounds, minZoom}`, either or both: if the subject reaches beyond the city, or if its tiles start closer in than zoom 8 (on a phone the whole city opens at about 8.8). |
