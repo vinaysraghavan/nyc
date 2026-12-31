@@ -10,6 +10,8 @@ import { leaders, times } from '../js/layers/dogs.js';
 import { opening, spot } from '../js/layers/honors.js';
 import { report, why } from '../js/layers/landmarks.js';
 import { block, busiest, sorts } from '../js/layers/tickets.js';
+import { cost, moved, real } from '../js/layers/sales.js';
+import { hourName, lateShare } from '../js/layers/night.js';
 import { tapWords } from '../js/layers/lead.js';
 import { tables } from '../js/layers/inspections.js';
 import { compare, grade } from '../js/layers/energy.js';
@@ -139,6 +141,12 @@ t('both housing maps are under People and homes', ['affordable', 'housing'].ever
   eq('tap tests', [tapWords(null), tapWords({ zip: '1', n: 1 }), tapWords({ zip: '1', n: 200, any: 50, over: 0 })], ['No one in this ZIP code has sent in a test.', 'Only 1 test came from ZIP code 1, too few to say much.', 'Of 200 tests from homes in ZIP code 1, 25% found some lead and fewer than 1% were above 15 parts per billion.']);
   eq('outdoor tables', [tables(undefined), tables(1), tables(3)], ['', 'Tables on the sidewalk', 'Tables on the sidewalk and in the roadway']);
 }
+{ // Home prices and nights out, in words
+  eq('prices', [cost(860000), cost(1250000), cost(1e6), cost(166000)], ['$860k', '$1.25M', '$1M', '$166k']);
+  eq('after inflation', [Math.round(real(150, 100, 1.2)), moved(12.3), moved(-5.6), moved(.2)], [25, 'up 12%', 'down 6%', 'about the same']);
+  eq('night hours', [hourName(0), hourName(5), hourName(6), hourName(10)], ['6 pm to 7 pm', '11 pm to 12 am', '12 am to 1 am', '4 am to 5 am']);
+  eq('how late a station runs', lateShare([10, 10, 20, 0, 0, 0, 5, 5, 5, 5, 99]), .5);
+}
 { // Upkeep: rates in words, and the most common problems first
   eq('violations for every ten homes', [per10(5, 10), per10(0, 10), per10(1, 5000)], ['5', '0', 'fewer than 0.1']);
   eq('problems in order', problems({ heat: 1, pest: 4, B: 9 }, { heat: '', mold: '', pest: '' }), ['pest', 'heat']);
@@ -213,7 +221,7 @@ eq('growth squares unpack with runs', [...squares('A.~5~Bd', 8)], [0, 255, 255, 
 eq('stages of growth', [1660, 1790, 1800, 1900, 1910, 1970, 2025].map(y => stageOf(STEPS.indexOf(y))), [0, 0, 1, 2, 3, 4, 5]);
 
 // Searching for a map by topic
-for (const [q, id] of [['rats', 'rats'], ['sunlight', 'sun'], ['shadows', 'sun'], ['landlord', 'upkeep'], ['mold', 'upkeep'], ['garbage', 'trash'], ['landfill', 'trash'], ['compost', 'trash'], ['puppy', 'dogs'], ['honorary', 'honors'], ['landmark', 'landmarks'], ['historic district', 'landmarks'], ['parking ticket', 'tickets'], ['alternate side', 'tickets'], ['tap', 'lead'], ['outdoor dining', 'inspections'], ['poodle', 'dogs'], ['response time', 'safety'], ['evacuate hurricane', 'flooding'], ['hot', 'heat'], ['scaffolding', 'sheds'], ['energy', 'energy'], ['efficiency grade', 'energy'], ['sidewalk shed', 'sheds'], ['basement flood', 'flooding'], ['office', 'jobs'], ['hospital', 'safety'], ['bathroom', 'restrooms'], ['school', 'school-finder'], ['trees', 'street-trees'], ['who lives', 'people'], ['CITI bike', 'bikes'], ['museum', 'museums']]) t(`searching “${q}” finds ${id}`, findMaps(q).some(l => l.id === id), findMaps(q).map(l => l.id));
+for (const [q, id] of [['rats', 'rats'], ['sunlight', 'sun'], ['shadows', 'sun'], ['landlord', 'upkeep'], ['mold', 'upkeep'], ['garbage', 'trash'], ['landfill', 'trash'], ['compost', 'trash'], ['puppy', 'dogs'], ['honorary', 'honors'], ['landmark', 'landmarks'], ['historic district', 'landmarks'], ['parking ticket', 'tickets'], ['alternate side', 'tickets'], ['tap', 'lead'], ['home price', 'sales'], ['real estate', 'sales'], ['co-op', 'sales'], ['nightlife', 'night'], ['bar', 'night'], ['outdoor dining', 'inspections'], ['poodle', 'dogs'], ['response time', 'safety'], ['evacuate hurricane', 'flooding'], ['hot', 'heat'], ['scaffolding', 'sheds'], ['energy', 'energy'], ['efficiency grade', 'energy'], ['sidewalk shed', 'sheds'], ['basement flood', 'flooding'], ['office', 'jobs'], ['hospital', 'safety'], ['bathroom', 'restrooms'], ['school', 'school-finder'], ['trees', 'street-trees'], ['who lives', 'people'], ['CITI bike', 'bikes'], ['museum', 'museums']]) t(`searching “${q}” finds ${id}`, findMaps(q).some(l => l.id === id), findMaps(q).map(l => l.id));
 eq('an address finds no maps', ['350 5th avenue', '', '  ', 'Astoria', '(['].flatMap(q => findMaps(q)).length, 0);
 eq('a match in the question comes first', findMaps('bus')[0].id, 'bus-speed');
 

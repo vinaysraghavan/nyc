@@ -511,6 +511,39 @@ def response():
             where=f"cip_jobs='Critical' AND add_ts between '{SAFETY_FROM}' and '{SAFETY_TO}'")
 
 
+SALES_KINDS = {"one": ("01",), "two": ("02", "03"), "condo": ("04", "12", "13", "15"), "coop": ("09", "10", "17")}     # the City's building categories, by number
+SALES_FROM, SALES_TO = "2025-12-01", "2026-11-30"                # the latest year on record
+
+
+def sales():
+    """Home sales since 2016, and what is needed to place the newest ones, which come without coordinates."""
+    kinds = " or ".join(f"starts_with(building_class_category,'{c}')" for v in SALES_KINDS.values() for c in v)
+    cols = "borough,building_class_category as c,block,lot,address,gross_square_feet as sqft,year_built,sale_price,sale_date"
+    for y in range(2016, 2026):
+        get(f"sales_{y}.csv", NYC + "w2pb-icbu.csv", limit=300000, order=":id", select=cols + ",latitude,longitude", where=f"sale_date between '{y}-01-01' and '{y}-12-31' and sale_price>=50000 and ({kinds})")
+    get("sales_new.csv", NYC + "usep-8jbt.csv", limit=300000, order=":id", select=cols, where=f"sale_date>='2026-01-01' and sale_price>=50000 and ({kinds})")
+    get("sales_lots.csv", NYC + "64uk-42ks.csv", limit=1500000, order="bbl", select="bbl,latitude,longitude")
+    get("sales_units.csv", NYC + "eguu-7ie3.csv", limit=1500000, order=":id", select="unit_bbl,condo_key")
+    get("sales_condos.csv", NYC + "p8u6-a6it.csv", limit=100000, order=":id", select="condo_key,condo_base_bbl,condo_billing_bbl")
+    for a, b in ((2016, 2020), (2021, 2026)):                    # consumer prices around New York, to compare old prices with new ones
+        get(f"prices_{a}.json", "https://api.bls.gov/publicAPI/v2/timeseries/data/CUURS12ASA0", startyear=a, endyear=b)
+
+
+NIGHTS = [dt.date(2026, 9, 11) + dt.timedelta(7 * i) for i in range(11) if i != 7]        # ten ordinary Fridays from September through November: no Labor Day, Halloween, or Thanksgiving
+NOISE_FROM, NOISE_TO = "2025-12-01", "2026-12-01"
+
+
+def night():
+    """Places licensed to serve drinks, subway riders on weekend nights, and noise complaints about bars."""
+    get("night_places.csv", NYS + "9s3h-dpkz.csv", limit=50000, order="licensepermitid", select="class,legalname,dba,actualaddressofpremises as address,premisescounty as county,originalissuedate as since,georeference",
+        where="premisescounty in ('New York','Kings','Queens','Bronx','Richmond') and type='1'")
+    for d in NIGHTS:
+        get(f"night_rides_{d}.csv", NYS + "5wq4-mkjj.csv", limit=100000, select="station_complex_id,transit_timestamp as t,sum(ridership) as n", group="station_complex_id,t",
+            where=f"transit_timestamp between '{d}T18:00:00' and '{d + dt.timedelta(2)}T04:59:59'")
+    get("night_noise.csv", NYC + "erm2-nwe9.csv", limit=200000, order="created_date", select="created_date,latitude,longitude,descriptor",
+        where=f"complaint_type='Noise - Commercial' and location_type='Club/Bar/Restaurant' and created_date>='{NOISE_FROM}' and created_date<'{NOISE_TO}'")
+
+
 def main():
     CACHE.mkdir(exist_ok=True)
     get("nta.geojson", NYC + "9nt8-h7nd.geojson", limit=500)
@@ -781,6 +814,8 @@ def main():
     tickets()
     tap()
     outdoor()
+    sales()
+    night()
     (CACHE / "periods.json").write_text(json.dumps(dict(
         year=[YEAR_START, YEAR_END], ride=[RIDE_START, RIDE_END], od=[OD_MONTH, OD_DAY, "2026"])))
 

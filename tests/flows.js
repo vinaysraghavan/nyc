@@ -147,6 +147,11 @@ export async function run() {
     a.set({ show: 'bad' }); check('back to pipes', await until(() => /Tap water tests nearby/.test(box())), box());
     a.clearPlace(); await a.activate('inspections'); a.set({ outside: 'road' }); check('only restaurants with roadway tables', await until(() => { const f = a.map.queryRenderedFeatures({ layers: ['inspections'] }); return f.length > 0 && f.every(x => x.properties.o >= 2); }));
     a.set({ outside: 'all' });
+    a.clearPlace(); await a.activate('sales'); a.setPlace([-73.932, 40.684], null, true); check('sales map prices a neighborhood', await until(() => /In Bedford-Stuyvesant/.test(box()) && /typical home sold for \$/.test(box())), box());
+    a.set({ show: 'income', kind: 'coop' }); check('sales map answers for one kind of home', await until(() => /co-op/.test(box())), box());
+    a.clearPlace(); await a.activate('night'); a.setPlace([-73.984, 40.7275], null, true); check('night map counts places to drink', await until(() => /places to get a drink within a quarter mile/.test(box()) && /people enter from midnight/.test(box())), box());
+    a.set({ show: 'crowds', hour: 7 }); check('night map reads the nearest station', await until(() => /people enter from midnight to 4 am/.test(box()) && /1 am to 2 am/.test(box())), box());
+    a.set({ show: 'noise' }); check('night map counts complaints', await until(() => /complaints within a quarter mile/.test(box())), box());
     a.clearPlace(); await a.activate('safety'); check('the 911 map starts with who comes', $('#c-when').closest('.control').hidden && !$('#c-area').closest('.control').hidden);
     a.set({ show: 'time', by: 'police' }); check('response times show that service’s own stations', a.ctx.state.only === 0 && !$('#c-when').closest('.control').hidden); a.set({ when: '1' });
     a.setPlace([-73.9857, 40.7484], null, true); check('response times answer for a place and time of day', await until(() => /Police typically arrive in/.test(box()) && /Between 6 a\.m\. and noon, it takes/.test(box())), box()); a.set({ show: 'who' });

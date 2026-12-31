@@ -1,6 +1,6 @@
 # Legible City
 
-An interactive atlas of New York City: fifty-eight maps built from
+An interactive atlas of New York City: sixty maps built from
 public data, each with a question to guess at, a plain-language finding, and an honest
 list of what it can't tell you.
 
@@ -23,6 +23,7 @@ host, such as GitHub Pages.
 | Who lives where? | Dot density by race and ethnicity or by age, and each age group compared with the city average |
 | Where are the city’s ethnic enclaves? | Where 52 ethnic groups are concentrated, by one rule for all, and how names like Little Italy compare with who lives there now |
 | Where is the city’s affordable housing? | NYCHA, Mitchell-Lama, Section 8, and other homes with income limits as sized circles by kind, or what the City has built and preserved since 2014, by income |
+| What do homes sell for here? | A year of sales by neighborhood and three years by building, with the change since 2016 after inflation |
 | Is that building well kept? | Open housing violations by building and kind of problem, with address lookup and registered owner |
 | What dogs live in my neighborhood? | Licensed dogs by ZIP code: top breeds, any one breed against the city’s average, popular names, and dog runs |
 | Where is housing being built? | Sized circles, with a year slider |
@@ -66,6 +67,7 @@ host, such as GitHub Pages.
 | Where does my trash go? | The first stop for each district’s trash, paper, metal and plastic, and food scraps, and the landfills and power plants at the end of the line |
 | Where do parking tickets get written? | A year of tickets block by block, by kind and hour |
 | Is my building a landmark? | Every protected building and historic district, by kind, year, and style |
+| Where does the city go out at night? | Every bar and restaurant with a liquor license, subway riders hour by hour on weekend nights, and noise complaints |
 | Who is my street named for? | More than 4,000 honorary names, with the story behind each |
 | Who comes when I call 911? | Police station houses, firehouses, ambulance stations, and hospitals with and without an emergency room; precincts and fire company areas; how fast firefighters, ambulances, and police arrive, by precinct and time of day |
 | Who decides what happens here? | Five overlapping districts, with an address lookup |

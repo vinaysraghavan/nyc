@@ -43,6 +43,8 @@
     .venv/bin/python scripts/build.py landmarks  # only landmarks and historic districts
     .venv/bin/python scripts/build.py tickets    # only parking tickets
     .venv/bin/python scripts/build.py tap        # only lead in tap water
+    .venv/bin/python scripts/build.py sales      # only home sales
+    .venv/bin/python scripts/build.py night      # only nightlife
 
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
@@ -58,7 +60,7 @@ import pyproj
 import shapely
 from shapely.geometry import shape, mapping
 
-from fetch import DEM_STEP, DOGS_YEAR, ELECTIONS, ENERGY_YEAR, HEAT_DAYS, JOBS_YEAR, RATS_FROM, SHEDS_ON, TICKETS_YEAR, TRASH_FROM, TRASH_TO, TRASH_YEAR, UPKEEP_FROM, UPKEEP_ON, YEAR_END
+from fetch import DEM_STEP, DOGS_YEAR, ELECTIONS, ENERGY_YEAR, HEAT_DAYS, JOBS_YEAR, NIGHTS, RATS_FROM, SALES_FROM, SALES_KINDS, SALES_TO, SHEDS_ON, TICKETS_YEAR, TRASH_FROM, TRASH_TO, TRASH_YEAR, UPKEEP_FROM, UPKEEP_ON, YEAR_END
 from tiles import TileWriter, write_dots, write_points
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -835,6 +837,14 @@ def street_name(s):
     """School-style capitals, but with street-type words such as RD and CT in ordinary case."""
     s = re.sub(r"\s*-\s*(?=\d)", " to ", " ".join((s or "").split()))         # 14 Street (9 Avenue- 3 Avenue)
     return " ".join(w.title() if w in SUFFIXES else w for w in school_name(s).split())
+
+
+def address(s, queens=False):
+    """A street address in ordinary case. Many in Queens have a hyphen, as in 45-17 21 Street, and some lists leave it out."""
+    s = re.sub(r"(?<=\d)\s*-\s*(?=\d)", "\u2011", " ".join((s or "").upper().split()))
+    if queens:
+        s = re.sub(r"^(\d{2,3}) (\d{2}) (?!(?:AVE|AVENUE|ST|STREET|RD|ROAD|DR|DRIVE|PL|PLACE|LN|LANE)\b)", "\\1\u2011\\2 ", s)
+    return re.sub(r"\b(\d*)(1St|2Nd|3Rd|\dTh)\b", lambda m: m[0].lower(), re.sub("\u2011", "-", street_name(s)))
 
 
 def bus_hours(hours, days):
@@ -2240,7 +2250,7 @@ def safety():
         if not r.get("latitude") or "FUTURE" in up:
             continue
         ll = [round(num(r["longitude"]), 5), round(num(r["latitude"]), 5)]
-        at = street_name(r["address"]) if r.get("address") else ""
+        at = address(r["address"]) if r.get("address") else ""
         if kind == "POLICE STATION":
             if up == "CENTRAL PARK":
                 park = ll                                # the one station house with no street address
@@ -3911,7 +3921,7 @@ def energy():
             D[k].append(v)
         fuel = [amount(r[k]) or 0 for k in ("electricity_use_grid_purchase", "natural_gas_use_kbtu", "district_steam_use_kbtu")]
         fuel.append(sum(amount(r[k]) or 0 for k in ("fuel_oil_1_use_kbtu", "fuel_oil_2_use_kbtu", "fuel_oil_4_use_kbtu", "fuel_oil_5_6_use_kbtu")))
-        extra.append({"a": street_name(r["address_1"].split(",")[0].strip())[:60], "f": round(area), "m": round(amount(r["total_location_based_ghg"]) or 0), "b": len(bins),
+        extra.append({"a": address(r["address_1"].split(",")[0].strip())[:60], "f": round(area), "m": round(amount(r["total_location_based_ghg"]) or 0), "b": len(bins),
                       "x": ",".join(str(round(100 * v / total)) for v in fuel), **({"q": 1} if r["estimated_values_energy"] == "Yes" else {})})
     tiles, geoms, props = TileWriter(OUT / "energy", "energy", TILE_ZOOM), [], []
     for b in order:
@@ -4084,7 +4094,7 @@ def upkeep():
         if (homes < 3 and not c) or len(r["bin"]) != 7 or r["bin"].endswith("000000"):
             continue
         matched.add(r["buildingid"])
-        b = B.setdefault(r["bin"], {"u": 0, "c": Counter(), "id": int(r["buildingid"]), "a": street_name(f"{r['housenumber']} {r['streetname']}"), "public": r["managementprogram"] == "NYCHA", "own": owner.get(r["registrationid"], {}), "t": ""})
+        b = B.setdefault(r["bin"], {"u": 0, "c": Counter(), "id": int(r["buildingid"]), "a": address(f"{r['housenumber']} {r['streetname']}"), "public": r["managementprogram"] == "NYCHA", "own": owner.get(r["registrationid"], {}), "t": ""})
         b["u"] += homes; b["c"] += c; b["t"] = max(b["t"], latest.get(r["buildingid"], ""))
     total = sum(c["B"] + c["C"] for c in found.values())
     placed, lon, lat, bins = TileWriter(OUT / "upkeep", "upkeep", TILE_ZOOM), [], [], []
@@ -4618,7 +4628,153 @@ def outdoor(places):
     return out, lost
 
 
-EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth, flooding, jobs, rats, heat, sheds, energy, sun, upkeep, trash, dogs, honors, landmarks, tickets, tap]
+# ---------- home sales ----------
+def sales():
+    """What homes sold for: typical prices by neighborhood and year since 2016, and the last three years of sales on each building's outline."""
+    kind_of = {c: k for k, v in SALES_KINDS.items() for c in v}
+    kinds = list(SALES_KINDS)
+    lots = {str(int(float(r["bbl"]))): (float(r["longitude"]), float(r["latitude"])) for r in rows("sales_lots.csv") if r["latitude"] and r["bbl"]}
+    condo = {r["condo_key"]: (r["condo_billing_bbl"], r["condo_base_bbl"]) for r in rows("sales_condos.csv")}
+    unit = {r["unit_bbl"]: r["condo_key"] for r in rows("sales_units.csv")}
+    base = lambda a: " ".join(a.split(",")[0].split())
+    known, R, dropped, seen = {}, [], Counter(), set()
+    for name in [f"sales_{y}.csv" for y in range(2016, 2026)] + ["sales_new.csv"]:
+        for r in rows(name):
+            k, price = kind_of[r["c"][:2]], int(float(r["sale_price"]))
+            if price < (100_000 if k in ("one", "two") else 50_000):                      # too low to be a price between strangers
+                dropped["low"] += 1; continue
+            own = f"{r['borough']}{int(r['block']):05}{int(r['lot']):04}"
+            key = (own, r["address"], price, r["sale_date"])
+            if key in seen:
+                dropped["twice"] += 1; continue
+            seen.add(key)
+            bill = next((b for b in condo.get(unit.get(own), ()) if b in lots), own)
+            at = (float(r["longitude"]), float(r["latitude"])) if r.get("latitude") and float(r["latitude"]) > 40 else lots.get(bill) or known.get(own) or known.get((r["borough"], r["block"], base(r["address"])))
+            if at:
+                known.setdefault(own, at); known.setdefault((r["borough"], r["block"], base(r["address"])), at)
+            R.append({"k": k, "p": price, "d": r["sale_date"][:10], "at": at, "lot": bill, "own": own, "a": base(r["address"]), "f": int(num((r["sqft"] or "").replace(",", ""))), "y": int(num(r["year_built"])), "group": (r["borough"], r["block"], price, r["sale_date"])})
+    # Several homes sold together are each listed at the price of the whole group, so none of them says what one home costs.
+    size = Counter(r["group"] for r in R)
+    dropped["together"] = sum(size[r["group"]] > 1 for r in R)
+    R = [r for r in R if size[r["group"]] == 1]
+    dropped["nowhere"] = sum(r["at"] is None for r in R)
+    R = [r for r in R if r["at"]]
+    nta = json.loads((OUT / "nta.json").read_text())["features"]
+    hood = locate(shapely.make_valid(np.array([shape(f["geometry"]) for f in nta])), [r["at"][0] for r in R], [r["at"][1] for r in R]).tolist()
+    cpi = {}
+    for a in (2016, 2021):
+        for x in json.loads((CACHE / f"prices_{a}.json").read_text())["Results"]["series"][0]["data"]:
+            if x["value"] != "-" and x["period"] != "M13":
+                cpi.setdefault(x["year"], []).append(float(x["value"]))
+    late = [v for y, v in cpi.items() if y == "2026"][0]
+    rise = float(np.mean(late)) / float(np.mean(cpi["2016"]))
+    years, recent = [str(y) for y in range(2016, 2026)], lambda r: r["d"] >= SALES_FROM
+    by, city, boro = defaultdict(lambda: defaultdict(list)), defaultdict(list), defaultdict(list)
+    for r, h in zip(R, hood):
+        if h < 0:
+            continue
+        for k in ("all", r["k"]):
+            for t in [r["d"][:4]] * (r["d"] < "2026") + ["now"] * recent(r):
+                by[nta[h]["properties"]["nta"]][k, t].append(r["p"]); city[k, t].append(r["p"])
+                if t == "now":
+                    boro[k, nta[h]["properties"]["boro"]].append(r["p"])
+    med = lambda v: int(round(float(np.median(v)), -3))
+    hoods = {}
+    for n, v in sorted(by.items()):
+        hoods[n] = {k: {"n": len(v[k, "now"]), **({"m": med(v[k, "now"]), "q": [med([np.percentile(v[k, "now"], q)]) for q in (25, 75)]} if len(v[k, "now"]) >= 10 else {}),
+                        "h": [med(v[k, y]) if len(v[k, y]) >= 10 else None for y in years]} for k in ("all", *kinds) if v[k, "now"] or any(v[k, y] for y in years)}
+
+    # the last three years, building by building
+    lot = defaultdict(list)
+    for r in R:
+        if r["d"] >= f"{int(SALES_FROM[:4]) - 2}{SALES_FROM[4:]}":
+            lot[r["lot"]].append(r)
+    on, at_lot = defaultdict(list), {}
+    for r in rows("building_lots.csv"):
+        if r["mappluto_bbl"] in lot:
+            on[r["mappluto_bbl"]].append(r["bin"])
+    where = {b: k for k, v in on.items() for b in v}
+    out, painted = TileWriter(OUT / "sales", "sales", TILE_ZOOM), set()
+    src = rows("buildings.csv")
+    while batch := [r for r in islice(src, 50_000)]:
+        batch = [r for r in batch if r["feature_code"] == "2100" and r["bin"] in where]
+        if not batch:
+            continue
+        props = []
+        for r in batch:
+            v = sorted(lot[where[r["bin"]]], key=lambda q: q["d"]); last = v[-1]; painted.add(where[r["bin"]])
+            props.append({"k": kinds.index(Counter(q["k"] for q in v).most_common(1)[0][0]), "n": len(v), "m": med([q["p"] for q in v]), "p": last["p"], "t": last["d"][:7], "a": address(last["a"])}
+                         | ({"y": last["y"]} if last["y"] > 1700 else {}) | ({"f": last["f"]} if last["k"] == "one" and last["f"] > 300 else {}) | ({"lo": min(q["p"] for q in v), "hi": max(q["p"] for q in v)} if len(v) > 1 else {}))
+        out.add(shapely.simplify(shapely.from_wkt(np.array([r["the_geom"] for r in batch], dtype=object)), .4 / KX), props)
+    have, size_ = out.finish()
+    print(f"sales/           {size_ / 1e6:6.2f} MB in {len(have)} tiles; dropped {dict(dropped)}; {len(painted)} of {len(lot)} lots painted")
+    write("sales.json", {"kinds": kinds, "years": years, "rise": round(rise, 3), "worth": [round(float(np.mean(late)) / float(np.mean(cpi[y])), 3) for y in years], "zoom": TILE_ZOOM, "tiles": have, "all": json.loads((OUT / "age.json").read_text())["tiles"], "hoods": hoods})
+    stat = lambda k: {"n": len(city[k, "now"]), "m": med(city[k, "now"]), "h": [med(city[k, y]) for y in years], "boro": {b: med(boro[k, b]) for b in ("Manhattan", "Bronx", "Brooklyn", "Queens", "Staten Island") if len(boro[k, b]) >= 10}}
+    return {"from": SALES_FROM, "to": SALES_TO, "rise": round(rise, 3), "records": len(R), "recent": sum(len(v) for v in lot.values()), "lots": len(lot), "painted_pct": round(100 * sum(len(lot[x]) for x in painted) / sum(len(v) for v in lot.values()), 1),
+            "dropped": dict(dropped), "million_pct": round(100 * float(np.mean(np.array(city["all", "now"]) >= 1e6)), 1), **{k: stat(k) for k in ("all", *kinds)}}
+
+
+# ---------- nightlife ----------
+NIGHT_KINDS = [("Bars, lounges, and clubs", "0370 0417"), ("Restaurants with a full bar", "0340"), ("Places with beer and wine only", "0240 0267 0138"), ("Hotels", "0343 0243"), ("Theaters, breweries, and distilleries", "0373 0270 0416 0014 0015 0025 0031 0052 0056 0111")]
+
+
+def night():
+    """Where the city goes out: places licensed to pour drinks, late subway rides on weekend nights, and noise complaints about bars."""
+    kind = {c: i for i, (_, v) in enumerate(NIGHT_KINDS) for c in v.split()}
+    boros = {"New York": "Manhattan", "Kings": "Brooklyn", "Queens": "Queens", "Bronx": "Bronx", "Richmond": "Staten Island"}
+    P, seen, lost = [], set(), 0
+    for r in rows("night_places.csv"):
+        if (k := kind.get(r["class"].zfill(4))) is None:
+            continue
+        m = re.match(r"POINT \((\S+) (\S+)\)", r["georeference"] or "")
+        if not m or not (-74.27 < float(m[1]) < -73.69 and 40.49 < float(m[2]) < 40.92):
+            lost += 1; continue
+        dba = re.sub(r"(?i)^(as manager\W*)?(dba:?\s*)?", "", " ".join(r["dba"].split()))
+        name, a = shop_name(dba) or shop_name(company_name(r["legalname"])) or "Name not listed", address(r["address"], r["county"] == "Queens")
+        if (name, a, k) in seen:
+            continue
+        seen.add((name, a, k)); P.append((name[:60], a, round(float(m[1]), 5), round(float(m[2]), 5), k, int(r["since"][:4] or 0), boros[r["county"]]))
+    P.sort(key=lambda p: (p[4], p[0].lower()))
+    nta = json.loads((OUT / "nta.json").read_text())["features"]
+    G = shapely.make_valid(np.array([shape(f["geometry"]) for f in nta]))
+    hood, count = locate(G, [p[2] for p in P], [p[3] for p in P]).tolist(), defaultdict(lambda: [0] * len(NIGHT_KINDS))
+    for p, h in zip(P, hood):
+        if h >= 0:
+            count[nta[h]["properties"]["nta"]][p[4]] += 1
+    # riders entering each station, for each hour from 6 p.m. to 4 a.m., on an ordinary Friday or Saturday night
+    S, ride = json.loads((OUT / "subway.json").read_text())["stations"], defaultdict(lambda: [0.0] * 11)
+    for d in NIGHTS:
+        for r in rows(f"night_rides_{d}.csv"):
+            t = dt.datetime.fromisoformat(r["t"][:19]); i = t.hour - 18 if t.hour >= 18 else t.hour + 6
+            if i <= 10:
+                ride[r["station_complex_id"]][i] += num(r["n"]) / (2 * len(NIGHTS))
+    stations = [{"n": s["name"], "x": s["lon"], "y": s["lat"], "r": s["routes"], "h": [round(v) for v in ride[s["id"]]]} for s in S if sum(ride[s["id"]])]
+    # noise complaints, by address
+    spots, hours, lost_noise = defaultdict(lambda: [0] * 24), [0] * 24, 0
+    for r in rows("night_noise.csv"):
+        h = int(r["created_date"][11:13]); hours[h] += 1
+        if r["latitude"]:
+            spots[round(float(r["longitude"]), 4), round(float(r["latitude"]), 4)][h] += 1
+        else:
+            lost_noise += 1
+    noise = sorted(((x, y, sum(v), max(range(24), key=v.__getitem__)) for (x, y), v in spots.items()), key=lambda t: t[2])
+    nh = locate(G, [p[0] for p in noise], [p[1] for p in noise]).tolist()
+    loud = Counter()
+    for p, h in zip(noise, nh):
+        if h >= 0:
+            loud[nta[h]["properties"]["nta"]] += p[2]
+    write("night.json", {"kinds": [k for k, _ in NIGHT_KINDS], "n": [p[0] for p in P], "a": [p[1] for p in P], "x": [p[2] for p in P], "y": [p[3] for p in P], "k": [p[4] for p in P], "t": [p[5] for p in P],
+                         "stations": stations, "noise": noise, "noise_hours": hours, "hoods": {h: [*count[h], loud[h]] for h in sorted({*count, *loud})}})
+    total = [sum(s["h"][i] for s in stations) for i in range(11)]
+    late = lambda s: sum(s["h"][6:10])
+    name = {f["properties"]["nta"]: f["properties"]["name"] for f in nta}
+    each = sorted((n for *_, n, _ in noise), reverse=True)
+    return {"places": len(P), "lost": lost, "kinds": [sum(p[4] == i for p in P) for i in range(len(NIGHT_KINDS))], "boro_bars": Counter(p[6] for p in P if p[4] == 0), "top_bars": [[name[h], v[0]] for h, v in sorted(count.items(), key=lambda t: -t[1][0])[:8]],
+            "rides": total, "top_late": [[s["n"], ",".join(s["r"]), late(s)] for s in sorted(stations, key=late, reverse=True)[:10]], "late": sum(map(late, stations)), "nights": 2 * len(NIGHTS), "noise": sum(hours), "noise_spots": len(noise), "noise_lost": lost_noise,
+            "noise_top1_pct": round(100 * sum(each[:len(each) // 100]) / sum(each), 1), "noise_once_pct": round(100 * sum(v == 1 for v in each) / len(each)), "top_noise": [[name[h], n] for h, n in loud.most_common(8)]}
+
+
+EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth, flooding, jobs, rats, heat, sheds, energy, sun, upkeep, trash, dogs, honors, landmarks, tickets, tap, sales, night]
 
 
 def tracts():

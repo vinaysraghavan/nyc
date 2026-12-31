@@ -26,6 +26,8 @@ import dogs from './dogs.js';
 import honors from './honors.js';
 import landmarks from './landmarks.js';
 import tickets from './tickets.js';
+import sales from './sales.js';
+import night from './night.js';
 import zoning from './zoning.js';
 import complaints from './complaints.js';
 import rats from './rats.js';
@@ -63,10 +65,11 @@ export const topics = [
 ];
 /** Groups of maps from one source. Each is a single card on the home page with a page of its own. */
 export const collections = [streetsPlan];
-export const layers = [neighborhoods, people, enclaves, affordable, upkeep, housing, dogs, streetTrees, parks, birds, waterfront, land, pollution, flooding, heat, sun, pulse, trips, jobs, busSpeed, crashes, bikes, streets, tickets, bridges, skyline, growth, age, landmarks, randel, zoning, sheds, energy, lead, venues, restaurants, inspections, museums, art, honors, libraries, complaints, trash, rats, restrooms, schoolFinder, groceries, utilities, safety, represent, votes, ...planMaps];
+export const layers = [neighborhoods, people, enclaves, sales, affordable, upkeep, housing, dogs, streetTrees, parks, birds, waterfront, land, pollution, flooding, heat, sun, pulse, trips, jobs, busSpeed, crashes, bikes, streets, tickets, bridges, skyline, growth, age, landmarks, randel, zoning, sheds, energy, lead, venues, night, restaurants, inspections, museums, art, honors, libraries, complaints, trash, rats, restrooms, schoolFinder, groceries, utilities, safety, represent, votes, ...planMaps];
 
 /** Other words people might type for a map, when its question and one-line description don't use them. */
 const words = {
+  sales: 'home sale price house apartment condo co-op coop real estate buy cost median market', night: 'nightlife bar club lounge drink liquor license late noise party dancing evening',
   honors: 'honorary street sign co-naming conaming history memorial biography corner way place women 9/11 september 11', landmarks: 'landmark historic district preservation lpc architecture architect style history old brownstone', tickets: 'parking ticket fine violation street cleaning alternate side hydrant meter double parked car summons',
   trash: 'garbage waste refuse landfill dump incinerator recycling compost sanitation dsny plastic paper transfer station bin', dogs: 'dog puppy pet pets breed poodle labrador pit bull shih tzu names luna license dog run animals',
   flooding: 'hurricane evacuate evacuation zone storm surge water stormwater street basement sewer rainfall climate ida sandy', jobs: 'jobs employment office industry commute commuting business economy', rats: 'rodent mice vermin pest garbage inspection',

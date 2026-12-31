@@ -846,6 +846,53 @@ class DataTest(unittest.TestCase):
         self.assertEqual(s["sidewalk"] + s["roadway"] - sum(v == 3 for v in d["o"].values()), s["outdoor"])
         self.assertGreater(s["outdoor_boro"][0], .6 * s["outdoor"])
 
+    def test_sales(self):
+        d, s = load("sales"), self.s["sales"]
+        H, N = d["hoods"], {f["properties"]["nta"]: f["properties"] for f in load("nta")["features"]}
+        self.assertEqual(sum(h["all"]["n"] for h in H.values()), s["all"]["n"])
+        self.assertEqual(sum(s[k]["n"] for k in d["kinds"]), s["all"]["n"])
+        self.assertTrue(set(H) <= set(N) and s["painted_pct"] > 95 and s["dropped"]["nowhere"] < 100)
+        self.assertEqual((len(d["years"]), len(d["worth"]), d["worth"][0]), (10, 10, d["rise"]))
+        self.assertEqual(d["worth"], sorted(d["worth"], reverse=True))
+        for h in H.values():
+            for v in h.values():
+                self.assertTrue(len(v["h"]) == 10 and ("m" not in v or v["q"][0] <= v["m"] <= v["q"][1]))
+        real = lambda m, h: m / h / s["rise"] - 1
+        self.assertTrue(real(s["one"]["m"], s["one"]["h"][0]) > .1 and max(real(s[k]["m"], s[k]["h"][0]) for k in ("condo", "coop")) < 0, "the finding compares them")
+        at = lambda name: next(H[n] for n, p in N.items() if p["name"] == name)
+        for name in ("West Village", "Tribeca-Civic Center", "Hell's Kitchen"):
+            self.assertLess(real(at(name)["all"]["m"], at(name)["all"]["h"][0]), -.25, name)
+        self.assertTrue(1.8e6 < at("Upper East Side-Carnegie Hill")["coop"]["m"] < 2e6 and 150e3 < at("Bedford Park")["coop"]["m"] < 180e3)
+        self.assertTrue(.7 < real(at("Bedford-Stuyvesant (East)")["one"]["m"], at("Bedford-Stuyvesant (East)")["one"]["h"][0]) < .8)
+        for name in ("Borough Park", "South Williamsburg"):
+            i = next(p["income"] for p in N.values() if p["name"] == name)
+            self.assertGreaterEqual(round(at(name)["all"]["m"] / i), 30, name)
+        for t in d["tiles"]:
+            self.assertTrue((DATA / "sales" / str(d["zoom"]) / f"{t}.pbf.gz").exists())
+
+    def test_night(self):
+        d, s = load("night"), self.s["night"]
+        self.assertTrue(len({len(d[k]) for k in "naxykt"}) == 1 and len(d["n"]) == s["places"] > 10000)
+        self.assertEqual([d["k"].count(k) for k in range(5)], s["kinds"])
+        self.assertTrue(all(-74.27 < x < -73.69 and 40.49 < y < 40.92 for x, y in zip(d["x"], d["y"])))
+        self.assertEqual(s["top_bars"][0][0], "East Village", "the quiz answer")
+        self.assertTrue(len(d["stations"]) > 400 and all(len(x["h"]) == 11 for x in d["stations"]))
+        self.assertEqual(sum(sum(x["h"][6:10]) for x in d["stations"]), s["late"])
+        j = next(x["h"] for x in d["stations"] if x["n"] == "Jefferson St")
+        self.assertGreater(sum(j[6:10]) / sum(j[:3]), .8, "a view says nearly as many")
+        self.assertEqual(sum(p[2] for p in d["noise"]) + s["noise_lost"], s["noise"])
+        self.assertEqual(sum(d["noise_hours"]), s["noise"])
+        self.assertEqual({n for n, _ in s["top_noise"][:3]}, {"Williamsburg", "Bushwick (West)", "Ridgewood"})
+
+    def test_queens_addresses(self):
+        import sys
+        sys.path.insert(0, str(DATA.parent / "scripts"))
+        from build import address
+        self.assertEqual([address("111-16 ROCKAWAY BEACH BLVD"), address("153 11 UNION TPKE", True), address("41 40TH ST", True), address("232 EAST 6TH STREET")],
+                         ["111-16 Rockaway Beach Blvd", "153-11 Union Tpke", "41 40th St", "232 East 6th Street"])
+        for name in ("night", "safety"):
+            self.assertNotRegex((DATA / f"{name}.json").read_text(), r'"\d+ to \d+ [A-Z]')
+
     def test_company_names(self):
         import sys
         sys.path.insert(0, str(DATA.parent / "scripts"))

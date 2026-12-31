@@ -54,7 +54,7 @@ export function lines(title, xs, series, fmt) {
   const at = e => { const r = e.currentTarget.ownerSVGElement.getBoundingClientRect(); return Math.max(0, Math.min(xs.length - 1, Math.round(((e.clientX - r.left) * W / r.width - L) / (W - L - R) * (xs.length - 1)))); };
   return frame(title, H, h('line', { x1: 0, x2: W - R, y1: base + .5, y2: base + .5, stroke: 'var(--axis)' }), rule,
     series.map(s => h('g', {}, h('polyline', { points: s.values.map((v, i) => `${X(i)},${Y(v)}`).join(' '), fill: 'none', stroke: s.color, 'stroke-width': 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }), h('circle', { cx: X(xs.length - 1), cy: Y(s.values.at(-1)), r: 4, fill: s.color }))),
-    ends.map(({ i, y }) => h('g', {}, h('text', { x: W - R + 10, y: y + 1, class: 'strong' }, series[i].label), h('text', { x: W - R + 10, y: y + 15 }, fmt(series[i].values.at(-1))))),
+    ends.map(({ i, y }) => h('g', {}, series.length > 1 && h('rect', { x: W - R + 5.5, y: y - 9, width: 2.5, height: 25, fill: series[i].color }), h('text', { x: W - R + 10, y: y + 1, class: 'strong' }, series[i].label), h('text', { x: W - R + 10, y: y + 15 }, fmt(series[i].values.at(-1))))),
     xs.map((x, i) => (i === 0 || i === xs.length - 1 || i === Math.floor(xs.length / 2)) && h('text', { x: X(i), y: base + 17, 'text-anchor': i ? i === xs.length - 1 ? 'end' : 'middle' : 'start' }, x)).filter(Boolean),
     h('rect', { x: 0, y: 0, width: W - R + 6, height: base, fill: 'transparent',
       onpointermove: e => { const i = at(e); rule.setAttribute('x1', X(i)); rule.setAttribute('x2', X(i)); rule.setAttribute('visibility', 'visible'); tip.show(e, { title: String(xs[i]), sub: series.map(s => `${s.label}: ${fmt(s.values[i])}`).join(' · ') }); },
