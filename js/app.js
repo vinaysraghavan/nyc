@@ -52,6 +52,7 @@ function preview() {
 }
 async function activate(id, given = {}, { keepView = false } = {}) {
   if (!ready) { history.replaceState(null, '', id ? `#map=${id}` : location.pathname + location.search); return preview(); }      // a click before the map is ready waits its turn
+  if (restyling) { restyling.next = [id, given, { keepView }]; return restyling.promise; }
   const shown = early; early = undefined;
   const mine = ++token, layer = byId[id], closeUp = current?.camera?.zoom > 12;
   stopPlaying(); ctx?.dispose(); ctx = null; loaded = null; current = layer || null; page = layer ? null : groups[id] || null;
@@ -280,6 +281,7 @@ function renderPlace() {
     onclose: clearPlace, oncompare: () => { if (compare) compare = null; else comparing = !comparing; afterPlace(); } });
 }
 function drawOutline() {
+  if (restyling) return;      // drawn when the new base map is ready
   const id = 'picked', col = theme() === 'dark' ? '#fff' : '#17181a';
   const sel = [[place?.nta, col], [compare, theme() === 'dark' ? '#e76624' : '#d9541a']].filter(a => a[0]).map(([f, color]) => ({ ...f, properties: { color } }));
   const fc = { type: 'FeatureCollection', features: sel };
@@ -394,12 +396,19 @@ function locate() {
     if (ntaAt(ll)) setPlace(ll, 'Your location', true); else { status('You appear to be outside New York City.'); setTimeout(status, 4000); }
   }, () => { status('Location is off. You can search for an address instead.'); setTimeout(status, 4000); }, { timeout: 8000 });
 }
+/** Swapping light and dark reloads the base map, which can't take new layers until it is done. A map opened meanwhile waits here. */
+let restyling = null, restyles = 0;
 async function retheme() {
   document.documentElement.toggleAttribute('data-dark', theme() === 'dark');
-  const style = await loadStyle(theme() === 'dark'), id = current?.id || page?.id, state = ctx ? { ...ctx.state } : {};
+  const turn = ++restyles;
+  if (!restyling) { let done; const promise = new Promise(r => { done = r; }); restyling = { promise, done, next: null }; }
+  const finish = () => { if (turn !== restyles) return; const { next, done } = restyling; restyling = null; done(activate(...next)); };
+  let style; try { style = await loadStyle(theme() === 'dark'); } catch (e) { console.error(e); }
+  if (turn !== restyles) return;
+  restyling.next ||= [current?.id || page?.id, ctx ? { ...ctx.state } : {}, { keepView: true }];
+  if (!style) return finish();
   ++token; stopPlaying(); ctx?.dispose(); ctx = null;
-  map.setStyle(style, { diff: false });
-  map.once('style.load', () => activate(id, state, { keepView: true }));
+  map.once('style.load', finish); map.setStyle(style, { diff: false });
 }
 
 // ---------- phone: the panel is a sheet ----------
