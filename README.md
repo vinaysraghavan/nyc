@@ -89,6 +89,10 @@ the home page, on a page that also holds the plan's goals, promises, and city co
 The reasoning behind each form, more ideas, and rejected ideas are in
 [docs/VISUALIZATIONS.md](docs/VISUALIZATIONS.md).
 
+## The walkthrough
+
+The home page starts a short walkthrough. Its stops are listed in `js/core/tour.js`; each borrows the view of one of a map's "Places to look".
+
 ## Add a map
 
 Write one file in `js/layers/` and list it in `js/layers/index.js`. The panel, legend,

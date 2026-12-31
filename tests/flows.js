@@ -1,6 +1,7 @@
 // User journeys through the real interface. In the console:  (await import('/tests/flows.js')).run()
 const wait = ms => new Promise(r => setTimeout(r, ms));
-const until = async (f, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = f(); if (v) return v; await wait(50); } return null; };
+// A browser window in the background may draw only once a second, so allow plenty of time.
+const until = async (f, ms = 25000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = f(); if (v) return v; await wait(50); } return null; };
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const click = (sel, text) => { const b = $$(sel).find(e => !text || e.textContent.includes(text)); if (!b) throw new Error(`no ${sel} "${text}"`); b.click(); return b; };
 
@@ -145,7 +146,7 @@ export async function run() {
     a.set({ kind: 'clean' }); check('one kind of ticket shows its hours', await until(() => /When tickets for street cleaning/.test($('#dynamic').textContent) || /guess/.test($('#dynamic').textContent)));
     a.clearPlace(); await a.activate('lead'); a.set({ show: 'tap' }); a.setPlace([-73.879, 40.717], null, true); check('tap water near an address', await until(() => /of tests near here found some lead/.test(box())), box());
     a.set({ show: 'bad' }); check('back to pipes', await until(() => /Tap water tests nearby/.test(box())), box());
-    a.clearPlace(); await a.activate('inspections'); a.set({ outside: 'road' }); check('only restaurants with roadway tables', await until(() => { const f = a.map.queryRenderedFeatures({ layers: ['inspections'] }); return f.length > 0 && f.every(x => x.properties.o >= 2); }));
+    a.clearPlace(); await a.activate('inspections'); a.map.jumpTo({ center: [-73.989, 40.721], zoom: 14 }); a.set({ outside: 'road' }); check('only restaurants with roadway tables', await until(() => { const f = a.map.queryRenderedFeatures({ layers: ['inspections'] }); return f.length > 0 && f.every(x => x.properties.o >= 2); }));
     a.set({ outside: 'all' });
     a.clearPlace(); await a.activate('sales'); a.setPlace([-73.932, 40.684], null, true); check('sales map prices a neighborhood', await until(() => /In Bedford-Stuyvesant/.test(box()) && /typical home sold for \$/.test(box())), box());
     a.set({ show: 'income', kind: 'coop' }); check('sales map answers for one kind of home', await until(() => /co-op/.test(box())), box());
@@ -184,6 +185,14 @@ export async function run() {
     check('dots can show age', await until(() => /Under 18/.test($('.legend').textContent) && !/Hispanic/.test($('.legend').textContent) && dots().length > 100 && dots().every(f => f.properties.a >= 0 && f.properties.a < 5)), $('.legend').textContent);
     $$('.keys button')[4].click(); check('one age group can be seen alone', await until(() => a.ctx.state.band === 4 && dots().length > 10 && dots().every(f => f.properties.a === 4))); $$('#controls input[name=by]')[0].click(); check('and race is unfiltered after', a.ctx.state.only === null && !a.map.getFilter('dots-14')); }
   location.hash = '#map=national-parks&only=1'; check('an old link to national and state parks opens the merged map', await until(() => a.ctx?.def.id === 'parks' && a.ctx.state.only === 6 && a.ctx.state.gap === false));
+  // The walkthrough: every stop, back and forth, and out again.
+  { await a.activate(null); click('.start'); const seen = [], n = 8, box = () => $('#caption').textContent;
+    for (let i = 0; i < n; i++) { await until(() => new RegExp(`Map ${i + 1} of ${n}`).test(box()) && a.ctx); seen.push(a.ctx?.def.id);
+      if (i === 3) { a.set({ hour: 12 }); check('the walkthrough note stays while trying things', !$('#caption').hidden); a.setPlace([-73.9442, 40.6782], null, false); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); check('Escape closes the profile first', !a.place && !$('#caption').hidden); }
+      if (i === 4) { click('#caption button', '←'); await until(() => a.ctx?.def.id === 'pulse'); check('the walkthrough goes back', /Map 4/.test(box())); click('#caption button', 'Next'); await until(() => a.ctx?.def.id === 'growth'); }
+      click('#caption button', i === n - 1 ? 'See all' : 'Next'); }
+    check('the walkthrough opens a different map each time', new Set(seen).size === n && seen.every(Boolean), seen.join(' ')); check('and ends on the list of maps', await until(() => $('.start') && $('#caption').hidden));
+    click('.start'); await until(() => a.ctx); await a.activate('parks'); check('opening another map ends the walkthrough', $('#caption').hidden); }
   // Charts, tables, and places to look lead to the map.
   { const skip = () => $$('#guess button').find(b => /Just show/.test(b.textContent))?.click(), bar = t => $$('.bar').find(b => b.getAttribute('aria-label').startsWith(t));
     await a.activate('neighborhoods'); skip(); await until(() => bar('Melrose')); bar('Melrose').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));

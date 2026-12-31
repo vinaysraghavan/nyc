@@ -6,6 +6,7 @@ import { tip } from './core/tip.js';
 import { renderProfile } from './core/profile.js';
 import { renderCollection } from './core/collection.js';
 import { boxOf, target, verb, wire } from './core/links.js';
+import { stops } from './core/tour.js';
 
 // The map engine is most of the download, so the list of maps appears without waiting for it.
 const engine = import('./core/map.js');
@@ -60,9 +61,10 @@ function preview() {
   early = byId[to] || groups[to] ? to : null; ++token;
   if (byId[to]) renderPanel(byId[to], null); else if (groups[to]) renderPage(groups[to], token); else renderIndex();
 }
-async function activate(id, given = {}, { keepView = false } = {}) {
+async function activate(id, given = {}, { keepView = false, touring = false } = {}) {
+  if (!touring) tour = null;
   if (!ready) { history.replaceState(null, '', id ? `#map=${id}` : location.pathname + location.search); return preview(); }      // a click before the map is ready waits its turn
-  if (restyling) { restyling.next = [id, given, { keepView }]; return restyling.promise; }
+  if (restyling) { restyling.next = [id, given, { keepView, touring }]; return restyling.promise; }
   const shown = early; early = undefined;
   const mine = ++token, layer = byId[id], closeUp = current?.camera?.zoom > 12;
   stopPlaying(); ctx?.dispose(); ctx = null; loaded = null; current = layer || null; page = layer ? null : groups[id] || null;
@@ -146,7 +148,8 @@ function renderIndex() {
   document.title = 'Legible City: an interactive atlas of New York';
   $('timebar').hidden = true;
   renderSign([h('h1', {}, 'Legible City'), h('p', {}, 'New York, explained in maps you can question.')]);
-  $('body').replaceChildren(...collections.map(c => h('a', { class: 'card', c: c.color, ...go(c.id) }, h('small', {}, 'New'), h('b', {}, c.title), h('span', {}, c.card))),
+  $('body').replaceChildren(h('button', { class: 'card start', c: 'var(--ink)', onclick: () => showStop(0) }, h('b', {}, 'New here? Take a walkthrough'), h('span', {}, `Click through ${stops.length} maps, each with one thing to notice and one to try.`)),
+    ...collections.map(c => h('a', { class: 'card', c: c.color, ...go(c.id) }, h('small', {}, 'New'), h('b', {}, c.title), h('span', {}, c.card))),
     ...topics.flatMap(t => [h('h2', {}, t.name), mapList(t.id, t.color)]),
     h('h2', {}, 'About'), h('p', { class: 'dim' }, 'Built from public data', h('span', { id: 'built' }), '. Not affiliated with the City of New York or the MTA. Addresses you search are sent to the city’s GeoSearch service and are not stored here.'));
   data('summary').then(s => { if ($('built')) $('built').textContent = `, last updated ${new Date(s.built + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`; }, () => {});
@@ -175,20 +178,42 @@ function renderPanel(layer, d) {
   renderGuess(layer, d); renderControls(layer); renderDynamic(layer, d);
 }
 
+// ---------- the walkthrough: a note on each map in turn ----------
+let tour = null, waiting = false;      // the stop being shown; and whether someone pressed start before the map was ready
+async function showStop(i) {
+  if (!ready) { waiting = true; status('Starting the walkthrough…'); return; }
+  const s = stops[i], layer = byId[s.map], v = layer.views.find(v => v.label === s.view), last = i === stops.length - 1;
+  if (place) clearPlace();
+  tour = i;
+  const next = h('button', { class: 'btn primary', 'aria-describedby': 'caption-text', onclick: () => last ? activate(null) : showStop(i + 1) }, last ? 'See all maps' : 'Next →');
+  note(topics.find(t => t.id === layer.topic).color, s.title, [h('div', { id: 'caption-text' }, h('p', {}, s.text), h('p', { class: 'tip' }, h('strong', {}, 'Try it: '), s.tip)),
+    h('div', { class: 'row' }, h('button', { class: 'btn', 'aria-label': 'Previous map', disabled: i === 0, onclick: () => showStop(i - 1) }, '←'), h('span', { class: 'dim' }, `Map ${i + 1} of ${stops.length}`), next)], endTour);
+  next.focus({ preventScroll: true });
+  await activate(s.map, v.state, { keepView: true, touring: true });
+  if (tour === i && current === layer) flyTo(v.camera);
+}
+function endTour() { tour = null; hideCaption(); }
+/** Put a note on the map. */
+function note(color, title, kids, close) {
+  $('caption').style.setProperty('--c', color);
+  $('caption').replaceChildren(h('button', { class: 'x', 'aria-label': 'Close this note', onclick: close }, '×'), h('b', {}, title), ...kids);
+  $('caption').hidden = false;
+}
+
 // ---------- places to look: the words stay beside the map, and one leads to the next ----------
 function showView(layer, i) {
   const v = layer.views[i], n = layer.views.length, box = $('caption'), from = box.contains(document.activeElement) && document.activeElement.dataset.way;
+  tour = null;
   if (v.state) { set(v.state); renderControls(layer); }
   flyTo(v.camera);
   const step = (way, label, sign) => h('button', { class: 'btn', 'data-way': way, 'aria-label': `${label}: ${layer.views[(i + n + (way === 'next' ? 1 : -1)) % n].label}`, onclick: () => showView(layer, (i + n + (way === 'next' ? 1 : -1)) % n) }, sign);
-  box.style.setProperty('--c', document.documentElement.style.getPropertyValue('--topic'));
-  box.replaceChildren(h('button', { class: 'x', 'aria-label': 'Close this note', onclick: hideCaption }, '×'), h('b', {}, v.label), h('p', {}, v.text),
-    ...(n > 1 ? [h('div', { class: 'row' }, step('back', 'Previous place', '←'), h('span', { class: 'dim' }, `${i + 1} of ${n}`), step('next', 'Next place', 'Next →'))] : []));
-  box.hidden = false;
+  note(document.documentElement.style.getPropertyValue('--topic'), v.label, [h('p', {}, v.text),
+    ...(n > 1 ? [h('div', { class: 'row' }, step('back', 'Previous place', '←'), h('span', { class: 'dim' }, `${i + 1} of ${n}`), step('next', 'Next place', 'Next →'))] : [])], hideCaption);
   if (from) box.querySelector(`[data-way=${from}]`)?.focus();
   document.querySelectorAll('.views button').forEach((b, k) => { k === i ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'); });
 }
-function hideCaption() { if ($('caption').hidden) return; $('caption').hidden = true; document.querySelectorAll('.views button').forEach(b => b.removeAttribute('aria-current')); }
+function hideCaption() { if (tour != null || $('caption').hidden) return;      // the walkthrough's note stays while the visitor tries things
+  $('caption').hidden = true; document.querySelectorAll('.views button').forEach(b => b.removeAttribute('aria-current')); }
 
 function renderGuess(layer, d) {
   const g = layer.guess?.(d, summary), box = $('guess');
@@ -466,7 +491,7 @@ async function retheme() {
   const finish = () => { if (turn !== restyles) return; const { next, done } = restyling; restyling = null; done(activate(...next)); };
   let style; try { style = await loadStyle(theme() === 'dark'); } catch (e) { console.error(e); }
   if (turn !== restyles) return;
-  restyling.next ||= [current?.id || page?.id, ctx ? { ...ctx.state } : {}, { keepView: true }];
+  restyling.next ||= [current?.id || page?.id, ctx ? { ...ctx.state } : {}, { keepView: true, touring: tour != null }];
   if (!style) return finish();
   ++token; stopPlaying(); ctx?.dispose(); ctx = null;
   map.once('style.load', finish); map.setStyle(style, { diff: false });
@@ -512,8 +537,9 @@ async function start() {
     await activate(s.map, s, { keepView: ok });
     if (at?.length === 2 && at.every(Number.isFinite)) { setPlace(at, null, false); if (vs) { compare = vs; afterPlace(); } }
   };
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('table-dialog').open && document.activeElement !== $('find') && place) clearPlace(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('table-dialog').open && document.activeElement !== $('find')) { if (place) clearPlace(); else if (tour != null) endTour(); } });
   await open();
+  if (waiting) showStop(0);
   if ($('find').value) $('find').dispatchEvent(new Event('input'));      // typed while the map was loading
   // Small hook so tests and the console can drive the real app.
   window.atlas = { map, layers, activate, set, setPlace, clearPlace, get ctx() { return ctx; }, get data() { return loaded; }, get place() { return place; } };

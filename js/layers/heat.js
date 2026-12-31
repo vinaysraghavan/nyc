@@ -68,9 +68,10 @@ export default {
     for (const id of ['heat-risk', 'heat-risk-line']) see(id, !heat);
     ctx.map.setFilter('heat-risk', heat || s.only == null ? null : ['==', ['get', 'risk'], s.only + 1]);
   },
-  onPlace(ctx, d, place) {
+  onPlace(ctx, d, place, { flying } = {}) {
     const c = place && coolest(d, place.ll);
     ctx.map.getSource('heat-cool').setData({ type: 'FeatureCollection', features: c ? [{ type: 'Feature', properties: { v: c.v }, geometry: { type: 'Point', coordinates: c.ll } }] : [] });
+    if (c && flying && ctx.map.getZoom() > this.placeZoom) ctx.flyTo({ center: place.ll, zoom: this.placeZoom });      // from closer in, the blue dot could be out of view
   },
   answer(ctx, d, place) {
     const v = heatAt(d, place.ll); if (v == null) return null;
