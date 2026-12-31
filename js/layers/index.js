@@ -17,6 +17,7 @@ import skyline from './skyline.js';
 import growth from './growth.js';
 import age from './age.js';
 import randel from './randel.js';
+import sheds from './sheds.js';
 import zoning from './zoning.js';
 import complaints from './complaints.js';
 import rats from './rats.js';
@@ -54,7 +55,7 @@ export const topics = [
 ];
 /** Groups of maps from one source. Each is a single card on the home page with a page of its own. */
 export const collections = [streetsPlan];
-export const layers = [neighborhoods, people, enclaves, affordable, housing, streetTrees, parks, birds, waterfront, land, pollution, flooding, heat, pulse, trips, jobs, busSpeed, crashes, bikes, streets, bridges, skyline, growth, age, randel, zoning, lead, venues, restaurants, inspections, museums, art, libraries, complaints, rats, restrooms, schoolFinder, groceries, utilities, safety, represent, votes, ...planMaps];
+export const layers = [neighborhoods, people, enclaves, affordable, housing, streetTrees, parks, birds, waterfront, land, pollution, flooding, heat, pulse, trips, jobs, busSpeed, crashes, bikes, streets, bridges, skyline, growth, age, randel, zoning, sheds, lead, venues, restaurants, inspections, museums, art, libraries, complaints, rats, restrooms, schoolFinder, groceries, utilities, safety, represent, votes, ...planMaps];
 
 /** Other words people might type for a map, when its question and one-line description don't use them. */
 const words = {
@@ -62,6 +63,7 @@ const words = {
   neighborhoods: 'income poverty rent race education commute language statistics census', people: 'race ethnicity age children seniors population density demographics census',
   enclaves: 'immigrants chinatown language ancestry', affordable: 'nycha projects rent low income lottery', housing: 'construction development apartments', 'street-trees': 'nature shade species',
   parks: 'playground green space nature', birds: 'nature wildlife', waterfront: 'ferry beach swimming kayak fishing', land: 'elevation hills geology rock soil topography watershed flood', pollution: 'air quality toxic pm2.5 asthma',
+  sheds: 'scaffold sidewalk shed construction facade local law 11 repair building permit',
   heat: 'temperature summer climate cool shade air conditioning trees weather', pulse: 'ridership rush hour', trips: 'mta train commute accessible elevator wheelchair', 'bus-speed': 'mta transit', crashes: 'traffic accidents pedestrian cyclist injuries deaths',
   bikes: 'citi bike share bicycle', streets: 'sidewalk width bus bike lanes', bridges: 'toll tunnel crossing', skyline: 'height skyscraper tallest', growth: 'history timeline subway landfill', age: 'history year old buildings',
   randel: 'history farm mannahatta grid', zoning: 'land use far height rules', lead: 'water pipes drinking health', venues: 'theater broadway music concert comedy dance', restaurants: 'food michelin best eat dining', inspections: 'food health grade dining rats mice',

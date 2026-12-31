@@ -378,6 +378,22 @@ def get_zoning(layer, field):
     print(f"  got  {path.name}  {path.stat().st_size / 1e6:.1f} MB", flush=True)
 
 
+SHEDS_ON = "2026-12-22"                    # the day of the City's list of sidewalk sheds
+
+
+def sheds():
+    """Sidewalk sheds: the City's daily list of those with a permit, then the other work permits, job types, and facade reports for the same buildings."""
+    get("sheds.csv", "https://nycdob.github.io/ActiveShedPermits/data/Active_Sheds2.csv")
+    get("shed_permits.csv", NYC + "rbx6-tga4.csv", limit=200000, select="bin,bbl,job_filing_number,work_type,job_description,issued_date",
+        where="work_type not in('Sidewalk Shed','Construction Fence','Supported Scaffold','Suspended Scaffold','Sign','Antenna','Solar','Curb Cut')"
+              f" and expired_date>='{SHEDS_ON}' and permit_status!='Signed-off'")
+    get("shed_jobs.csv", NYC + "w9ak-ipjd.csv", limit=200000, select="job_filing_number,job_type",
+        where="job_type in('New Building','Full Demolition','ALT-CO - New Building with Existing Elements to Remain') and first_permit_date is not null")
+    get("shed_old_jobs.csv", NYC + "ipu4-2q9a.csv", limit=50000, select="bin__,job_type",
+        where="job_type in('NB','A1','DM') and permit_type in('NB','AL','DM') and permit_status='ISSUED' and expiration_date like '%/2027'")
+    get("shed_facades.csv", NYC + "xubg-57si.csv", limit=100000, select="bin,cycle,current_status,filing_status,filing_date,submitted_on", where="cycle in('9','10')")
+
+
 def main():
     CACHE.mkdir(exist_ok=True)
     get("nta.geojson", NYC + "9nt8-h7nd.geojson", limit=500)
@@ -642,6 +658,7 @@ def main():
                 f"&item={scene}_{day}_02_T1&assets=lwir11&assets=qa_pixel&asset_as_band=true&unscale=false&resampling=nearest")
     get("heat_risk.csv", NYC + "4mhf-duep.csv", limit=500)
     get("zips.geojson", NYC + "pri4-ifjk.geojson", limit=500)
+    sheds()
     (CACHE / "periods.json").write_text(json.dumps(dict(
         year=[YEAR_START, YEAR_END], ride=[RIDE_START, RIDE_END], od=[OD_MONTH, OD_DAY, "2026"])))
 

@@ -1,6 +1,6 @@
 # Legible City
 
-An interactive atlas of New York City: forty-nine maps built from
+An interactive atlas of New York City: fifty maps built from
 public data, each with a question to guess at, a plain-language finding, and an honest
 list of what it can't tell you.
 
@@ -44,6 +44,7 @@ host, such as GitHub Pages.
 | When was my block built? | Hexagons, then every building, over time |
 | What was here before the grid? | John Randel Jr.’s farm maps of 1818 to 1820, and the 1811 Commissioners’ Plan, laid over today’s Manhattan with a fade slider |
 | What can be built on my block? | Category map, or size allowed |
+| Why is there scaffolding here? | Every permitted sidewalk shed, by reason or time up, with address lookup |
 | Is there a lead pipe into my building? | Every building, by the pipe that serves it |
 | What do neighbors complain about? | Diverging choropleth |
 | Are there rats on my block? | Hexagons, then the latest inspection of each property |

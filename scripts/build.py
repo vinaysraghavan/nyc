@@ -33,6 +33,7 @@
     .venv/bin/python scripts/build.py jobs       # only where people work
     .venv/bin/python scripts/build.py rats       # only rat inspections
     .venv/bin/python scripts/build.py heat       # only summer heat
+    .venv/bin/python scripts/build.py sheds      # only sidewalk sheds
 
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
@@ -47,7 +48,7 @@ import numpy as np
 import shapely
 from shapely.geometry import shape, mapping
 
-from fetch import DEM_STEP, ELECTIONS, HEAT_DAYS, JOBS_YEAR, RATS_FROM, YEAR_END
+from fetch import DEM_STEP, ELECTIONS, HEAT_DAYS, JOBS_YEAR, RATS_FROM, SHEDS_ON, YEAR_END
 from tiles import TileWriter, write_dots, write_points
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -3776,8 +3777,52 @@ def heat():
     on = v[hood >= 0]
     return {"days": len(days), "mean_f": round(float(np.mean(sum_mean))), "parks": round(float(v[park].mean()), 1), "hot_pct": round(100 * float((on >= 6).mean()), 1), "cool_pct": round(100 * float((on <= -8).mean()), 1), "risk_pop": pop}
 
+# ---------- sidewalk sheds ----------
+SHED_REPAIR = re.compile(r"\b(facade|façade|masonry|brick|parapet|re-?point|pointing|lintel|roof|exterior|stucco|cornice|waterproof|(building|bldg) envelope|fire escape|balcon|local law|fisp|terra|coping|chimney)", re.I)
+SHED_REPORT = {"SAFE": 1, "SWARMP": 2, "UNSAFE": 3, "No Report Filed": 4}
 
-EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth, flooding, jobs, rats, heat]
+
+def sheds():
+    """Every sidewalk shed with a permit, and the likeliest reason for it from the building's other City records."""
+    R, seen = [], set()
+    for r in rows("sheds.csv"):
+        if r["Job Number"] not in seen and float(r["Latitude Point"] or 0) > 40:       # one or two have no location
+            seen.add(r["Job Number"]); R.append(r)
+    on = dt.datetime.strptime(R[0]["Current Date"], "%m/%d/%Y").date()
+    assert abs((on - dt.date.fromisoformat(SHEDS_ON)).days) < 45, "the list and the permits should be from about the same day"
+    kinds, by_bin, by_lot, old, report = defaultdict(set), defaultdict(list), defaultdict(list), defaultdict(set), {}
+    for j in rows("shed_jobs.csv"):
+        kinds[j["job_filing_number"].split("-")[0]].add(j["job_type"])
+    for p in rows("shed_permits.csv"):
+        by_bin[p["bin"]].append(p); by_lot[p["bbl"]].append(p)
+    for b in rows("shed_old_jobs.csv"):
+        old[b["bin__"]].add(b["job_type"])
+    for f in rows("shed_facades.csv"):
+        k = (int(f["cycle"]), f["filing_date"] or f["submitted_on"])
+        if f["bin"] not in report or k > report[f["bin"]][0]:
+            report[f["bin"]] = (k, SHED_REPORT.get(f["current_status"] or f["filing_status"], 0))
+    whole = lambda ps: any(kinds[p["job_filing_number"].split("-")[0]] for p in ps)      # a new building or a teardown
+    D = {k: [] for k in ("lon", "lat", "why", "days", "feet", "report", "repair", "addr")}
+    for r in R:
+        b, ps = r["BIN Number"], by_bin[r["BIN Number"]]
+        lot = by_lot[r["Borough Digit"] + r["Block"].zfill(5) + r["Lot"].zfill(4)]
+        repair = any(SHED_REPAIR.search(p["job_description"]) for p in ps)
+        why = 0 if r["activity"] == "Local Law 11" else 1 if whole(ps) or old[b] & {"NB", "DM"} or not ps and whole(lot) else 2 if repair else 3 if ps or old[b] else 4
+        feet = int(float(r["Sidewalk Shed/Linear Feet"] or 0))
+        for k, v in dict(lon=round(float(r["Longitude Point"]) * 1e5), lat=round(float(r["Latitude Point"]) * 1e5), why=why, days=int(r["Age"]), feet=feet if feet < 5000 else 0,      # one is two miles long, surely a typing error
+                         report=report.get(b, (0, 0))[1], repair=int(repair), addr=f'{r["House Number"].strip()} {street_name(r["Street Name"].strip())}').items():
+            D[k].append(v)
+    nta = json.loads((OUT / "nta.json").read_text())["features"]
+    at = locate(shapely.make_valid(np.array([shape(f["geometry"]) for f in nta])), np.array(D["lon"]) / 1e5, np.array(D["lat"]) / 1e5)
+    days, why = np.array(D["days"]), np.array(D["why"])
+    hoods = {nta[i]["properties"]["nta"]: [int((at == i).sum()), int(np.median(days[at == i])), int((days[at == i] > 730).sum())] for i in sorted(set(at.tolist()) - {-1})}
+    write("sheds.json", {"on": on.isoformat(), "points": D, "by_nta": hoods})
+    law = why == 0
+    return {"n": len(R), "on": on.isoformat(), "miles": round(sum(D["feet"]) / 5280), "days": int(np.median(days)), "two_years_pct": round(100 * float((days > 730).mean()), 1),
+            "why": np.bincount(why, minlength=5).tolist(), "why_days": [int(np.median(days[why == i])) for i in range(5)], "law_no_repair": int((law & (np.array(D["repair"]) == 0)).sum())}
+
+
+EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth, flooding, jobs, rats, heat, sheds]
 
 
 def tracts():

@@ -662,6 +662,25 @@ class DataTest(unittest.TestCase):
         for i, sets in enumerate(d["tiles"]):
             self.assertTrue(all((DATA / f"flooding-{i}" / z / f"{t}.pbf.gz").exists() for z, have in sets.items() for t in have))
 
+    def test_sheds(self):
+        d, s = load("sheds"), self.s["sheds"]
+        p = d["points"]
+        self.assertEqual({len(v) for v in p.values()}, {s["n"]})
+        self.assertTrue(5000 < s["n"] < 8500, "the City counted 7,427 in August 2026")
+        self.assertEqual([p["why"].count(i) for i in range(5)], s["why"])
+        self.assertEqual(round(sum(p["feet"]) / 5280), s["miles"])
+        self.assertTrue(all(0 <= x < 7000 for x in p["days"]) and all(a.strip() for a in p["addr"]))
+        self.assertTrue(all(-7427000 < x < -7369000 for x in p["lon"]) and all(4049000 < y < 4092000 for y in p["lat"]))
+        old = max(range(s["n"]), key=lambda i: p["days"][i])
+        self.assertEqual((p["addr"][old], round(p["days"][old] / 365.25)), ("605 East 9 Street", 16), "the map names it")
+        riis = [i for i in range(s["n"]) if -7397900 < p["lon"][i] < -7397200 and 4072000 < p["lat"][i] < 4072700 and "FDR" in p["addr"][i]]
+        self.assertTrue(riis and all(p["why"][i] == 0 for i in riis))
+        names = {f["properties"]["name"]: f["properties"]["nta"] for f in load("nta")["features"]}
+        self.assertEqual(round(d["by_nta"][names["Harlem (North)"]][1] / 30.44), 17)
+        # Buildings with an unsafe facade should mostly be under the facade law.
+        unsafe = [w for w, r in zip(p["why"], p["report"]) if r == 3]
+        self.assertGreater(unsafe.count(0) / len(unsafe), .9)
+
     def test_heat(self):
         d, s = load("heat"), self.s["heat"]
         text = re.sub(r"(.)~(\d+)~", lambda m: m[1] * int(m[2]), d["cells"])
