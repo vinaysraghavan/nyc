@@ -186,6 +186,17 @@ export async function run() {
     check('dots can show age', await until(() => /Under 18/.test($('.legend').textContent) && !/Hispanic/.test($('.legend').textContent) && dots().length > 100 && dots().every(f => f.properties.a >= 0 && f.properties.a < 5)), $('.legend').textContent);
     $$('.keys button')[4].click(); check('one age group can be seen alone', await until(() => a.ctx.state.band === 4 && dots().length > 10 && dots().every(f => f.properties.a === 4))); $$('#controls input[name=by]')[0].click(); check('and race is unfiltered after', a.ctx.state.only === null && !a.map.getFilter('dots-14')); }
   location.hash = '#map=national-parks&only=1'; check('an old link to national and state parks opens the merged map', await until(() => a.ctx?.def.id === 'parks' && a.ctx.state.only === 6 && a.ctx.state.gap === false));
+  // Citi Bike: a day in motion, one station's rides, and where they go.
+  { const inked = () => { const c = $('#map canvas[aria-hidden]'); if (!c?.width) return 0; const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < px.length; i += 4) if (px[i]) n++; return n; };
+    a.clearPlace(); await a.activate('bikes', { show: 'day' }, { keepView: true }); a.map.jumpTo({ center: [-73.98, 40.74], zoom: 12.5, pitch: 0, bearing: 0 }); await until(() => a.data?.rides); a.set({ time: 82 }); await wait(900);
+    const busy = inked(); check('a day of rides moves over the map', busy > 5000, busy); a.set({ time: 0 }); await wait(400); check('and is quiet at 4 am', inked() > 0 && inked() < busy / 5, inked());
+    a.set({ time: 82 }); await wait(600); a.set({ from: '6140.05' }); await wait(600); check('one station shows only its rides', inked() > 0 && inked() < busy / 5, inked());
+    click('#dynamic .keys button', 'Show every ride again'); await wait(400); check('and lets go of it', a.ctx.state.from == null && inked() > busy / 2);
+    a.map.easeTo({ pitch: 50, duration: 0 }); await wait(600); check('rides follow a tilted map', inked() > busy / 5, inked()); a.map.easeTo({ pitch: 0, duration: 0 });
+    a.set({ show: 'go', from: '5980.10' }); check('and where its riders go', await until(() => /From E 17 St & Broadway/.test($('#dynamic').textContent)));
+    check('a station can be found by name', a.layers.find(l => l.id === 'bikes').find(a.data, 'w 21 st and 6').some(x => x.name === 'W 21 St & 6 Ave'));
+    await a.activate('bikes', { show: 'go', from: '5980.1' }); check('a link keeps its station', a.ctx.state.from === '5980.10', a.ctx.state.from);
+    await a.activate('parks'); check('the moving dots are cleaned up', !$('#map canvas[aria-hidden]')); }
   // The walkthrough: every stop, back and forth, skipping a topic, leaving, and coming back.
   { const { stops } = await import('../js/core/tour.js'), n = stops.length, name = i => a.layers.find(l => l.id === stops[i].map).question, box = () => $('#caption').textContent, at = i => document.title.startsWith(name(i)) && $(`#caption [aria-label="Map ${i + 1} of ${n}"]`);
     const press = t => click('#caption button', t), here = i => until(() => a.ctx?.def.id === stops[i].map), hour = stops.findIndex(s => s.map === 'pulse');

@@ -213,6 +213,11 @@ eq('tally of an empty district', tally([0, 0, 0]).n, 0);
 eq('party colors', hues({ party: ['Democratic', 'Fight and Deliver', 'Republican', 'Socialism & Lib'] }), ['blue', 'green', 'heat', 'amber']);
 eq('surname', surname('Kathy C. Hochul'), 'Hochul');
 
+// Moving bikes: two rides, one starting in the first minute and one in the second.
+{ const { under, tide } = await import('../js/core/swarm.js'), r = { from: [0, 1], to: [1, 2], start: [0, 1], first: [0, 1, 2, 2, 2], lead: 0, took: [3, 1], kind: [0, 1], n: 2 }, on = t => { const x = []; under(r, t, i => x.push(i)); return x; };
+  eq('rides are under way from start to end', [on(0), on(1.5), on(2.5), on(3)], [[0], [0, 1], [0], []]);
+  const { out, into } = tide(r, 3, 2); eq('bikes leave one station and reach another', [[...out], [...into]], [[1, 1, 0], [0, 0, 1]]); }
+
 // How the city grew: 29 stops, then the same 29 again for estimates.
 eq('growth squares unpack with runs', [...squares('A.~5~Bd', 8)], [0, 255, 255, 255, 255, 255, 1, 29]);
 { const top = Math.log(Math.tan(Math.PI / 4 + 40.8 * Math.PI / 360)), d = { w: 4, h: 1, west: -74, top, dx: .001, grid: squares('...h', 4) };

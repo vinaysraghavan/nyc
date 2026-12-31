@@ -45,11 +45,12 @@
     .venv/bin/python scripts/build.py tap        # only lead in tap water
     .venv/bin/python scripts/build.py sales      # only home sales
     .venv/bin/python scripts/build.py night      # only nightlife
+    .venv/bin/python scripts/build.py bikes      # only Citi Bike rides (about a minute)
 
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
 """
-import csv, datetime as dt, html, io, json, math, pathlib, re, shutil, sys, unicodedata, warnings, zipfile
+import base64, concurrent.futures, csv, datetime as dt, html, io, json, math, pathlib, re, shutil, sys, unicodedata, warnings, zipfile
 from collections import Counter, defaultdict
 from itertools import islice
 from xml.etree import ElementTree
@@ -60,7 +61,7 @@ import pyproj
 import shapely
 from shapely.geometry import shape, mapping
 
-from fetch import DEM_STEP, DOGS_YEAR, ELECTIONS, ENERGY_YEAR, HEAT_DAYS, JOBS_YEAR, NIGHTS, RATS_FROM, SALES_FROM, SALES_KINDS, SALES_TO, SHEDS_ON, TICKETS_YEAR, TRASH_FROM, TRASH_TO, TRASH_YEAR, UPKEEP_FROM, UPKEEP_ON, YEAR_END
+from fetch import BIKE_MONTH, DEM_STEP, DOGS_YEAR, ELECTIONS, ENERGY_YEAR, HEAT_DAYS, JOBS_YEAR, NIGHTS, RATS_FROM, SALES_FROM, SALES_KINDS, SALES_TO, SHEDS_ON, TICKETS_YEAR, TRASH_FROM, TRASH_TO, TRASH_YEAR, UPKEEP_FROM, UPKEEP_ON, YEAR_END
 from tiles import TileWriter, write_dots, write_points
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -698,6 +699,88 @@ def fountains():
     H = np.array([(num(r["longitude"]), num(r["latitude"]), num(r["unitsres"])) for r in rows("lot_homes.csv") if r["latitude"]])
     _, d = shapely.STRtree(shapely.points(np.array([r["ll"] for r in out]) * [KX, KY])).query_nearest(shapely.points(H[:, :2] * [KX, KY]), return_distance=True, all_matches=False)
     return {"n": len(out), "fill": sum(r["fill"] for r in out), "dog": sum(r["dog"] for r in out), "left_out": left, "near_pct": round(100 * float(H[d < 402, 2].sum() / H[:, 2].sum()), 1)}
+
+
+# ---------- Citi Bike ----------
+
+BIKE_TOP, BIKE_LEAD = 25, 128                        # destinations to keep for each station, and minutes before 4 am to look for rides already under way
+
+
+def bike_part(job):
+    """One file of ride records, boiled down. Runs in its own process: a month is about a gigabyte of text."""
+    path, name = job
+    stations, od, days, hours, minutes, wed = {}, Counter(), Counter(), Counter(), Counter(), []
+    tally = Counter()
+    stamp = lambda s: (int(s[8:10]), int(s[11:13]) * 60 + int(s[14:16]) + int(s[17:19]) / 60, s[:7])
+    with zipfile.ZipFile(path) as z, z.open(name) as raw:
+        for r in csv.DictReader(io.TextIOWrapper(raw, "utf-8", newline="")):
+            a, b = r["start_station_id"], r["end_station_id"]
+            if not a or not b or not r["ended_at"]:
+                tally["no station"] += 1
+                continue
+            (day, at, month), (day2, end, month2) = stamp(r["started_at"]), stamp(r["ended_at"])
+            took = end - at + 1440 * ((day2 - day) if month == month2 else 1)
+            if not 1 <= took <= 1440:                                                     # false starts, and bikes never docked properly
+                tally["odd length"] += 1
+                continue
+            for i, n, x, y in ((a, r["start_station_name"], r["start_lng"], r["start_lat"]), (b, r["end_station_name"], r["end_lng"], r["end_lat"])):
+                if i not in stations and x and y:
+                    stations[i] = (n, float(x), float(y))
+            e = r["rideable_type"] == "electric_bike"
+            tally["rides"] += 1; tally["electric"] += e; tally["member"] += r["member_casual"] == "member"; tally["loops"] += a == b
+            od[a, b] += 1; days[day] += 1; minutes[int(took)] += 1
+            weekday = dt.date(int(BIKE_MONTH[:4]), int(BIKE_MONTH[4:]), day).weekday()
+            hours[weekday < 5, int(at) // 60] += 1
+            if weekday == 2 or (weekday == 3 and at < 240):
+                wed.append((day - (weekday == 3), at + 1440 * (weekday == 3), took, a, b, e))
+    return stations, od, days, hours, minutes, wed, tally
+
+
+def bikes():
+    """A month of Citi Bike rides: where riders go from each station, and every ride on one Wednesday, 4 am to 4 am."""
+    jobs = [(CACHE / f, i.filename) for f in (f"{BIKE_MONTH}-citibike-tripdata.zip", f"JC-{BIKE_MONTH}-citibike-tripdata.zip") for i in zipfile.ZipFile(CACHE / f).infolist() if i.filename.endswith(".csv") and "__MACOSX" not in i.filename]
+    with concurrent.futures.ProcessPoolExecutor(max_workers=min(4, len(jobs))) as pool:
+        parts = list(pool.map(bike_part, jobs))
+    where, od, days, hours, minutes, tally, wed = {}, Counter(), Counter(), Counter(), Counter(), Counter(), []
+    for s, o, d, hr, m, w, t in parts:
+        where = s | where; od += o; days += d; hours += hr; minutes += m; tally += t; wed += w
+    depot = re.compile(r"^(SYS|Shop)|HCT|Pier 40 X2")                                        # repair shops and loading docks, not places to ride from
+    ids = sorted(i for i, (n, x, y) in where.items() if not depot.search(i) and not depot.search(n) and -74.3 < x < -73.65 and 40.45 < y < 40.95)
+    index = {i: k for k, i in enumerate(ids)}
+    # the Wednesday closest to the usual number of rides on a weekday
+    year, month = int(BIKE_MONTH[:4]), int(BIKE_MONTH[4:])
+    usual = float(np.median([n for d, n in days.items() if dt.date(year, month, d).weekday() < 5]))
+    day = min({w[0] for w in wed}, key=lambda d: abs(days[d] - usual))
+    rides = sorted((math.floor(at) - 240, index[a], index[b], min(127, max(1, round(took))), int(e)) for d, at, took, a, b, e in wed if d == day and at >= 240 - BIKE_LEAD and at + took > 240 and a in index and b in index)
+    loops = sum(r[1] == r[2] and r[0] >= 0 for r in rides)
+    rides = [r for r in rides if r[1] != r[2]]
+    per = np.bincount([r[0] + BIKE_LEAD for r in rides], minlength=1440 + BIKE_LEAD)
+    pack = lambda a, t: base64.b64encode(np.array(a, t).tobytes()).decode()
+    write("bikes_day.json", {"date": f"{year}-{month:02}-{day:02}", "lead": BIKE_LEAD, "per": per.tolist(), "from": pack([r[1] for r in rides], "<u2"), "to": pack([r[2] for r in rides], "<u2"), "took": pack([r[3] | r[4] << 7 for r in rides], "u1")})
+    out, total, loop = defaultdict(list), Counter(), Counter()
+    into = Counter()
+    for (a, b), n in od.items():
+        if a in index and b in index:
+            total[a] += n; into[b] += n
+            if a == b:
+                loop[a] = n
+            else:
+                out[a].append((n, index[b]))
+    span = len(days)
+    st = []
+    for i in ids:
+        name, x, y = where[i]
+        top = sorted(out[i], key=lambda t: (-t[0], t[1]))[:BIKE_TOP]
+        st.append({"id": i, "name": " ".join(name.split()), "ll": [round(x, 5), round(y, 5)], "n": round(total[i] / span, 1), "in": round(into[i] / span, 1), "loop": loop[i], "all": total[i], "top": [v for n, k in top for v in (k, n)]})
+    write("bikes.json", st)
+    cum, half = 0, sum(minutes.values()) / 2
+    for typical in sorted(minutes):
+        cum += minutes[typical]
+        if cum >= half:
+            break
+    wk = [hours[True, h] for h in range(24)]
+    return {"month": f"{year}-{month:02}", "day": f"{year}-{month:02}-{day:02}", "rides": tally["rides"], "per_day": round(tally["rides"] / span), "day_rides": sum(r[0] >= 0 for r in rides) + loops, "day_loops": loops, "stations": len(st),
+            "electric_pct": round(100 * tally["electric"] / tally["rides"], 1), "member_pct": round(100 * tally["member"] / tally["rides"], 1), "typical_min": typical, "peak_hour": wk.index(max(wk)), "left_out": tally["no station"] + tally["odd length"]}
 
 
 # ---------- grocery stores ----------
@@ -4798,7 +4881,7 @@ def night():
             "noise_top1_pct": round(100 * sum(each[:len(each) // 100]) / sum(each), 1), "noise_once_pct": round(100 * sum(v == 1 for v in each) / len(each)), "top_noise": [[name[h], n] for h, n in loud.most_common(8)]}
 
 
-EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, fountains, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth, flooding, jobs, rats, heat, sheds, energy, sun, upkeep, trash, dogs, honors, landmarks, tickets, tap, sales, night]
+EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, fountains, bikes, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth, flooding, jobs, rats, heat, sheds, energy, sun, upkeep, trash, dogs, honors, landmarks, tickets, tap, sales, night]
 
 
 def tracts():

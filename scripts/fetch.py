@@ -18,6 +18,7 @@ HEAT_DAYS = {"LC08_L2SP_013032": "20220619 20220806 20230809 20240827 20250611 2
 TRASH_FROM, TRASH_TO, TRASH_YEAR = "2025 / 12", "2026 / 11", 2025      # collection: twelve full months. Where it went: the latest full year
 TICKETS_YEAR, TICKETS_SET = 2026, "9mwx-gamw"            # parking tickets: the City's fiscal year, July 2025 to June 2026
 TAP_FROM = 2021                                      # tap water tests: the latest five years in the file
+BIKE_MONTH = "202610"                                # Citi Bike rides: a mild month, with schools and offices open
 DOGS_YEAR = 2025                                     # the file calls this 2026, after the year it was made
 JOBS_YEAR, RATS_FROM = 2024, "2023-12-01"            # commuting, and rat inspections: three twelve-month periods
 OD_DATASET, OD_MONTH, OD_DAY = "28vm-gjqr", 10, "Wednesday"
@@ -601,6 +602,8 @@ def main():
     get("housing.csv", NYC + "br6q-ssj3.csv", limit=500000, where="job_status not like '9%'",
         select="job_type,job_status,compltyear,permityear,classaprop,classanet,addressnum,addressst,nta2020,latitude,longitude")
     get("restrooms.json", NYC + "i7jb-7jku.json", limit=5000)
+    for f in (f"{BIKE_MONTH}-citibike-tripdata.zip", f"JC-{BIKE_MONTH}-citibike-tripdata.zip"):           # New York and New Jersey, about 320 MB
+        get(f, "https://s3.amazonaws.com/tripdata/" + f)
     get("fountains.json", NYC + "qnv7-p7a2.json", limit=20000, select="fountainty,position,propertyna,fountainco,featuresta,the_geom")
     for name, data in (("council", "872g-cjhh"), ("community", "5crt-au7u"), ("assembly", "5yfv-9hkp"), ("senate", "afns-vxeu"), ("congress", "j3u5-usz2")):
         get(f"district_{name}.geojson", f"{NYC}{data}.geojson", limit=500)

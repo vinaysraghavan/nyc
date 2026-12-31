@@ -40,7 +40,7 @@ host, such as GitHub Pages.
 | Where do people work? | Job dots by kind, and commuting to or from any neighborhood |
 | How slow is my bus? | Route lines by speed, with an hour slider |
 | Where do people get hurt on our streets? | Heatmap to single events |
-| Is there a bike near me right now? | Live feed |
+| Where are all the Citi Bikes? | Live gauges, a day of rides in motion, and flows from any station |
 | How is my street shared? | Streets at their true width, with sidewalks, bike lanes, or bus lanes |
 | How old is that bridge, and is it free? | Major bridges and tunnels as lines and every other road bridge as a dot, colored by age, length, or toll |
 | How tall is the city? | 3D buildings |
@@ -153,7 +153,7 @@ That covers the data, the logic, and every Streets Plan map in every setting, wi
 
 - **OpenFreeMap**: background map and building shapes. Without it, data still draws on a plain background, except the map of building heights.
 - **NYC GeoSearch**: receives the text typed into address search.
-- **Citi Bike (Lyft)**: live station feed, the bike map only.
+- **Citi Bike (Lyft)**: live station feed and one month of ride records, the bike map only.
 - **Museum of the City of New York**: pictures of the 1811 survey, the *before the grid* map only.
 
 ## Credits

@@ -27,7 +27,7 @@ export const stops = [
   { map: 'jobs', view: 'Making and moving things', tip: 'Switch to “Where residents work” and pick your neighborhood.' },
   { map: 'bus-speed', view: 'Crossing Midtown', tip: 'Drag the hour to 3 am and see the streets speed up.' },
   { map: 'crashes', view: 'Late at night', tip: 'Pick “Pedestrians” to see crashes that hurt people on foot.' },
-  { map: 'bikes', view: 'Where the stations stop', tip: 'Click your block to find the closest bike.' },
+  { map: 'bikes', view: 'The evening rush', tip: 'Click a station to see only its rides.' },
   { map: 'streets', view: 'The 14th Street busway', tip: 'Switch to “Sidewalks” to see how much room people get.' },
   { map: 'tickets', view: 'The most ticketed block', tip: 'Pick one kind of ticket from the menu.' },
   { map: 'bridges', view: 'Subways under the East River', tip: 'Color the crossings by toll to see which are free.' },

@@ -1,6 +1,6 @@
 """Checks on the published data files.  python3 -m unittest discover tests"""
 from collections import Counter
-import gzip, json, math, pathlib, re, unittest
+import base64, gzip, json, math, pathlib, re, unittest
 from collections import Counter
 
 DATA = pathlib.Path(__file__).resolve().parent.parent / "data"
@@ -290,6 +290,28 @@ class DataTest(unittest.TestCase):
             self.assertEqual(len(f["properties"]["s"]), 24)
             self.assertLess(max(f["properties"]["s"]), 450, f["properties"])
             self.assertTrue(all(in_city(*c) for c in f["geometry"]["coordinates"]))
+
+    def test_bikes(self):
+        st, day, s = load("bikes"), load("bikes_day"), self.s["bikes"]
+        self.assertEqual(len(st), s["stations"])
+        self.assertTrue(all(x["name"] and in_city(*x["ll"]) and len(x["top"]) % 2 == 0 for x in st))
+        self.assertTrue(all(0 <= k < len(st) and k != i for i, x in enumerate(st) for k in x["top"][::2]))
+        read = lambda k, size: [int.from_bytes(b[i:i + size], "little") for b in [base64.b64decode(day[k])] for i in range(0, len(b), size)]
+        a, b, took = read("from", 2), read("to", 2), read("took", 1)
+        start = [m - day["lead"] for m, n in enumerate(day["per"]) for _ in range(n)]
+        self.assertTrue(len(day["per"]) == 1440 + day["lead"] and len(a) == len(b) == len(took) == len(start))
+        self.assertEqual(sum(m >= 0 for m in start), s["day_rides"] - s["day_loops"])
+        self.assertTrue(max(a) < len(st) and max(b) < len(st) and all(x != y for x, y in zip(a, b)) and all(v & 127 for v in took))
+        # the words on the map
+        moving = lambda t: sum(m <= t < m + (v & 127) for m, v in zip(start, took))
+        self.assertGreater(moving(830), 3800)
+        self.assertGreater(moving(0), 20)                      # rides already under way at 4 am
+        self.assertEqual(round(len(a), -3), 171000)
+        jersey = [x["id"][0].isalpha() for x in st]
+        self.assertEqual(sum(jersey[x] != jersey[y] for x, y in zip(a, b)), 38)
+        busiest = max(st, key=lambda x: x["n"])
+        far = max(math.hypot((busiest["ll"][0] - st[k]["ll"][0]) * 84.3, (busiest["ll"][1] - st[k]["ll"][1]) * 111) / 1.609 for k in busiest["top"][::2])
+        self.assertTrue(busiest["id"] == "6140.05" and 590 < busiest["n"] < 610 and far < 1.5)
 
     def test_fountains(self):
         f = load("fountains")
