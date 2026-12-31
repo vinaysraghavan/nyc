@@ -1,12 +1,65 @@
-// The walkthrough on the home page: one map at a time, each with one thing to notice and one thing to try.
-// A stop borrows its camera and settings from one of the map's own "Places to look", named in `view`.
+// The walkthrough on the home page: most of the maps, one at a time, grouped by topic. Each stop has one thing to notice and one thing to try.
+// A stop opens one of the map's own "Places to look", named in `view`, and shows its words unless it has its own `title` and `text`.
+// Don't give away the answer to the map's quiz: the visitor sees both at once.
 export const stops = [
+  // People and homes
   { map: 'neighborhoods', view: 'South Bronx to the Upper East Side', title: 'Two miles, two incomes', text: 'The shade shows what a typical household earns in a year. In Mott Haven it is about $28,500. Across the river on the Upper East Side it is $200,000 or more.', tip: 'Click your own neighborhood to see its profile.' },
   { map: 'people', view: 'East 96th Street, Manhattan', title: 'Who lives on each block', text: 'Each dot stands for a few people, colored by race or ethnicity. Around East 96th Street the mix changes within a few blocks.', tip: 'Zoom in until one dot is one person.' },
+  { map: 'enclaves', view: 'Flushing, Queens', tip: 'Pick a group from the menu to see where it is concentrated.' },
+  { map: 'sales', view: 'Bed-Stuy, house by house', tip: 'Switch to “Years of income” to see where homes are hardest to afford.' },
+  { map: 'affordable', view: 'Queensbridge, Queens', tip: 'Point at a building to see how many homes it has.' },
+  { map: 'upkeep', view: 'Belmont and Fordham, the Bronx', tip: 'Search for your address to check your own building.' },
+  { map: 'dogs', view: 'Shiba Inus in Flushing', tip: 'Pick another breed and see where it lives.' },
+  // Nature and climate
+  { map: 'street-trees', view: 'Central Park, Manhattan', tip: 'Point at a tree outside the park to learn its kind.' },
+  { map: 'parks', view: 'Gardens of the East Village', tip: 'Click a kind of park in the key to see it alone.' },
+  { map: 'birds', view: 'Central Park in May', tip: 'Press play to follow the birds through the year.' },
+  { map: 'waterfront', view: 'The Rockaways', tip: 'Click a kind of place in the key, such as beaches.' },
+  { map: 'land', view: 'The edge of the ice', tip: 'Switch to “Elevation” and slide up the 3D hills.' },
   { map: 'heat', view: 'Central Park and its neighbors', title: 'Trees cool the city', text: 'On a clear summer morning, Central Park stands out as much cooler than the blocks around it. That ends quickly at its edges.', tip: 'Point at the park, then at the blocks beside it.' },
+  { map: 'sun', view: 'Long Island City in 3D', tip: 'Then slide “Time of year” and watch the shadows change.' },
+  { map: 'flooding', view: 'Kissena Park, Queens', tip: 'Search for your address to see how water could reach it.' },
+  { map: 'pollution', view: 'Newtown Creek and Greenpoint', tip: 'Point at a site to see where its cleanup stands.' },
+  // Getting around
   { map: 'pulse', view: 'Flushing in the morning', title: 'The city wakes up', text: 'Each circle is a subway station, and a bigger one means more people going in. It is 8 am on a weekday, and Flushing is at its busiest.', tip: 'Press play to watch the day go by.' },
+  { map: 'trips', view: 'From Times Square, without stairs', tip: 'Click another station to see where its riders go.' },
+  { map: 'jobs', view: 'Making and moving things', tip: 'Switch to “Where residents work” and pick your neighborhood.' },
+  { map: 'bus-speed', view: 'Crossing Midtown', tip: 'Drag the hour to 3 am and see the streets speed up.' },
+  { map: 'crashes', view: 'Late at night', tip: 'Pick “Pedestrians” to see crashes that hurt people on foot.' },
+  { map: 'streets', view: 'The 14th Street busway', tip: 'Switch to “Sidewalks” to see how much room people get.' },
+  { map: 'tickets', view: 'The most ticketed block', tip: 'Pick one kind of ticket from the menu.' },
+  { map: 'bridges', view: 'Subways under the East River', tip: 'Color the crossings by toll to see which are free.' },
+  // The Streets Plan
+  { map: 'danger', view: 'Central Brooklyn', tip: 'Point at a corridor to see its name.' },
+  { map: 'cycling', view: 'Manhattan and the Bronx', tip: 'Click a kind of gap in the key to see it alone.' },
+  { map: 'priority', view: 'Tier 1 in the Bronx and Upper Manhattan', tip: 'Use the menu to see what goes into the ranking.' },
+  // Buildings
   { map: 'growth', view: 'Two cities, one river', title: 'How the city grew', text: 'In 1860, New York and Brooklyn were separate cities facing each other across the East River.', tip: 'Drag the slider to see the city spread.' },
+  { map: 'skyline', view: 'Midtown', tip: 'Slide up the height to leave only the tallest.' },
+  { map: 'landmarks', view: 'Brooklyn Heights', tip: 'Color the buildings by style.' },
+  { map: 'randel', view: 'Bloomingdale Road', title: 'Before the grid', text: 'This map from about 1820 shows farms on today’s Upper West Side. The old Bloomingdale Road cuts across the planned avenues at an angle, where Broadway runs now.', tip: 'Slide the old map lighter to see today’s streets.' },
+  { map: 'zoning', view: 'Park Slope, Brooklyn', tip: 'Search for your address to see what can be built there.' },
+  { map: 'sheds', view: 'East 9th Street, Manhattan', tip: 'Point at a dot to see why the shed is up.' },
+  { map: 'energy', view: 'Empire State Building, Manhattan', tip: 'Point at the buildings around it to compare.' },
+  { map: 'lead', view: 'Ridgewood, house by house', tip: 'Search for your address to check your own pipe.' },
+  // Arts and culture
   { map: 'art', view: 'Central Park', title: 'Art around the corner', text: 'Statues, from Balto to Alice in Wonderland, share Central Park with scenes from decades of films.', tip: 'Point at a dot to see what happened there.' },
+  { map: 'museums', view: 'Flushing Meadows', tip: 'Click a kind of museum in the key to see it alone.' },
+  { map: 'venues', view: 'Clubs of Greenwich Village', tip: 'Point at a dot to learn about the club.' },
+  { map: 'restaurants', view: 'Jackson Heights and Elmhurst', tip: 'Pick another list from the menu.' },
+  { map: 'inspections', view: 'Koreatown', tip: 'Search for a restaurant by name to see its grade.' },
+  { map: 'night', view: 'Past midnight on the L', tip: 'Press play to watch the night go by.' },
+  { map: 'honors', view: 'Central Harlem', tip: 'Point at a sign to read who it honors.' },
+  { map: 'libraries', view: 'Bookstores in the Bronx', tip: 'Click your block to find the closest branch.' },
+  // City services
   { map: 'trash', view: 'The end of the line', title: 'Where the trash goes', text: 'More than four in ten tons of the city’s trash end up buried in Virginia. A little goes as far as Alabama.', tip: 'Press “See the numbers” in the panel to get the data as a table.' },
-  { map: 'represent', view: 'A Council seat on two shores', title: 'Who decides', text: 'Every address sits in several overlapping districts, from the community board up to Congress.', tip: 'Search for your address to see who represents you.' },
+  { map: 'utilities', view: 'Water from the Catskills', tip: 'Switch to “Electricity” to see the power plants.' },
+  { map: 'complaints', view: 'No heat in the Bronx', tip: 'Pick another complaint from the menu.' },
+  { map: 'rats', view: 'Norwood, the Bronx', tip: 'Search for your address to see what inspectors found nearby.' },
+  { map: 'groceries', view: 'Soundview, the Bronx', tip: 'Turn on farmers markets.' },
+  { map: 'restrooms', view: 'Rockaway Beach', tip: 'Click your block to find the closest one.' },
+  { map: 'school-finder', view: 'Morningside Heights', tip: 'Switch to “Elementary” to see schools for young children.' },
+  { map: 'safety', view: 'The Rockaways', tip: 'Switch to “How fast does help arrive?”' },
+  { map: 'votes', view: 'The 2025 race for mayor', tip: 'Pick another election and compare.' },
+  { map: 'represent', view: 'A Council seat on two shores', title: 'Who speaks for you', text: 'Every address sits in several overlapping districts, from the community board up to Congress.', tip: 'Search for your address to see who represents you.' },
 ];

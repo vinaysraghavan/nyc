@@ -148,7 +148,7 @@ function renderIndex() {
   document.title = 'Legible City: an interactive atlas of New York';
   $('timebar').hidden = true;
   renderSign([h('h1', {}, 'Legible City'), h('p', {}, 'New York, explained in maps you can question.')]);
-  $('body').replaceChildren(h('button', { class: 'card start', c: 'var(--ink)', onclick: () => showStop(0) }, h('b', {}, 'New here? Take a walkthrough'), h('span', {}, `Click through ${stops.length} maps, each with one thing to notice and one to try.`)),
+  $('body').replaceChildren(...tourCard(),
     ...collections.map(c => h('a', { class: 'card', c: c.color, ...go(c.id) }, h('small', {}, 'New'), h('b', {}, c.title), h('span', {}, c.card))),
     ...topics.flatMap(t => [h('h2', {}, t.name), mapList(t.id, t.color)]),
     h('h2', {}, 'About'), h('p', { class: 'dim' }, 'Built from public data', h('span', { id: 'built' }), '. Not affiliated with the City of New York or the MTA. Addresses you search are sent to the city’s GeoSearch service and are not stored here.'));
@@ -178,25 +178,37 @@ function renderPanel(layer, d) {
   renderGuess(layer, d); renderControls(layer); renderDynamic(layer, d);
 }
 
-// ---------- the walkthrough: a note on each map in turn ----------
-let tour = null, waiting = false;      // the stop being shown; and whether someone pressed start before the map was ready
+// ---------- the walkthrough: a note on each map in turn, one topic after another ----------
+let tour = null, reached = 0, waiting = null;      // the stop being shown; the last one seen; and one asked for before the map was ready
+const topicOf = i => groups[byId[stops[i].map].topic] || topics.find(t => t.id === byId[stops[i].map].topic);
 async function showStop(i) {
-  if (!ready) { waiting = true; status('Starting the walkthrough…'); return; }
-  const s = stops[i], layer = byId[s.map], v = layer.views.find(v => v.label === s.view), last = i === stops.length - 1;
+  if (!ready) { waiting = i; status('Starting the walkthrough…'); return; }
+  const s = stops[i], layer = byId[s.map], v = layer.views.find(v => v.label === s.view), topic = topicOf(i), last = i === stops.length - 1;
+  const mates = stops.filter((_, k) => topicOf(k) === topic), after = stops.findIndex((_, k) => k > i && topicOf(k) !== topic);
   if (place) clearPlace();
-  tour = i;
-  const next = h('button', { class: 'btn primary', 'aria-describedby': 'caption-text', onclick: () => last ? activate(null) : showStop(i + 1) }, last ? 'See all maps' : 'Next →');
-  note(topics.find(t => t.id === layer.topic).color, s.title, [h('div', { id: 'caption-text' }, h('p', {}, s.text), h('p', { class: 'tip' }, h('strong', {}, 'Try it: '), s.tip)),
-    h('div', { class: 'row' }, h('button', { class: 'btn', 'aria-label': 'Previous map', disabled: i === 0, onclick: () => showStop(i - 1) }, '←'), h('span', { class: 'dim' }, `Map ${i + 1} of ${stops.length}`), next)], endTour);
+  tour = reached = i;
+  const next = h('button', { class: 'btn primary', 'aria-describedby': 'caption-text', onclick: () => { if (!last) return showStop(i + 1); reached = 0; activate(null); } }, last ? 'See all maps' : 'Next →');
+  note(topic.color, s.title || v.label, [h('div', { id: 'caption-text' }, h('p', {}, s.text || v.text), h('p', { class: 'tip' }, h('strong', {}, 'Try it: '), s.tip)),
+    h('div', { class: 'row' }, h('button', { class: 'btn', 'aria-label': 'Previous map', disabled: i === 0, onclick: () => showStop(i - 1) }, '←'),
+      after > 0 && h('button', { class: 'btn quiet', title: `Go to ${topicOf(after).name}`, onclick: () => showStop(after) }, 'Skip topic'), next)], endTour,
+    h('small', {}, `${topic.name}, ${mates.indexOf(s) + 1} of ${mates.length}`));
+  $('caption').append(h('div', { class: 'progress', role: 'img', 'aria-label': `Map ${i + 1} of ${stops.length}` }, h('span', { style: `width:${100 * (i + 1) / stops.length}%` })));
   next.focus({ preventScroll: true });
   await activate(s.map, v.state, { keepView: true, touring: true });
-  if (tour === i && current === layer) flyTo(v.camera);
+  if (tour === i && current === layer) flyTo({ pitch: 0, bearing: 0, ...v.camera });
 }
 function endTour() { tour = null; hideCaption(); }
+/** The way in, on the home page. After leaving partway, it leads back to the same map. */
+function tourCard() {
+  const intro = `${stops.length} maps, one click at a time, each with something to notice and something to try. Skip any topic you like.`;
+  if (!reached) return [h('button', { class: 'card start', c: 'var(--ink)', onclick: () => showStop(0) }, h('b', {}, 'New here? Take a walkthrough'), h('span', {}, intro))];
+  return [h('button', { class: 'card start', c: 'var(--ink)', onclick: () => showStop(reached) }, h('b', {}, 'Continue the walkthrough'), h('span', {}, `Map ${reached + 1} of ${stops.length}: ${byId[stops[reached].map].question}`)),
+    h('button', { class: 'btn quiet again', onclick: () => showStop(0) }, 'Start from the beginning')];
+}
 /** Put a note on the map. */
-function note(color, title, kids, close) {
+function note(color, title, kids, close, over) {
   $('caption').style.setProperty('--c', color);
-  $('caption').replaceChildren(h('button', { class: 'x', 'aria-label': 'Close this note', onclick: close }, '×'), h('b', {}, title), ...kids);
+  $('caption').replaceChildren(h('button', { class: 'x', 'aria-label': 'Close this note', onclick: close }, '×'), ...(over ? [over] : []), h('b', {}, title), ...kids);
   $('caption').hidden = false;
 }
 
@@ -539,7 +551,7 @@ async function start() {
   };
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('table-dialog').open && document.activeElement !== $('find')) { if (place) clearPlace(); else if (tour != null) endTour(); } });
   await open();
-  if (waiting) showStop(0);
+  if (waiting != null) showStop(waiting);
   if ($('find').value) $('find').dispatchEvent(new Event('input'));      // typed while the map was loading
   // Small hook so tests and the console can drive the real app.
   window.atlas = { map, layers, activate, set, setPlace, clearPlace, get ctx() { return ctx; }, get data() { return loaded; }, get place() { return place; } };

@@ -238,6 +238,8 @@ details ul { padding-left: 18px; margin: 0 0 14px; } details li { margin-bottom:
 #caption { position: absolute; left: 14px; top: 14px; z-index: 2; width: 300px; background: var(--surface); border-left: 4px solid var(--c); border-radius: 0 6px 6px 0; box-shadow: var(--shadow); padding: 12px 14px; line-height: 1.4; }
 #map:has(.randel-credit) ~ #caption { top: 38px; }
 #caption b { display: block; margin-right: 28px; } #caption p { margin: 4px 0 0; } #caption .row { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; } #caption .btn { padding: 5px 12px; }
+#caption small { display: block; margin: 0 28px 2px 0; font-size: 13px; color: var(--ink-2); } #caption .btn.quiet { padding: 5px 6px; } .btn.again { margin: 4px 0 0 -6px; }
+#caption .progress { height: 3px; margin: 12px -14px -12px; background: var(--line); border-radius: 0 0 6px 0; overflow: hidden; } #caption .progress span { display: block; height: 100%; background: var(--c); }
 #caption .tip { margin-top: 8px; } #caption .btn:disabled { visibility: hidden; }
 #caption .x { position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; border: 0; background: none; font-size: 21px; line-height: 1; border-radius: 4px; } #caption .x:hover { background: var(--raised); }
 #caption:not([hidden]) ~ #status { top: auto; bottom: 48px; }
@@ -301,7 +303,7 @@ td { padding: 7px 14px; border-bottom: 1px solid var(--line); } .num { text-alig
   .maplibregl-ctrl-bottom-right { inset: 4px auto auto 4px; }
   #status { top: 52px; }
   #map:has(.randel-credit) ~ #caption { top: 60px; }
-  #caption { left: 8px; top: 34px; width: auto; right: 66px; max-width: 340px; padding: 9px 12px; font-size: 14px; } #caption:not([hidden]) ~ #status { bottom: calc(46dvh + 70px); }
+  #caption { left: 8px; top: 34px; width: auto; right: 66px; max-width: 340px; padding: 9px 12px; font-size: 14px; } #caption .progress { margin: 10px -12px -9px; } #caption:not([hidden]) ~ #status { bottom: calc(46dvh + 70px); }
   #table-dialog header { flex-wrap: wrap; } #table-dialog h2 { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

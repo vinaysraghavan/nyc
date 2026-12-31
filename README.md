@@ -91,7 +91,8 @@ The reasoning behind each form, more ideas, and rejected ideas are in
 
 ## The walkthrough
 
-The home page starts a short walkthrough. Its stops are listed in `js/core/tour.js`; each borrows the view of one of a map's "Places to look".
+The home page starts a walkthrough of most of the maps, topic by topic. Visitors can skip a topic, or leave and pick it up again.
+Its stops are listed in `js/core/tour.js`; each opens one of a map's "Places to look" and adds one thing to try.
 
 ## Add a map
 

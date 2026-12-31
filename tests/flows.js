@@ -185,14 +185,19 @@ export async function run() {
     check('dots can show age', await until(() => /Under 18/.test($('.legend').textContent) && !/Hispanic/.test($('.legend').textContent) && dots().length > 100 && dots().every(f => f.properties.a >= 0 && f.properties.a < 5)), $('.legend').textContent);
     $$('.keys button')[4].click(); check('one age group can be seen alone', await until(() => a.ctx.state.band === 4 && dots().length > 10 && dots().every(f => f.properties.a === 4))); $$('#controls input[name=by]')[0].click(); check('and race is unfiltered after', a.ctx.state.only === null && !a.map.getFilter('dots-14')); }
   location.hash = '#map=national-parks&only=1'; check('an old link to national and state parks opens the merged map', await until(() => a.ctx?.def.id === 'parks' && a.ctx.state.only === 6 && a.ctx.state.gap === false));
-  // The walkthrough: every stop, back and forth, and out again.
-  { await a.activate(null); click('.start'); const seen = [], n = 8, box = () => $('#caption').textContent;
-    for (let i = 0; i < n; i++) { await until(() => new RegExp(`Map ${i + 1} of ${n}`).test(box()) && a.ctx); seen.push(a.ctx?.def.id);
-      if (i === 3) { a.set({ hour: 12 }); check('the walkthrough note stays while trying things', !$('#caption').hidden); a.setPlace([-73.9442, 40.6782], null, false); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); check('Escape closes the profile first', !a.place && !$('#caption').hidden); }
-      if (i === 4) { click('#caption button', '←'); await until(() => a.ctx?.def.id === 'pulse'); check('the walkthrough goes back', /Map 4/.test(box())); click('#caption button', 'Next'); await until(() => a.ctx?.def.id === 'growth'); }
-      click('#caption button', i === n - 1 ? 'See all' : 'Next'); }
-    check('the walkthrough opens a different map each time', new Set(seen).size === n && seen.every(Boolean), seen.join(' ')); check('and ends on the list of maps', await until(() => $('.start') && $('#caption').hidden));
-    click('.start'); await until(() => a.ctx); await a.activate('parks'); check('opening another map ends the walkthrough', $('#caption').hidden); }
+  // The walkthrough: every stop, back and forth, skipping a topic, leaving, and coming back.
+  { const { stops } = await import('../js/core/tour.js'), n = stops.length, name = i => a.layers.find(l => l.id === stops[i].map).question, box = () => $('#caption').textContent, at = i => document.title.startsWith(name(i)) && $(`#caption [aria-label="Map ${i + 1} of ${n}"]`);
+    const press = t => click('#caption button', t), here = i => until(() => a.ctx?.def.id === stops[i].map), hour = stops.findIndex(s => s.map === 'pulse');
+    await a.activate(null); if ($('.again')) click('.again'); else click('.start');
+    const lost = []; for (let i = 0; i < n; i++) { if (!at(i) || $('#caption').hidden || !box().includes(stops[i].tip)) lost.push(stops[i].map); if (i < n - 1) press('Next'); }
+    check('the walkthrough shows every stop, even clicked through fast', !lost.length, lost.join(' ')); check('and settles on the last one', await here(n - 1));
+    press('See all'); check('and ends on the list of maps', await until(() => $('.start') && $('#caption').hidden)); check('ready to start again', /New here/.test($('.start').textContent));
+    click('.start'); await here(0); const topic = $('#caption small').textContent.split(',')[0]; press('Skip topic'); check('a topic can be skipped', !$('#caption small').textContent.startsWith(topic) && / 1 of /.test($('#caption small').textContent), $('#caption small').textContent);
+    while (!at(hour)) press('Next'); await here(hour);
+    a.set({ hour: 12 }); check('the walkthrough note stays while trying things', !$('#caption').hidden); a.setPlace([-73.9442, 40.6782], null, false); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); check('Escape closes the profile first', !a.place && !$('#caption').hidden);
+    press('Next'); press('←'); check('the walkthrough goes back', at(hour) && await here(hour));
+    await a.activate('parks'); check('opening another map ends the walkthrough', $('#caption').hidden);
+    await a.activate(null); check('and the home page leads back to it', /Continue/.test($('.start').textContent) && $('.start').textContent.includes(name(hour)), $('.start').textContent); click('.start'); check('at the same map', at(hour) && await here(hour)); await a.activate(null); }
   // Charts, tables, and places to look lead to the map.
   { const skip = () => $$('#guess button').find(b => /Just show/.test(b.textContent))?.click(), bar = t => $$('.bar').find(b => b.getAttribute('aria-label').startsWith(t));
     await a.activate('neighborhoods'); skip(); await until(() => bar('Melrose')); bar('Melrose').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
