@@ -85,9 +85,9 @@ export function trace(path, buildings, { up, way }, [left, top, k]) {
       // The outline on the ground, the same outline at the shadow's far end, and the strip swept by each wall.
       for (const [sx, sy] of [[0, 0], [ox, oy]]) { path.moveTo(px(0) + sx, py(0) + sy); for (let i = 2; i < n; i += 2) path.lineTo(px(i) + sx, py(i) + sy); path.closePath(); }
       for (let i = 0; i < n; i += 2) {
-        const j = (i + 2) % n; let ax = px(i), ay = py(i), bx = px(j), by = py(j);
-        // Every strip goes the same way round as an outer ring, so overlaps add up and never cancel out.
-        if ((bx - ax) * oy - (by - ay) * ox > 0) [ax, ay, bx, by] = [bx, by, ax, ay];
+        const j = (i + 2) % n, ax = px(i), ay = py(i), bx = px(j), by = py(j);
+        // A line from the sun leaves a building as often as it enters, so the walls on one side are enough. These go the same way round as an outer ring, so overlaps never cancel out.
+        if ((bx - ax) * oy - (by - ay) * ox >= 0) continue;
         path.moveTo(ax, ay); path.lineTo(bx, by); path.lineTo(bx + ox, by + oy); path.lineTo(ax + ox, ay + oy); path.closePath();
       }
     }

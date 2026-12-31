@@ -17,7 +17,7 @@ const spans = (v, w) => !v ? 'None' : `${about(v).replace(/^./, c => c.toUpperCa
 const near = ctx => ctx.map.getZoom() >= NEAR;
 const shades = t => t === 'light' ? [...ramps.amber.light].reverse() : ramps.amber.dark;                  // shade is dark and sun is bright on both backgrounds
 const step = v => breaks.filter(b => v >= b).length;
-const LOOK = { light: { sun: '#fbe7b2', shade: '#5b6474', wall: '#ffffff', edge: '#a9afb8' }, dark: { sun: '#8a7440', shade: '#1a2130', wall: '#565e69', edge: '#16181b' } };
+const LOOK = { light: { sun: '#fbe7b2', shade: '#5b6474', wall: '#e3e7ec', edge: '#a3aab4' }, dark: { sun: '#8a7440', shade: '#1a2130', wall: '#565e69', edge: '#16181b' } };
 
 const squareAt = (d, [lon, lat]) => { const x = Math.floor((lon - d.west) / d.dx), y = Math.floor((d.top - merc(lat)) / (d.dx * Math.PI / 180)); return x < 0 || y < 0 || x >= d.w || y >= d.h ? null : y * d.w + x; };
 /** Average hours of sun around a spot in the loaded month, or null on water and outside the city. */
@@ -118,7 +118,8 @@ export default {
     }, 0);
     const moved = () => { const now = near(ctx) ? 1 : 0; if (now !== ctx.state.near) ctx.set({ near: now }); look(ctx, d); };
     ctx.on('moveend', moved);
-    ctx.onDispose(() => { ctx.status(''); d.view = null; if (ctx.map.getPitch() > 10) ctx.map.easeTo({ pitch: 0, bearing: 0, duration: 500 }); });
+    ctx.onDispose(() => { ctx.status(''); d.view = null; if (ctx.state.tall && ctx.map.getPitch()) ctx.map.jumpTo({ pitch: 0, bearing: 0 }); });      // at once: the next map's own move would cut a slow one short
+    if (ctx.state.tall && ctx.map.getPitch() < 10) ctx.map.jumpTo({ pitch: 55 });      // a link, or a change of theme
     look(ctx, d);
   },
   update(ctx, d, s, patch) {
@@ -128,7 +129,7 @@ export default {
     if (!patch || 'month' in patch || 'time' in patch) drawShade(ctx, d, s);
     if (!patch || 'tall' in patch) {
       for (const [id, on] of [['sun-tall', s.tall], ['sun-flat', !s.tall], ['sun-edge', !s.tall]]) ctx.map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
-      if (patch) ctx.map.easeTo(s.tall ? { pitch: 55, duration: 600 } : { pitch: 0, bearing: 0, duration: 600 });
+      if (patch) s.tall ? ctx.map.easeTo({ pitch: 55, duration: 600 }) : ctx.map.getPitch() && ctx.map.jumpTo({ pitch: 0, bearing: 0 });
     }
   },
   /** Work out the skyline around the chosen spot, or beside each wall of the building there. */
@@ -154,7 +155,7 @@ export default {
   },
   legend(ctx, d, s) {
     const l = LOOK[ctx.theme], t = ctx.theme;
-    if (near(ctx)) return keys(`${day(s.month)}, ${clock(s.time * 10)}`, [{ label: 'In the sun', color: l.sun }, { label: 'In a building’s shadow', color: t === 'dark' ? '#2b2d33' : '#97968c' }, { label: 'Building', color: t === 'dark' ? l.wall : '#ffffff' }], sunAt(s.month, s.time * 10).up <= .01 ? { hint: 'The sun is down.' } : {});
+    if (near(ctx)) return keys(`${day(s.month)}, ${clock(s.time * 10)}`, [{ label: 'In the sun', color: l.sun }, { label: 'In a building’s shadow', color: t === 'dark' ? '#2b2d33' : '#97968c' }, { label: 'Building', color: l.wall }], sunAt(s.month, s.time * 10).up <= .01 ? { hint: 'The sun is down.' } : {});
     return ramp(`Hours of direct sun on ${day(s.month)}`, shades(t), breaks.map(String), { only: s.only, pick: only => ctx.set({ only }) });
   },
   chart(ctx, d, s, place) {

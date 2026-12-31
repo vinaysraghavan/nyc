@@ -9,6 +9,7 @@ export async function run(only) {
   const orig = console.error; console.error = (...x) => { errors.push(x.map(e => e?.message || String(e)).join(' ')); orig(...x); };
   const onErr = e => errors.push(e.error?.message || 'map error'); a.map.on('error', onErr);
   await a.activate(null);   // start clean, or an open map's layers would count as background
+  a.map.jumpTo({ center: [-73.977, 40.706], zoom: 9.6, pitch: 0, bearing: 0 });      // and from the whole city: a street left open by another test may have nothing to draw
   const base = new Set(a.map.getStyle().layers.map(l => l.id));
   for (const l of a.layers.filter(l => !only || only.includes(l.id))) {
     const t0 = performance.now(); errors.length = 0;

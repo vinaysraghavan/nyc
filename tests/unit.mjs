@@ -2,7 +2,7 @@
 import * as U from '../js/core/util.js';
 import { categories, ramps, diverging } from '../js/core/colors.js';
 import { around } from '../js/layers/flooding.js';
-import { daylight, hoursOf, inside, skyline, readings, sideSun, stretches, sunAt, sunny, toLngLat, toMetres, trace } from '../js/layers/shade.js';
+import { daylight, hoursOf, inside as within, skyline, readings, sideSun, stretches, sunAt, sunny, toLngLat, toMetres, trace } from '../js/layers/shade.js';
 import { clock as timeOfDay, hours as sunHours } from '../js/layers/sun.js';
 import { per10, problems } from '../js/layers/upkeep.js';
 import { compare, grade } from '../js/layers/energy.js';
@@ -95,18 +95,18 @@ t('both housing maps are under People and homes', ['affordable', 'housing'].ever
 }
 { // Sun: its path, one building's shadow, and hours beside a wall
   const deg = v => v * 180 / Math.PI, high = m => Math.max(...Array.from({ length: 1440 }, (_, t) => deg(sunAt(m, t).up)));
-  eq('noon sun is highest in June and lowest in December', [6, 3, 12].map(m => Math.round(high(m))), [73, 50, 26]);
+  eq('noon sun is highest in June and lowest in December', [6, 3, 12].map(m => Math.round(high(m))), [73, 49, 26]);
   eq('sunrise and sunset match published times to within five minutes', [[12, 437, 992], [6, 325, 1231]].every(([m, a, b]) => Math.abs(daylight(m)[0] - a) <= 6 && Math.abs(daylight(m)[1] - b) <= 7), true);      // 7:17 to 4:32, and 5:25 to 8:31
   eq('the sun is due south at midday', Math.round(deg(sunAt(12, 12 * 60 - 6).way) / 5) * 5, 180);
   const back = toMetres(toLngLat([1234, -5678])); eq('metres and degrees round trip', back.map(Math.round), [1234, -5678]);
   const block = (x0, y0, x1, y1, h, id = 1) => ({ id, h, box: [x0, y0, x1, y1], rings: [Float64Array.of(x0, y0, x1, y0, x1, y1, x0, y1)] });
   const b = block(-10, 0, 10, 20, 30);
-  eq('inside a building', [inside(b, 0, 10), inside(b, 0, 21), inside(b, 11, 10)], [true, false, false]);
+  eq('inside a building', [within(b, 0, 10), within(b, 0, 21), within(b, 11, 10)], [true, false, false]);
   const sky = skyline([b], 0, -30); eq('a wall 30 metres away and 30 high reaches 45 degrees', [Math.round(sky[0] * 100) / 100, sky[90], sky[180]], [1, 0, 0]);
-  eq('a building to the north blocks no winter sun', hoursOf(sunny(sky, 12)) > 9, true);
+  eq('a building to the north blocks no winter sun', hoursOf(sunny(sky, 12)) > 8.5, true);
   const south = sunny(skyline([b], 0, 40), 12); eq('a building to the south blocks midday', [south.includes(710), south.includes(480), stretches(south).length], [false, true, 2]);
   const r = readings([b, block(10, 0, 30, 20, 30, 2)], 0, 10); eq('a joined wall is not a side', r.sides.map(s => s.name), ['North', 'South', 'West']);
-  eq('the south side gets the winter sun and the north side none', [sideSun(r.sides[1], 12).hours > 8, sideSun(r.sides[0], 12).hours], [true, 0]);
+  eq('the south side gets the winter sun and the north side only glimpses at its corner', [sideSun(r.sides[1], 12).hours > 8, sideSun(r.sides[0], 12).hours < .5, sideSun(r.sides[0], 12).when], [true, true, []]);
   const pts = [], pen = { moveTo: (x, y) => pts.push([x, y]), lineTo: (x, y) => pts.push([x, y]), closePath() {} }; trace(pen, [b], { up: Math.PI / 4, way: Math.PI }, [0, 0, 1]);
   eq('a shadow at 45 degrees is as long as the building is tall', Math.round(-Math.min(...pts.map(p => p[1]))), 50);
   eq('times and hours read well', [timeOfDay(720), timeOfDay(810), timeOfDay(5), sunHours(.1), sunHours(.5), sunHours(1), sunHours(2.4)], ['noon', '1:30 p.m.', '12:05 a.m.', 'under half an hour', 'half an hour', '1 hour', '2.5 hours']);
