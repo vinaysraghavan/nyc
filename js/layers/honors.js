@@ -35,7 +35,7 @@ export default {
     return d.all.filter(i => d.plain[i].includes(w)).sort((a, b) => d.plain[b].startsWith(w) - d.plain[a].startsWith(w)).slice(0, 5).map(i => ({ name: d.n[i], sub: `Named in ${d.t[i]}`, ll: [d.x[i], d.y[i]] }));
   },
   guess: (d, { honors: s }) => ({ prompt: 'Of every 100 people honored on the city’s street signs, about how many are women?', min: 0, max: 100, step: 1, start: 50, close: 5, answer: Math.round(s.she_pct), fmt: v => `${v} of 100` }),
-  finding: (d, { honors: s }) => { const share = ([a, b]) => fmt.pct(100 * a / (a + b)); return `The City Council has put names on more than ${fmt.int(Math.floor(s.n / 100) * 100)} streets, corners, and small parks, three-quarters of them since 2000. Some are famous. Most are neighbors: teachers, pastors, shop owners, and people who died too young. About ${fmt.pct(s.she_pct)} of the people honored are women. That share was ${share(s.she_by.before)} before 2000 and is ${share(s.she_by.since)} since 2020.`; },
+  finding: (d, { honors: s }) => { const share = ([a, b]) => fmt.pct(100 * a / (a + b)); return `The City Council, and the Board of Aldermen before it, have put names on more than ${fmt.int(Math.floor(s.n / 100) * 100)} streets, corners, and small parks, three-quarters of them since 2000. Some are famous. Most are neighbors: teachers, pastors, shop owners, and people who died too young. About ${fmt.pct(s.she_pct)} of the people honored are women. That share was ${share(s.she_by.before)} before 2000 and is ${share(s.she_by.since)} since 2020.`; },
   mount(ctx, d) {
     const dark = ctx.theme === 'dark', edge = dark ? '#16181b' : '#fff', ink = dark ? '#fff' : '#17181a', props = i => ({ i, w: d.w[i], c: classOf(d.t[i], YEARS), t: d.n[i], ...Object.fromEntries(d.tags.map((_, k) => [`k${k}`, d.k[i] >> k & 1])) });
     ctx.geojson('honors', { type: 'FeatureCollection', features: d.all.map(i => ({ type: 'Feature', properties: props(i), geometry: { type: 'Point', coordinates: [d.x[i], d.y[i]] } })) });
@@ -69,16 +69,16 @@ export default {
   },
   chart(ctx, d, s) {
     const on = d.all.filter(i => has(d, i, s.story));
-    if (s.by === 'who' && s.story === 'all') return bars('What the biographies mention', d.tags.map(label => ({ label, value: ctx.summary.honors.tags[label] })).sort((a, b) => b.value - a.value), fmt.int);
+    if (s.by === 'who' && s.story === 'all') return bars('What the biographies mention', d.tags.map(label => ({ label, set: { story: label }, value: ctx.summary.honors.tags[label] })).sort((a, b) => b.value - a.value), fmt.int);
     const decades = Array.from({ length: 13 }, (_, i) => 1900 + 10 * i), n = decades.map(y => on.filter(i => d.t[i] >= y && d.t[i] < y + 10).length);
     return columns('Names added in each decade', n, { label: i => `${decades[i]}s`, fmt: fmt.int, ticks: [0, 4, 8, 12] });
   },
   table: (ctx, d, s) => ({ title: 'Honorary names', columns: [{ key: 'name', label: 'Name' }, { key: 'year', label: 'Year' }, { key: 'at', label: 'Where' }, { key: 'why', label: 'Why' }],
-    rows: d.all.filter(i => has(d, i, s.story)).map(i => ({ name: d.n[i], year: d.t[i], at: spot(d.a[i], d.l[i]), why: opening(d.b[i], 120) || 'Not posted' })) }),
+    rows: d.all.filter(i => has(d, i, s.story)).map(i => ({ ll: [d.x[i], d.y[i]], name: d.n[i], year: d.t[i], at: spot(d.a[i], d.l[i]), why: opening(d.b[i], 120) || 'Not posted' })) }),
   views: [
     { label: 'Central Harlem', text: 'Malcolm X, Ella Baker, James Baldwin, and James Brown all have signs within a few blocks of 125th Street.', camera: { center: [-73.946, 40.811], zoom: 14.6 }, state: { by: 'who', story: 'all', only: null } },
     { label: 'Women on the signs', text: 'Only the places named for women. The rest of the city’s signs show how many are missing.', camera: { center: [-73.95, 40.71], zoom: 10.4 }, state: { by: 'who', story: 'all', only: 0 } },
-    { label: 'September 11', text: 'These biographies mention the attacks. Many more victims have signs, but most names added from 2002 to 2006 with no biography posted cannot be sorted, so they are missing here.', camera: { center: [-73.98, 40.69], zoom: 10.2 }, state: { by: 'when', story: 'September 11', only: null } },
+    { label: 'September 11', text: 'These biographies mention the attacks. Many more victims have signs. But about half the names added from 2002 to 2006 have no biography posted, so this map cannot sort them.', camera: { center: [-73.98, 40.69], zoom: 10.2 }, state: { by: 'when', story: 'September 11', only: null } },
     { label: 'Music and art', text: 'Look for Joey Ramone and the Beastie Boys downtown, Celia Cruz in the Bronx, and the Wu-Tang Clan on Staten Island.', camera: { center: [-73.96, 40.72], zoom: 10.6 }, state: { by: 'who', story: 'Music, art, and writing', only: null } },
   ],
   read: 'Each dot is a place the City Council named by law, and close up a line shows how far the name runs. Most are extra names: a second sign goes up, but the street’s real name and everyone’s address stay the same. Click a dot to read why, or search for a name.',

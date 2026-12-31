@@ -69,7 +69,7 @@ export default {
   ],
   load: ctx => ctx.data('crossings'),
   guess: (d, { crossings: c }) => ({ prompt: `The city has about ${fmt.int(Math.round(c.total / 100) * 100)} road bridges and major crossings. How many of them charge drivers a toll?`, min: 0, max: 300, step: 1, start: 150, close: 8, answer: c.tolled, fmt: v => fmt.int(v) }),
-  finding: (d, { crossings: c }) => `Only ${c.tolled} of the city’s ${fmt.int(c.total)} road bridges and major crossings charge a toll. Most of the rest are small: half of the city’s smaller road bridges are under ${fmt.int(Math.ceil(c.small_median / 10) * 10)} feet long, and carry a street over a highway, a railroad, or another street. The typical crossing dates from ${c.median}, and ${fmt.pct(100 * c.before1940 / c.total)} are from before 1940.`,
+  finding: (d, { crossings: c }) => `Only ${c.tolled} of the city’s ${fmt.int(c.total)} road bridges and major crossings charge a toll. Most of the rest are small: half of the city’s smaller road bridges are under ${fmt.int(Math.ceil(c.small_median / 10) * 10)} feet long. Most cross a highway, a railroad, or another street. The typical crossing dates from ${c.median}, and ${fmt.pct(100 * c.before1940 / c.total)} are from before 1940.`,
   mount(ctx, d) {
     const dark = ctx.theme === 'dark', edge = dark ? '#16181b' : '#fff', ink = dark ? '#fff' : '#17181a';
     const z = (a, b, e) => ['interpolate', ['linear'], ['zoom'], 9, a, 12, b, 16, e], fc = features => ({ type: 'FeatureCollection', features });
@@ -120,7 +120,7 @@ export default {
     ];
   },
   chart(ctx, d, s) {
-    if (s.show === 'length') return bars('The longest major crossings, in feet', d.big.filter(b => b.f && !b.wet).sort((a, b) => b.f - a.f).slice(0, 10).map(b => ({ label: `${b.name}, ${b.y}`, value: b.f })), fmt.int);
+    if (s.show === 'length') return bars('The longest major crossings, in feet', d.big.filter(b => b.f && !b.wet).sort((a, b) => b.f - a.f).slice(0, 10).map(b => ({ ll: b.ll, label: `${b.name}, ${b.y}`, value: b.f })), fmt.int);
     if (s.show === 'toll') return bars('Driving there and back, with E-ZPass, at the busiest hours', [['Port Authority bridges and tunnels', 'pa'], ['Major MTA bridges and tunnels', 'mta'], ['Henry Hudson Bridge', 'hh'], ['Atlantic Beach Bridge', 'abb'], ['Marine Parkway and Cross Bay bridges', 'rock']].map(([label, k]) => ({ label, value: round(TOLL[k]) })).concat({ label: 'All others', value: 0 }), money);
     const decades = Array.from({ length: 14 }, () => 0);
     for (const y of [...d.b, ...d.big.map(b => b.y)]) decades[Math.max(0, Math.floor(y / 10) - 189)]++;
@@ -128,7 +128,7 @@ export default {
   },
   table: (ctx, d) => ({
     title: 'Bridges and tunnels', columns: [{ key: 'name', label: 'Name' }, { key: 'kind', label: 'Kind' }, { key: 'year', label: 'Opened or built', fmt: String }, { key: 'feet', label: 'Length, feet', fmt: v => v == null ? '' : fmt.int(v), blank: true }, { key: 'toll', label: 'Toll for a car' }, { key: 'by', label: 'Run by' }],
-    rows: [...d.big.map(b => ({ name: b.name, kind: WHAT[b.c][b.t], year: b.y, feet: b.f, toll: price(b.toll), by: b.by })), ...d.n.map((name, i) => ({ name, kind: 'Smaller road bridge', year: d.b[i], feet: d.f[i], toll: price('free'), by: 'See the federal list' }))],
+    rows: [...d.big.map(b => ({ ll: b.ll, name: b.name, kind: WHAT[b.c][b.t], year: b.y, feet: b.f, toll: price(b.toll), by: b.by })), ...d.n.map((name, i) => ({ ll: [d.x[i], d.y[i]], name, kind: 'Smaller road bridge', year: d.b[i], feet: d.f[i], toll: price('free'), by: 'See the federal list' }))],
   }),
   findLabel: 'Find a bridge, tunnel, or address',
   find: (d, text) => {
@@ -150,7 +150,7 @@ export default {
   caveats: [
     'Tolls are for a car and change often, so check before you go. The E-ZPass prices shown are for accounts from New York, or from New York and New Jersey at the Port Authority. Others pay more. Residents of Staten Island and the Rockaways, and some other drivers, can get lower rates.',
     'Port Authority crossings charge more at busy times: weekdays 6 to 10 a.m. and 4 to 8 p.m., and weekends 11 a.m. to 9 p.m. These prices go up on January 3, 2027, and this map switches to the new ones that day.',
-    'A free bridge can still lead to a charge. Driving on most Manhattan streets at or below 60th Street costs $9 by day and $2.25 overnight with E-ZPass, apart from any toll. Drivers who use a toll tunnel into the zone get part of it back.',
+    'A free bridge can still lead to a charge. Driving on most Manhattan streets at or below 60th Street costs $9 by day and $2.25 overnight with E-ZPass, apart from any toll. Drivers with E-ZPass who enter the zone by a toll tunnel during the day get up to $3 off this charge.',
     'Lengths depend on what is counted. Most include the ramps and viaducts at each end, and some published figures disagree. For most subway tunnels, and the East River Tunnels, we measured only the part under the water. Three railroad bridges and one subway tunnel have no reliable length.',
     'For major crossings, the year is when the one there now first opened, even if much of it has been replaced since. For smaller bridges it is the year built in the federal list, which is sometimes an estimate.',
     'The federal list covers road bridges longer than 20 feet. It leaves out subway and railroad bridges, elevated tracks, and most footbridges, so only the best known of those are here. Bridges in Central Park are included because they carry roads.',

@@ -44,7 +44,7 @@ export default {
   guess: (d, { enclaves: e }) => ({ prompt: `About ${e.italian_city}% of New Yorkers have Italian ancestry. What is the share around Manhattan’s Little Italy?`, min: 0, max: 60, step: 1, start: 30, answer: e.little_italy, close: 4, fmt: v => `${v}%` }),
   finding: (d, { enclaves: e }) => {
     const top = d.each.filter(x => d.groups[x.g].name === 'Italian')[0];
-    return `Manhattan’s Little Italy is now about ${e.little_italy}% Italian, ${e.little_italy === e.italian_city ? 'the same as the city as a whole' : `and the city is ${e.italian_city}%`}. The largest Italian community now covers much of Staten Island. About ${fmt.int(top.n)} people there, ${top.share}% of residents, have Italian ancestry. But most names still fit. In ${fmt.int(e.still)} of ${fmt.int(e.named)} well-known enclaves, the group’s share is at least twice its share of the city.`;
+    return `Manhattan’s Little Italy is now about ${e.little_italy}% Italian, ${e.little_italy === e.italian_city ? 'the same as the city as a whole' : `and the city is ${e.italian_city}%`}. The largest Italian community now covers much of Staten Island. About ${fmt.int(top.n)} people there, ${top.share}% of residents, have Italian ancestry. But most names still fit. Leaving out five that faded long ago, the group’s share is at least twice its share of the city in ${fmt.int(e.still)} of ${fmt.int(e.named)} well-known enclaves.`;
   },
   mount(ctx, d) {
     const t = ctx.theme, dark = t === 'dark', edge = dark ? '#16181b' : '#fff', ink = dark ? '#eef1f4' : '#26292d';
@@ -120,10 +120,10 @@ export default {
     const g = picked(d, s);
     if (g < 0) return bars('Largest groups in the city', d.groups.slice().sort((a, b) => b.n - a.n).slice(0, 10).map(x => ({ label: x.name, value: x.n })), fmt.int);
     const mine = d.each.filter(e => e.g === g).slice(0, 5);
-    return bars(`${s.group}, share of residents`, [...mine.map(e => ({ label: `${area(e)}, ${e.boro}`, value: e.share })), { label: 'New York City', value: d.groups[g].city, color: other[ctx.theme] }], pct);
+    return bars(`${s.group}, share of residents`, [...mine.map(e => ({ ll: e.ll, label: `${area(e)}, ${e.boro}`, value: e.share })), { label: 'New York City', value: d.groups[g].city, color: other[ctx.theme] }], pct);
   },
   table: (ctx, d) => ({ title: 'Ethnic communities, by size', columns: [{ key: 'name', label: 'Group' }, { key: 'where', label: 'Centered on' }, { key: 'boro', label: 'Borough' }, { key: 'n', label: 'People in the group', fmt: fmt.int }, { key: 'moe', label: 'Margin of error', fmt: fmt.int }, { key: 'share', label: 'Share of residents', fmt: fmt.pct }, { key: 'city', label: 'Share of the city', fmt: fmt.pct }],
-    rows: d.each.map(e => ({ name: d.groups[e.g].name, where: area(e), boro: e.boro, n: e.n, moe: e.moe, share: e.share, city: d.groups[e.g].city })) }),
+    rows: d.each.map(e => ({ ll: e.ll, name: d.groups[e.g].name, where: area(e), boro: e.boro, n: e.n, moe: e.moe, share: e.share, city: d.groups[e.g].city })) }),
   views: [
     { label: 'Flushing, Queens', text: 'The city’s largest Chinese community, about 130,000 people in and around Flushing. Korean New Yorkers are concentrated just to the east.', camera: { center: [-73.812, 40.757], zoom: 12.6 }, state: { show: 'now', group: 'Chinese', only: null } },
     { label: 'Little Guyana, Queens', text: 'Richmond Hill and South Ozone Park are home to many Guyanese New Yorkers. Many have roots in India, so the Indian and Guyanese maps overlap here.', camera: { center: [-73.818, 40.686], zoom: 12.8 }, state: { show: 'now', group: 'Guyanese', only: null } },

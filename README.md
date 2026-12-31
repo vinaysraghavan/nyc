@@ -92,7 +92,7 @@ The reasoning behind each form, more ideas, and rejected ideas are in
 ## Add a map
 
 Write one file in `js/layers/` and list it in `js/layers/index.js`. The panel, legend,
-tooltips, table, quiz, share links, themes, and cleanup come for free.
+tooltips, hover outlines, clickable charts and tables, quiz, share links, themes, and cleanup come for free.
 See [docs/ADDING_A_MAP.md](docs/ADDING_A_MAP.md).
 
 ## Refresh the data

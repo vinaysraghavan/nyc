@@ -16,21 +16,23 @@ export function strip(values, { value, compare, city, fmt }) {
     h('circle', { cx: x(value), cy: 13, r: 6.5, fill: 'var(--mark)', stroke: 'var(--surface)', 'stroke-width': 2 }));
 }
 
-/** Horizontal bars, labeled directly. items: {label, value, color?} */
+/** Horizontal bars, labeled directly. items: {label, value, color?}, and `set`, `ll`, or `nta` for what a click does (see links.js). */
 export function bars(title, items, fmt) {
   const max = Math.max(...items.map(i => i.value), 1), row = 34;
   return frame(title, items.length * row, items.map((d, i) => {
     const w = Math.max(2, d.value / max * (W - 64));
-    return h('g', {}, h('text', { x: 0, y: i * row + 12, class: 'strong' }, d.label),
+    const g = h('g', {}, h('rect', { class: 'hit', x: -6, y: i * row - 2, width: W + 12, height: row - 1, rx: 4, fill: 'transparent' }), h('text', { x: 0, y: i * row + 12, class: 'strong' }, d.label),
       h('rect', { x: 0, y: i * row + 17, width: w, height: 10, rx: 3, fill: d.color || 'var(--mark)' }),
       h('text', { x: w + 7, y: i * row + 26 }, fmt(d.value)));
+    g.bar = d; g.said = fmt(d.value);
+    return g;
   }));
 }
 
 /** Columns over an ordered scale (hours, decades). `at` highlights one; `upTo` highlights all through it, and `within` highlights a stretch: [first, last]. */
 export function columns(title, values, { label, fmt, at, upTo, within, ticks, onpick }) {
   const H = 132, base = 108, top = 16, max = Math.max(...values, 1), bw = W / values.length;
-  return frame(title, H,
+  const chart = frame(title, H,
     h('line', { x1: 0, x2: W, y1: base + .5, y2: base + .5, stroke: 'var(--axis)' }),
     h('text', { x: 0, y: 10 }, `Highest: ${fmt(max)}`),
     values.map((v, i) => {
@@ -41,6 +43,8 @@ export function columns(title, values, { label, fmt, at, upTo, within, ticks, on
         h('rect', { x: i * bw + 1, y: base - hgt, width: Math.max(1, bw - 2), height: hgt, rx: Math.min(3, hgt / 2), fill: on ? 'var(--mark)' : 'var(--mute)' }));
     }),
     ticks.map(i => h('text', { x: i === 0 ? 0 : (i + .5) * bw, y: base + 17, 'text-anchor': i === 0 ? 'start' : i === values.length - 1 ? 'end' : 'middle' }, label(i))));
+  if (onpick) chart.append(h('p', { class: 'hint' }, 'Click a column to pick it.'));
+  return chart;
 }
 
 /** Lines over years, labeled at their ends. series: {label, values, color}. The scale starts at zero. */

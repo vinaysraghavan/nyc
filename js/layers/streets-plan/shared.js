@@ -1,7 +1,7 @@
 // Shared by the seven Streets Plan maps.
 import { metres } from '../../core/util.js';
 
-export const PLAN = { name: 'NYC Streets Plan 2027–2031, NYC DOT (December 2026)', url: 'https://www.nyc.gov/html/dot/html/about/nyc-streets-plan.shtml' };
+export const PLAN = { name: 'NYC Streets Plan 2027–2031, NYC DOT (December 2026)', url: 'https://www.nyc.gov/html/dot/downloads/pdf/nyc-streets-plan.pdf' };
 export const planPage = (n, extra) => ({ ...PLAN, when: `Page ${n}. ${extra || 'The City has not released this map as data, so it was read from the picture in the report.'}` });
 export const CENTERLINE = { name: 'Street Centerline (CSCL), City of New York', url: 'https://data.cityofnewyork.us/d/inkn-q76z', when: 'Used to place lines and dots on real streets' };
 export const traced = 'This map was read from a picture in the report, then matched to the City’s street map. It can be off by a block in places. Use it to explore, not to settle what is planned on one corner.';

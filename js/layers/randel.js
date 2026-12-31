@@ -116,21 +116,21 @@ export default {
   ], { hint: 'Zoom in close to read the names. Slide the old map lighter to see today’s streets.' })
     : keys('The Commissioners’ Plan', [{ label: 'The planned streets, avenues, and open spaces, drawn over the island as it was', color: '#b9a98c', shape: 'line' }], { hint: 'The plan reached 155th Street. North of it the island was left as it was.' }),
   answer(ctx, d, place, s) {
-    const f = SHEETS.farm, [lon, lat] = place.ll;
-    const inside = lon > f.west && lon < f.east && lat > f.south && lat < f.north;
+    // Both sheets are drawn on Manhattan. The farm maps begin at Houston Street, which runs in a straight line from river to river.
+    const [lon, lat] = place.ll, manhattan = place.nta?.properties.boro === 'Manhattan', inside = manhattan && (s.sheet === 'plan' || lat > 40.7290 - .279 * (lon + 74.0110));
     return inside ? {
       headline: 'Your spot, two centuries ago',
-      text: `The pin sits on ${s.sheet === 'farm' ? 'Randel’s farm maps of 1818 to 1820' : 'the Commissioners’ Plan of 1811'}. Look for the owner’s name on the nearest field, and for roads, streams, and houses the grid would erase. Slide the old map lighter to see where today’s streets cross them.`,
+      text: `The pin sits on ${s.sheet === 'farm' ? 'Randel’s farm maps of 1818 to 1820' : 'the Commissioners’ Plan of 1811'}. ${s.sheet === 'farm' ? 'Look for the owner’s name on the nearest field, and for roads, streams, and houses the grid would erase.' : 'Look for the planned streets drawn over the hills, streams, and roads that were already here.'} Slide the old map lighter to see where today’s streets cross them.`,
     } : {
-      headline: 'The farm maps do not reach here',
-      text: 'Randel’s farm maps cover Manhattan north of Houston Street, the part of the island the grid was planned for. The older city to the south, and the other boroughs, are not on them.',
+      headline: s.sheet === 'plan' ? 'The 1811 plan covers only Manhattan' : 'The farm maps do not reach here',
+      text: s.sheet === 'plan' ? 'Brooklyn, Queens, the Bronx, and Staten Island were not part of the city then.' : 'Randel’s farm maps cover Manhattan north of Houston Street, the part of the island the grid was planned for. The older city to the south, and the other boroughs, are not on them.',
     };
   },
   views: [
     { label: 'Bloomingdale Road', text: 'Randel labels Bloomingdale Road cutting across the planned avenues at an angle, past the fields of Jacob Harsen and John Broome. Fade the old map: Broadway runs right along it.', camera: { center: [-73.9815, 40.7785], zoom: 16.2 }, state: { sheet: 'farm', fade: 100 } },
     { label: 'Harlem', text: 'Old roads run across the planned blocks toward the Harlem River, and a rocky hill stands in the middle: today it is Marcus Garvey Park, which the grid had to go around.', camera: { center: [-73.94, 40.805], zoom: 14.6 }, state: { sheet: 'farm', fade: 100 } },
     { label: 'Where the maps stop', text: 'The farm maps end near Houston Street, where the city of 1811 already stood. Just north, Greenwich Village’s lanes and lots run at their own angles, which is why its streets still ignore the grid.', camera: { center: [-73.995, 40.73], zoom: 14.6 }, state: { sheet: 'farm', fade: 100 } },
-    { label: 'The 1811 plan', text: 'The Commissioners’ Plan left only a few open spaces: a large Parade in the 20s and 30s, and Bloomingdale and Hamilton Squares. Central Park is not on it; the city added the park in the 1850s, on blocks the plan had drawn as streets.', camera: { center: [-73.975, 40.758], zoom: 13.6 }, state: { sheet: 'plan', fade: 100 } },
+    { label: 'The 1811 plan', text: 'The Commissioners’ Plan left only a few open spaces, such as a large Parade in the 20s and 30s, and Bloomingdale and Hamilton Squares. Central Park is not on it; the city added the park in the 1850s, on blocks the plan had drawn as streets.', camera: { center: [-73.975, 40.758], zoom: 13.6 }, state: { sheet: 'plan', fade: 100 } },
   ],
   read: 'The old map is laid over today’s Manhattan. Use the slider to fade it and see today’s streets underneath, and zoom in to read the names of the farms and their owners. Search for an address to see what was there.',
   caveats: [

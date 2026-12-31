@@ -222,6 +222,12 @@ eq('stages of growth', [1660, 1790, 1800, 1900, 1910, 1970, 2025].map(y => stage
 
 // Searching for a map by topic
 for (const [q, id] of [['rats', 'rats'], ['sunlight', 'sun'], ['shadows', 'sun'], ['landlord', 'upkeep'], ['mold', 'upkeep'], ['garbage', 'trash'], ['landfill', 'trash'], ['compost', 'trash'], ['puppy', 'dogs'], ['honorary', 'honors'], ['landmark', 'landmarks'], ['historic district', 'landmarks'], ['parking ticket', 'tickets'], ['alternate side', 'tickets'], ['tap', 'lead'], ['home price', 'sales'], ['real estate', 'sales'], ['co-op', 'sales'], ['nightlife', 'night'], ['bar', 'night'], ['outdoor dining', 'inspections'], ['poodle', 'dogs'], ['response time', 'safety'], ['evacuate hurricane', 'flooding'], ['hot', 'heat'], ['scaffolding', 'sheds'], ['energy', 'energy'], ['efficiency grade', 'energy'], ['sidewalk shed', 'sheds'], ['basement flood', 'flooding'], ['office', 'jobs'], ['hospital', 'safety'], ['bathroom', 'restrooms'], ['school', 'school-finder'], ['trees', 'street-trees'], ['who lives', 'people'], ['CITI bike', 'bikes'], ['museum', 'museums']]) t(`searching “${q}” finds ${id}`, findMaps(q).some(l => l.id === id), findMaps(q).map(l => l.id));
+{ const { target } = await import('../js/core/links.js'), def = { controls: [{ id: 'kind', default: 'all', options: [{ value: 'all', label: 'All' }, { value: '2', label: 'Oaks' }] }, { id: 'only', default: null }] };
+  const ntas = { features: [{ properties: { nta: 'QN01', name: 'Astoria', boro: 'Queens', x: -73.9, y: 40.7 } }] }, go = (item, state = {}) => { const x = target(item, item.label, { def, state: { kind: 'all', only: null, ...state }, ntas }); return x && (x.set || x.ll || x.boro || x.view); };
+  eq('a bar named for a choice picks it, and lets go of it', [go({ label: 'Oaks' }), go({ label: 'Oaks' }, { kind: '2' })], [{ kind: '2' }, { kind: 'all' }]);
+  eq('a bar can set a filter and clear it', [go({ label: 'x', set: { only: 0 } }), go({ label: 'x', set: { only: 0 } }, { only: 0 })], [{ only: 0 }, { only: null }]);
+  eq('a bar named for a place goes there', [go({ label: 'Astoria' }), go({ label: 'Queens' }), go({ label: 'The Queens' }), go({ label: 'x', nta: 'QN01' })], [[-73.9, 40.7], true, true, [-73.9, 40.7]]);
+  eq('other bars lead nowhere', [go({ label: 'New York City' }), go({ label: 'All' }), go({ label: 'Astoria', still: true })], [null, null, null]); }
 eq('an address finds no maps', ['350 5th avenue', '', '  ', 'Astoria', '(['].flatMap(q => findMaps(q)).length, 0);
 eq('a match in the question comes first', findMaps('bus')[0].id, 'bus-speed');
 

@@ -107,13 +107,13 @@ export default {
     const on = shown(d, s);
     if (s.show === 'cuisine' && s.cuisine === 'all') {
       const n = count(on, d.c, d.cuisines.length), cs = familyColors(ctx.theme);
-      return bars(`Most common cuisines${s.only == null ? '' : `: ${d.families[s.only]}`}`, d.cuisines.map(([label, f], c) => ({ label, value: n[c], color: cs[f] })).filter(x => x.value && x.label !== 'Not listed').sort((a, b) => b.value - a.value).slice(0, 12), fmt.int);
+      return bars(`Most common cuisines${s.only == null ? '' : `: ${d.families[s.only]}`}`, d.cuisines.map(([label, f], c) => ({ label, set: { cuisine: label }, value: n[c], color: cs[f] })).filter(x => x.value && x.label !== 'Not listed').sort((a, b) => b.value - a.value).slice(0, 12), fmt.int);
     }
     if (s.cuisine === 'all' && s.only == null && s.outside === 'all') return bars('Share of letter grades that are an A', BOROS.map((label, b) => { const g = count(d.all.filter(i => d.b[i] === b), d.g, 5); return { label, value: 100 * g[0] / (g[0] + g[1] + g[2]) }; }), fmt.pct);
     const n = count(on, d.b, 5); return bars('Restaurants now on the map, by borough', BOROS.map((label, b) => ({ label, value: n[b] })), fmt.int);
   },
   table: (ctx, d, s) => ({ title: 'Restaurants and their latest grades', columns: [{ key: 'name', label: 'Restaurant' }, { key: 'cuisine', label: 'Cuisine' }, { key: 'grade', label: 'Grade' }, { key: 'score', label: 'Points', fmt: fmt.int, blank: true }, { key: 'date', label: 'Inspected' }, { key: 'outside', label: 'Outdoor tables' }, { key: 'at', label: 'Address' }, { key: 'boro', label: 'Borough' }],
-    rows: shown(d, s).map(i => ({ name: d.n[i], cuisine: cuisine(d, i), grade: GRADES[d.g[i]], score: d.s[i], date: d.d[i] ? `20${String(d.d[i]).padStart(6, '0').replace(/(..)(..)(..)/, '$1-$2-$3')}` : 'Not yet', outside: tables(d.o[i]) || 'None listed', at: d.a[i], boro: BOROS[d.b[i]] })) }),
+    rows: shown(d, s).map(i => ({ ll: [d.x[i], d.y[i]], name: d.n[i], cuisine: cuisine(d, i), grade: GRADES[d.g[i]], score: d.s[i], date: d.d[i] ? `20${String(d.d[i]).padStart(6, '0').replace(/(..)(..)(..)/, '$1-$2-$3')}` : 'Not yet', outside: tables(d.o[i]) || 'None listed', at: d.a[i], boro: BOROS[d.b[i]] })) }),
   views: [
     { label: 'Dinner outside', text: 'Places licensed to put tables on the sidewalk or in the roadway. Most are in Manhattan and northern Brooklyn.', camera: { center: [-73.985, 40.728], zoom: 13 }, state: { show: 'grade', cuisine: 'all', outside: 'any', only: null } },
     { label: 'Only the C’s', text: 'About 500 restaurants have a C now, in every borough. The most in one neighborhood, 28, are around downtown Flushing, where some 600 restaurants crowd together.', camera: { center: [-73.94, 40.71], zoom: 10.3 }, state: { show: 'grade', cuisine: 'all', outside: 'all', only: 2 } },

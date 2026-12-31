@@ -58,9 +58,9 @@ export default {
   chart(ctx, d, s) {
     const c = colors(ctx.theme), v = s.level === 'all' || s.level === 'c' ? ctx.summary.schools.pct : ctx.summary.schools.pct_by[levels[s.level].band];
     if (s.level === 'c') return bars('College campuses', [0, 2].map(t => ({ label: types[t], value: d.filter(r => r.k === 4 && r.t === t).length, color: c[t] })), fmt.int);
-    return bars(`Where students go, ${s.level === 'all' ? 'kindergarten to grade 12' : levels[s.level].title}`, types.map((label, t) => ({ label, value: v[t], color: c[t] })), fmt.pct);
+    return bars(`Where students go, ${s.level === 'all' ? 'kindergarten to grade 12' : levels[s.level].title}`, types.map((label, t) => ({ label, set: { only: t }, value: v[t], color: c[t] })), fmt.pct);
   },
-  table: (ctx, d) => ({ title: 'Schools and colleges', columns: [{ key: 'name', label: 'Name' }, { key: 'type', label: 'Run by' }, { key: 'kind', label: 'Level' }, { key: 'grades', label: 'Grades' }, { key: 'n', label: 'Students', fmt: fmt.int, blank: true }, { key: 'at', label: 'Address' }], rows: d.map(r => ({ name: r.name, type: type(r), kind: kinds[r.k], grades: grades(r), n: r.n ?? null, at: r.at || 'Not listed' })) }),
+  table: (ctx, d) => ({ title: 'Schools and colleges', columns: [{ key: 'name', label: 'Name' }, { key: 'type', label: 'Run by' }, { key: 'kind', label: 'Level' }, { key: 'grades', label: 'Grades' }, { key: 'n', label: 'Students', fmt: fmt.int, blank: true }, { key: 'at', label: 'Address' }], rows: d.map(r => ({ ll: r.ll, name: r.name, type: type(r), kind: kinds[r.k], grades: grades(r), n: r.n ?? null, at: r.at || 'Not listed' })) }),
   views: [
     { label: 'Harlem and the South Bronx', text: 'Look for green. Charter schools teach about four in ten students here, against one in eight across the city.', camera: { center: [-73.93, 40.814], zoom: 12.9 }, state: { level: 'all', only: null } },
     { label: 'Borough Park', text: 'Mostly orange. Nearly all of these private schools are Jewish, and together they teach more children here than the public schools do.', camera: { center: [-73.993, 40.634], zoom: 13.3 }, state: { level: 'all', only: null } },

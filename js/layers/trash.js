@@ -7,8 +7,8 @@ const EAST = [[-88.5, 31.8], [-72.5, 43.6]], CITY = [[-74.26, 40.492], [-73.695,
 const BOROS = ['', 'Manhattan', 'Bronx', 'Brooklyn', 'Queens', 'Staten Island'];
 const WHAT = { refuse: 'Trash', paper: 'Paper and cardboard', mgp: 'Metal, glass, and plastic', food: 'Food scraps and yard waste' };
 const NEXT = {
-  paper: 'Much of the city’s paper is made into new cardboard at a mill on Staten Island. Sims, a recycling company, handles the rest.',
-  mgp: 'Sims, a recycling company, sorts it by material and sells it to be made into new things.',
+  paper: 'Much of the city’s paper is made into new cardboard at a mill on Staten Island. Circular Services, a recycling company once called Sims, handles the rest.',
+  mgp: 'Circular Services, a recycling company once called Sims, sorts it by material and sells it to be made into new things.',
   food: 'It becomes compost for gardens, or a slurry that makes gas for heating and electricity, depending on where it goes.',
 };
 const tone = (t, k) => k === 'paper' ? categories[t][0] : k === 'mgp' ? categories[t][3] : k === 'food' ? categories[t][2] : null;
@@ -111,7 +111,7 @@ export default {
   },
   answer(ctx, d, at, s) {
     const f = d.D.find(x => contains(x.geometry, at.ll)); if (!f) return { headline: shut, text: 'Large parks and airports are outside the districts the City uses to collect trash from homes.' };
-    const p = f.properties, k = s.what, stop = d.stops[p.to[k]], r = d.stops[p.to.refuse], sorted = p.paper + p.mgp + p.food;
+    const p = f.properties, k = s.what, stop = d.stops[p.to[k]], r = d.stops[p.to.refuse], sorted = p.paper + p.mgp + p.food + (p.school || 0);
     const list = [...(k === 'refuse' ? [['First stop', stop.name], ...r.out.filter(o => o[1] >= .02).map(([e, share, miles, by]) => [`${d.ends[e].burn ? 'Burned' : 'Buried'}: ${fmt.pct(100 * share)}`, `${d.ends[e].name}, ${d.ends[e].town}${miles ? ` (${near(miles)} miles ${how(r, by)})` : ''}`])] : []),
       ...(k === 'refuse' && p.back != null ? [['Backup first stop', d.stops[p.back].name]] : []),
       ...Object.keys(WHAT).filter(x => x !== k).map(x => [WHAT[x], d.stops[p.to[x]].name]), ['Sorted for recycling or compost', `${fmt.pct(100 * sorted / (sorted + p.refuse))} of what is picked up here. Citywide: ${fmt.pct(ctx.summary.trash.sorted_pct)}`]];
@@ -127,11 +127,11 @@ export default {
   },
   chart(ctx, d, s) {
     const { trash: t } = ctx.summary, c = fates(ctx.theme);
-    if (s.what === 'refuse') return bars(`Tons of city trash by final stop, ${t.year}`, [...d.ends].sort((a, b) => b.tons - a.tons).slice(0, 8).map(e => ({ label: `${e.name}, ${e.town}`, value: e.tons, color: c[1 - e.burn] })), fmt.short);
-    return bars('Tons collected in twelve months', Object.keys(WHAT).map(k => ({ label: WHAT[k], value: t.tons[k], color: k === s.what ? tone(ctx.theme, k) : other[ctx.theme] })), fmt.short);
+    if (s.what === 'refuse') return bars(`Tons of city trash by final stop, ${t.year}`, [...d.ends].sort((a, b) => b.tons - a.tons).slice(0, 8).map(e => ({ view: { center: e.at, zoom: 8 }, first: { leg: 'last', only: null, stop: null }, label: `${e.name}, ${e.town}`, value: e.tons, color: c[1 - e.burn] })), fmt.short);
+    return bars('Tons collected in twelve months', Object.keys(WHAT).map(k => ({ label: WHAT[k], set: { what: k }, value: t.tons[k], color: k === s.what ? tone(ctx.theme, k) : other[ctx.theme] })), fmt.short);
   },
   table: (ctx, d) => ({ title: 'Trash by Sanitation district', columns: [{ key: 'name', label: 'District' }, { key: 'stop', label: 'First stop for trash' }, { key: 'end', label: 'Most goes to' }, { key: 'tons', label: 'Tons of trash in 12 months', fmt: fmt.int }, { key: 'sorted', label: 'Sorted for recycling or compost', fmt: fmt.pct }],
-    rows: d.D.map(({ properties: p }) => { const s = d.stops[p.to.refuse], e = d.ends[s.out[0][0]], r = p.paper + p.mgp + p.food; return { name: name(p.cd), stop: s.name, end: `${e.name}, ${e.town}`, tons: p.refuse, sorted: 100 * r / (r + p.refuse) }; }) }),
+    rows: d.D.map(({ properties: p }) => { const s = d.stops[p.to.refuse], e = d.ends[s.out[0][0]], r = p.paper + p.mgp + p.food + (p.school || 0); return { ll: p.at, name: name(p.cd), stop: s.name, end: `${e.name}, ${e.town}`, tons: p.refuse, sorted: 100 * r / (r + p.refuse) }; }) }),
   views: [
     { label: 'The end of the line', text: 'Trains carry containers of trash to landfills in Virginia, South Carolina, and near Rochester, New York.', camera: { center: [-78, 38.7], zoom: 5 }, state: { what: 'refuse', leg: 'last', only: null, stop: null } },
     { label: 'Burned in Newark', text: 'Trucks from eight Manhattan districts drive straight to a plant in Newark that burns trash to make electricity.', camera: { center: [-74.05, 40.77], zoom: 10.8 }, state: { what: 'refuse', leg: 'first', only: null, stop: 0 } },

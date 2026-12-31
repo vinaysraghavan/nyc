@@ -552,19 +552,19 @@ def main():
     get("stations.json", NYS + "39hk-dx4f.json", limit=1000)
     get("gtfs_subway.zip", "https://rrgtfsfeeds.s3.amazonaws.com/gtfs_subway.zip")
     for fips in COUNTIES:
-        get(f"acs_{fips}.json", "https://api.censusreporter.org/1.0/data/show/latest",
+        get(f"acs_{fips}.json", "https://api.censusreporter.org/1.0/data/show/acs2024_5yr",
             table_ids=ACS_TABLES, geo_ids=f"140|05000US36{fips}")
-        get(f"pov_{fips}.json", "https://api.censusreporter.org/1.0/data/show/latest",
+        get(f"pov_{fips}.json", "https://api.censusreporter.org/1.0/data/show/acs2024_5yr",
             table_ids="C17002", geo_ids=f"140|05000US36{fips}")
-    get("acs_city.json", "https://api.censusreporter.org/1.0/data/show/latest",
+    get("acs_city.json", "https://api.censusreporter.org/1.0/data/show/acs2024_5yr",
         table_ids=ACS_TABLES, geo_ids="16000US3651000")
     for fips in COUNTIES:
-        get(f"acsmore_{fips}.json", "https://api.censusreporter.org/1.0/data/show/latest",
+        get(f"acsmore_{fips}.json", "https://api.censusreporter.org/1.0/data/show/acs2024_5yr",
             table_ids=ACS_MORE, geo_ids=f"140|05000US36{fips}")
     for fips in ("005", "047", "061", "081", "085"):
         for table in ACS_ORIGINS.split(","):
-            get(f"origins_{table}_{fips}.json", "https://api.censusreporter.org/1.0/data/show/latest", table_ids=table, geo_ids=f"140|05000US36{fips}")
-    get("acsmore_city.json", "https://api.censusreporter.org/1.0/data/show/latest",
+            get(f"origins_{table}_{fips}.json", "https://api.censusreporter.org/1.0/data/show/acs2024_5yr", table_ids=table, geo_ids=f"140|05000US36{fips}")
+    get("acsmore_city.json", "https://api.censusreporter.org/1.0/data/show/acs2024_5yr",
         table_ids=ACS_MORE, geo_ids="16000US3651000")
     day, end = (dt.date.fromisoformat(d) for d in (RIDE_START, RIDE_END))
     while day < end:   # one request per day: the same query over a whole month times out

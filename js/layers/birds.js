@@ -85,6 +85,7 @@ export default {
   },
   /** A click on a photo picks that place, even when zoomed out so far that the click lands a mile away. */
   onClick(ctx, d, e) { const f = ctx.pick(e.point, ['birds', 'bird-photos'], 3); if (!f) return false; const x = d.places[f.properties.i]; ctx.setPlace(x.ll, x.name, false); return true; },
+  compares: true,
   onPlace(ctx, d, place) { spot = chosen(d, place); },
   update(ctx, d, s) {
     const { v, color, size } = look(ctx, d, s, now(s)), r = x => 11 * size(x);
@@ -133,7 +134,7 @@ export default {
     { label: 'Least Terns in June', text: 'These small seabirds nest on open sand. About eight in ten June visits to Breezy Point find them. Stay outside the fences around nests.', camera: { center: [-73.89, 40.58], zoom: 11.6 }, state: { bird: 'Least Tern', month: 6 } },
     { label: 'Sandpipers in August', text: 'Fall migration starts in summer. Semipalmated Sandpipers stop to feed on the mud at Plumb Beach and Jamaica Bay on their way south.', camera: { center: [-73.87, 40.6], zoom: 11.6 }, state: { bird: 'Semipalmated Sandpiper', month: 8 } },
     { label: 'Hummingbirds in September', text: 'Ruby-throated Hummingbirds pass through on the way to Central America. The gardens at Fort Tryon Park are the best bet, with sightings on more than half of visits.', camera: { center: [-73.9, 40.85], zoom: 11.6 }, state: { bird: 'Ruby-throated Hummingbird', month: 9 } },
-    { label: 'Brant in January', text: 'These small geese nest in the Arctic and spend the winter in the city’s harbor and bays. By July they are gone.', camera: { center: [-73.95, 40.62], zoom: 10.8 }, state: { bird: 'Brant', month: 1 } },
+    { label: 'Brant in January', text: 'These small geese nest in the Arctic and spend the winter in the city’s harbor and bays. By July only a few are left.', camera: { center: [-73.95, 40.62], zoom: 10.8 }, state: { bird: 'Brant', month: 1 } },
     { label: 'Wild parrots all year', text: 'Monk Parakeets come from South America. A colony lives at Green-Wood Cemetery in Brooklyn, even through the winter.', camera: { center: [-73.95, 40.68], zoom: 10.8 }, state: { bird: 'Monk Parakeet', month: 1 } },
   ],
   read: 'Each photo or circle is a park, shore, cemetery, or island where people record the birds they see. Bigger ones mean more kinds of birds on a typical visit. The photo shows a bird that stands out there that month. Click a place to see its birds, or click a bird to see where it goes. Press play to run through the year.',

@@ -101,7 +101,7 @@ export default {
     'This is the temperature of surfaces, not of the air you feel. Air temperature varies much less from block to block.',
     'The satellite passes at about 11:30 a.m. Canyons of tall buildings, as in Midtown and the Financial District, look cool because their streets are still in shadow. They can stay hot at night.',
     'The satellite’s heat sensor sees areas about a block wide, so one roof or yard can’t be picked out. Squares along the shore look cooler than they are, because they include some water.',
-    'Outdoor maps miss the most dangerous heat, which is indoors. Most people who die from heat stress in the city were exposed at home, without air conditioning.',
+    'Outdoor maps miss the heat inside homes, which can be just as deadly. About half of the people who die from heat stress in the city were exposed at home. Where records say, none of them were using air conditioning.',
     'The risk index compares ZIP codes with each other. A low score does not mean no one there is in danger.',
     'If you need to cool down, the City’s Cool Options map lists cooling centers. In an emergency, call 911.',
   ],

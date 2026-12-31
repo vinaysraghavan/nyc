@@ -70,7 +70,7 @@ export default {
   },
   chart(ctx, d, s) {
     const c = colors(ctx.theme, s), { sheds: t } = ctx.summary;
-    if (s.show !== 'age') return bars('Typical months up, by reason', WHY.map((label, i) => ({ label, value: t.why_days[i] / 30.44, color: c[i] })), v => String(Math.round(v)));
+    if (s.show !== 'age') return bars('Typical months up, by reason', WHY.map((label, i) => ({ label, set: { only: i }, value: t.why_days[i] / 30.44, color: c[i] })), v => String(Math.round(v)));
     const names = Object.fromEntries(ctx.ntas.features.map(f => [f.properties.nta, f.properties.name]));
     return bars('Neighborhoods with the most sheds up over two years', Object.entries(d.by_nta).sort((a, b) => b[1][2] - a[1][2]).slice(0, 8).map(([k, v]) => ({ label: names[k], value: v[2], color: c[3] })), fmt.int);
   },
@@ -78,7 +78,7 @@ export default {
     rows: ctx.ntas.features.filter(f => d.by_nta[f.properties.nta]).map(({ properties: p }) => ({ name: p.name, boro: p.boro, n: d.by_nta[p.nta][0], days: d.by_nta[p.nta][1], long: d.by_nta[p.nta][2] })) }),
   views: [
     { label: 'Upper East Side, Manhattan', text: 'Old, tall apartment buildings line these avenues, so the facade inspection law brings many sheds.', camera: { center: [-73.961, 40.776], zoom: 14.2 }, state: { show: 'why', only: null } },
-    { label: 'Jacob Riis Houses, Manhattan', text: 'Eighteen sheds stand in and around this public housing, all tied to the facade inspection law.', camera: { center: [-73.975, 40.7235], zoom: 15.3 }, state: { show: 'why', only: null } },
+    { label: 'Riis and Wald Houses, Manhattan', text: 'Seventeen sheds stand at these two public housing developments, all tied to the facade inspection law.', camera: { center: [-73.975, 40.7235], zoom: 15.3 }, state: { show: 'why', only: null } },
     { label: 'East 9th Street, Manhattan', text: 'The shed at 605 East 9 Street, a former public school, has had a permit for 16 years. No other on the City’s list is older.', camera: { center: [-73.9795, 40.7263], zoom: 16 }, state: { show: 'age', only: null } },
     { label: 'Harlem, Manhattan', text: 'In northern Harlem, the typical shed has been up for about 17 months, compared with 11 citywide.', camera: { center: [-73.943, 40.817], zoom: 13.8 }, state: { show: 'age', only: null } },
   ],

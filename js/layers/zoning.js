@@ -62,6 +62,7 @@ export default {
     ctx.map.setLayoutProperty('zone-shops', 'visibility', see(byUse && only == null));
   },
   holding: (d, ll) => d.zones.features.find(f => contains(f.geometry, ll)),
+  compares: true,
   onPlace(ctx, d, place) { ctx.map.setFilter('zones-mine', ['==', ['id'], (place && this.holding(d, place.ll)?.id) ?? -1]); },
   answer(ctx, d, place) {
     const f = this.holding(d, place.ll); if (!f) return null;

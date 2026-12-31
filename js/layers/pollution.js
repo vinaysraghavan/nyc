@@ -57,7 +57,7 @@ export default {
   guess: (d, s) => ({ prompt: `How much did fine-particle pollution in New York’s air change between ${s.pollution.first} and ${s.pollution.last}?`,
     options: ['It roughly doubled', 'It stayed about the same', 'It fell by about a fifth', 'It fell by about two fifths'],
     answer: (() => { const c = 1 - s.pollution.pm_median / s.pollution.pm_first; return c > .3 ? 3 : c > .1 ? 2 : c > -.1 ? 1 : 0; })() }),
-  finding: (d, { pollution: p }) => `The air has become much cleaner. Fine-particle pollution fell ${fmt.pct(100 * (1 - p.pm_median / p.pm_first))} between ${p.first} and ${p.last}, and nitrogen dioxide fell ${fmt.pct(100 * (1 - p.no2_median / p.no2_first))}. It is still worst in Midtown Manhattan, at about twice the level of the Rockaways, and higher along highways. The ground carries the city’s industrial past: the State lists ${fmt.int(p.sites)} contaminated sites, ${fmt.int(p.by_status[0])} of them a significant threat, and ${p.superfund.length} federal Superfund sites lie within the city. In storms, ${fmt.int(p.outfalls)} outfalls can release rain mixed with sewage into the harbor, and most of the city’s waters fall short of State standards.`,
+  finding: (d, { pollution: p }) => `The air has become much cleaner. Fine-particle pollution fell ${fmt.pct(100 * (1 - p.pm_median / p.pm_first))} between ${p.first} and ${p.last}, and nitrogen dioxide fell ${fmt.pct(100 * (1 - p.no2_median / p.no2_first))}. It is still worst in Midtown Manhattan, at about twice the level of the Rockaways, and higher along highways. The ground and water carry the marks of industry. The State’s cleanup list has ${fmt.int(p.sites)} sites in the city. About ${fmt.pct(100 * (p.by_status[3] + p.by_status[4]) / p.sites)} are finished or need no more work, and ${fmt.int(p.by_status[0])} are a significant threat.`,
   mount(ctx, d) {
     const t = ctx.theme, dark = t === 'dark', edge = dark ? '#16181b' : '#fff', ink = dark ? '#fff' : '#17181a';
     const z = (a, b, c) => ['interpolate', ['linear'], ['zoom'], 9, a, 12, b, 16, c];
@@ -102,7 +102,7 @@ export default {
   },
   answer(ctx, d, place, s) {
     const ll = place.ll, a = airAt(d, ll), p = ctx.summary.pollution;
-    const sites = near(d.sites, ll), close = sites.filter(([m, x]) => m <= 402 && x.st < 4), worst = sites.find(([, x]) => x.st === 0);
+    const sites = near(d.sites, ll), close = sites.filter(([m, x]) => m <= 402 && x.st < 3), worst = sites.find(([, x]) => x.st === 0);
     const sf = d.superfund.features.filter(f => f.properties.listed).map(f => [edgeDistance(f, ll), f]).sort((x, y) => x[0] - y[0])[0];
     const out = near(d.outfalls, ll)[0], water = insideAny(d.waters, ll);
     const pmPct = a && percentile(a.pm, d.pmAll), noPct = a && percentile(a.no2, d.no2All);
@@ -115,7 +115,7 @@ export default {
       text: 'Each measure comes from a different agency, and each describes a different risk. None of them says whether a particular home is safe.',
       list: [
         ...(a ? [['Fine particles, yearly average', `${fmt.one(a.pm)} ${AIR.pm.unit} (city: ${fmt.one(p.pm_median)})`], ['Nitrogen dioxide, yearly average', `${fmt.one(a.no2)} ${AIR.no2.unit} (city: ${fmt.one(p.no2_median)})`]] : []),
-        ['State-listed sites within a quarter mile, not closed', fmt.int(close.length)],
+        ['State-listed sites within a quarter mile, cleanup not finished', fmt.int(close.length)],
         ...(sites[0] ? [['Nearest listed site', `${sites[0][1].name}, ${fmt.miles(sites[0][0])} away: ${STATUS[sites[0][1].st].toLowerCase()}`]] : []),
         ...(worst ? [['Nearest significant threat', `${worst[1].name}, ${fmt.miles(worst[0])} away`]] : []),
         ...(sf ? [['Nearest federal Superfund site', sf[0] ? `${sf[1].properties.name}, ${fmt.miles(sf[0])} away` : `You are inside ${sf[1].properties.name}`, sf[1].properties.url]] : []),
@@ -137,10 +137,10 @@ export default {
     const t = ctx.theme, v = s.show, a = d.air;
     if (v === 'pm' || v === 'no2') return lines(`${AIR[v].name} across the city, ${a.years[0]} to ${a.years.at(-1)}`, a.years, [{ label: 'Typical square', values: a.trend[v], color: ramps.amber[t][3] }], x => `${fmt.one(x)} ${AIR[v].unit}`);
     if (v === 'water') return bars('Waters the State found fall short, by intended use', USE.map((label, i) => { const w = d.waters.features.filter(f => f.properties.use === i); return { label, value: w.filter(f => f.properties.impaired).length, color: useColor(t)[i] }; }), fmt.int);
-    return bars('Sites on the State’s cleanup list', STATUS.map((label, i) => ({ label, value: ctx.summary.pollution.by_status[i], color: statusColor(t)[i] })), fmt.int);
+    return bars('Sites on the State’s cleanup list', STATUS.map((label, i) => ({ label, set: { only: i }, value: ctx.summary.pollution.by_status[i], color: statusColor(t)[i] })), fmt.int);
   },
   table: (ctx, d) => ({ title: 'Sites on the State’s cleanup list', columns: [{ key: 'name', label: 'Site' }, { key: 'status', label: 'Status' }, { key: 'prog', label: 'Program' }, { key: 'at', label: 'Address' }, { key: 'id', label: 'State number' }],
-    rows: d.sites.map(x => ({ name: x.name, status: STATUS[x.st], prog: PROGRAM[x.prog], at: x.at || 'Not listed', id: x.id })) }),
+    rows: d.sites.map(x => ({ ll: x.ll, name: x.name, status: STATUS[x.st], prog: PROGRAM[x.prog], at: x.at || 'Not listed', id: x.id })) }),
   views: [
     { label: 'Midtown’s air', text: 'The dirtiest air in the city sits around Times Square and Bryant Park, where traffic, tall buildings, and heating plants crowd together. Fine particles there are more than twice the level at the far end of the Rockaways.', camera: { center: [-73.985, 40.754], zoom: 13 }, state: { show: 'pm' } },
     { label: 'Under an expressway', text: 'Along the Gowanus Expressway in Sunset Park, nitrogen dioxide is about a quarter higher than four avenues inland. Traffic fumes fade within a few blocks of the road.', camera: { center: [-74.0, 40.65], zoom: 13.2 }, state: { show: 'no2' } },
@@ -150,12 +150,12 @@ export default {
   ],
   read: 'Pick what to show. Air colors each 300-metre square by its yearly average. Ground shows sites on the State’s list of contaminated places, colored by how far their cleanup has come. Water colors each waterbody by what the State says it should be fit for, with sewer overflow outfalls. Superfund shows the federal sites and the State’s worst. Click anywhere, or search for an address, for every measure at that spot.',
   caveats: [
-    'Air levels are modeled from the City’s street-level monitors and the traffic, buildings, and land use around each square. They are yearly averages, so a bad day, such as the 2023 wildfire smoke, barely moves them.',
-    `Yearly fine-particle levels are below the federal standard of 9 µg/m³ almost everywhere. The exception is a stretch of Manhattan from Greenwich Village to Columbus Circle. Health researchers find harm at lower levels too.`,
+    'Air levels are modeled from the City’s street-level monitors and the traffic, buildings, and land use around each square. They are yearly averages, so they hide single bad days. The map shows 2024, after the wildfire smoke of 2023.',
+    `Yearly fine-particle levels are below the federal standard of 9 µg/m³ almost everywhere. The exception is a stretch of Manhattan from SoHo to Columbus Circle. Health researchers find harm at lower levels too.`,
     'Being on the State’s list means a site was found or suspected to be contaminated, not that it is dangerous to people nearby. Most contamination is underground and harms people only through digging, vapors, or drinking water, and city tap water comes from upstate reservoirs.',
     'Many sites are listed because they are being cleaned up so buildings can go up, through the Brownfield Cleanup Program. A cluster of dots can mean a lot of new construction.',
     'Water classes say what the State intends each water to be fit for, not how clean it is today. The State’s verdict on whether it falls short is from its last full review.',
-    'Sewer overflows happen only in rain. The City publishes outfall locations but not how much each one releases.',
+    'Sewer overflows happen only in rain. The City’s list of outfalls does not say how much each one releases.',
   ],
   sources: s => [
     { name: 'New York City Community Air Survey, Department of Health and Mental Hygiene', url: 'https://data.cityofnewyork.us/d/q68s-8qxv', when: `December ${s.pollution.last - 1} to December ${s.pollution.last}, and every year from ${s.pollution.first}` },

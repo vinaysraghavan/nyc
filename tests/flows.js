@@ -184,6 +184,19 @@ export async function run() {
     check('dots can show age', await until(() => /Under 18/.test($('.legend').textContent) && !/Hispanic/.test($('.legend').textContent) && dots().length > 100 && dots().every(f => f.properties.a >= 0 && f.properties.a < 5)), $('.legend').textContent);
     $$('.keys button')[4].click(); check('one age group can be seen alone', await until(() => a.ctx.state.band === 4 && dots().length > 10 && dots().every(f => f.properties.a === 4))); $$('#controls input[name=by]')[0].click(); check('and race is unfiltered after', a.ctx.state.only === null && !a.map.getFilter('dots-14')); }
   location.hash = '#map=national-parks&only=1'; check('an old link to national and state parks opens the merged map', await until(() => a.ctx?.def.id === 'parks' && a.ctx.state.only === 6 && a.ctx.state.gap === false));
+  // Charts, tables, and places to look lead to the map.
+  { const skip = () => $$('#guess button').find(b => /Just show/.test(b.textContent))?.click(), bar = t => $$('.bar').find(b => b.getAttribute('aria-label').startsWith(t));
+    await a.activate('neighborhoods'); skip(); await until(() => bar('Melrose')); bar('Melrose').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    check('a bar named for a neighborhood opens it', a.place?.label === 'Melrose' && /Melrose/.test($('#profile h2').textContent), a.place?.label); check('the city’s own bar is not a button', !bar('New York City'));
+    await a.activate('complaints'); click('#profile .btn', 'Compare'); a.setPlace([-73.9442, 40.6782], null, false); check('comparing shows the map’s answer for both', $('#profile .there b')?.textContent, $('#profile .there')?.textContent); a.clearPlace();
+    await a.activate('street-trees'); skip(); await until(() => bar('Pin oak')); bar('Pin oak').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    check('a bar can filter the map', a.ctx.state.tree != null && bar('Pin oak').getAttribute('aria-pressed') === 'true' && /Pin oak/.test($('.legend, #dynamic').textContent)); bar('Pin oak').dispatchEvent(new MouseEvent('click', { bubbles: true })); check('and let go of it', a.ctx.state.tree === null);
+    await a.activate('crashes'); skip(); click('.views button', 'Late at night'); check('a place to look keeps its words on the map', !$('#caption').hidden && /Late at night/.test($('#caption').textContent) && a.ctx.state.when === '0' && $('.views button[aria-current=true]'));
+    click('#caption button', 'Next'); check('and leads to the next one', !/Late at night/.test($('#caption b').textContent) && a.ctx.state.when === 'all', $('#caption b').textContent);
+    a.set({ who: '1' }); check('changing a setting puts the note away', $('#caption').hidden);
+    click('#body .btn', 'See the numbers'); const box = await until(() => $('#table-dialog input[type=search]')); const all = $$('#table-dialog tbody tr').length; box.value = 'harlem'; box.dispatchEvent(new Event('input'));
+    check('a table can be searched', $$('#table-dialog tbody tr').length > 0 && $$('#table-dialog tbody tr').length < all && $$('#table-dialog tbody tr').every(r => /harlem/i.test(r.textContent)));
+    click('#table-dialog td .link'); check('a table row goes to its place', !$('#table-dialog').open && /Harlem/.test(a.place?.label), a.place?.label); a.clearPlace(); await a.activate(null); }
   await Promise.all([a.activate('age'), a.activate('parks'), a.activate('crashes')]);
   check('fast switching ends on the last map', a.ctx?.def.id === 'crashes' && !a.map.getLayer('age') && !a.map.getLayer('areas'));
   // A shared link must open exactly what was shared, in a fresh page.

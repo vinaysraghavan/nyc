@@ -29,7 +29,7 @@ export default {
   controls: [{ id: 'show', type: 'segmented', label: 'Show', default: 'width', options: SHOW }],
   load: ctx => ctx.data('streets'),
   guess: (d, s) => { const v = s.streets.road_pct; return { prompt: 'On a typical street, how much of the space between the buildings is roadway, and not sidewalk?', options: ['About a third', 'About half', 'About two thirds', 'Nearly all'], answer: v < 42 ? 0 : v < 57 ? 1 : v < 80 ? 2 : 3 }; },
-  finding: (d, { streets: s }) => `The City maps ${fmt.int(s.miles)} miles of streets. Half of that length is ${s.median_width_ft} feet wide or less between the curbs, and the typical sidewalk is ${s.median_sidewalk_ft} feet wide. Where both sides have sidewalks, the roadway takes ${fmt.pct(s.road_pct)} of the space between buildings. ${fmt.pct(s.narrow_pct)} of sidewalk length is narrower than 8 feet, the clear path the City makes sidewalk cafés leave. There are ${fmt.int(s.bike_miles[0])} miles of bike lanes kept apart from cars, ${fmt.int(s.bike_miles[1])} of painted lanes, and ${fmt.int(s.bus_miles.reduce((a, b) => a + b))} of bus lanes.`,
+  finding: (d, { streets: s }) => `The City maps ${fmt.int(s.miles)} miles of streets. Half of that length is ${s.median_width_ft} feet wide or less between the curbs, and the typical sidewalk is ${s.median_sidewalk_ft} feet wide. Where both sides have sidewalks, the roadway takes ${fmt.pct(s.road_pct)} of the space between buildings. ${fmt.pct(s.narrow_pct)} of sidewalk length is narrower than 8 feet, the least space the City makes sidewalk cafés leave for walking on most streets. There are ${fmt.int(s.bike_miles[0])} miles of bike lanes kept apart from cars, ${fmt.int(s.bike_miles[1])} of painted lanes, and ${fmt.int(s.bus_miles.reduce((a, b) => a + b))} of bus lanes.`,
   mount(ctx, d) {
     const [z0, z1] = zooms(d), t = ctx.theme;
     for (const z of [z0, z1]) ctx.tiles(`streets-${z}`, 'streets', z, d.tiles[z]);
@@ -93,11 +93,11 @@ export default {
     const S = ctx.summary.streets, t = ctx.theme;
     if (s.show === 'bike') return bars('Miles of street with a bike route, by kind', BIKES.map((label, i) => ({ label, value: S.bike_miles[i], color: bikeColors(t)[i] })), fmt.int);
     if (s.show === 'bus') return bars('Miles of bus lane, by kind', BUSES.map((label, i) => ({ label, value: S.bus_miles[i], color: busColors(t)[i] })), fmt.int);
-    return bars('Space between the buildings, on streets with sidewalks on both sides', [{ label: 'Roadway', value: S.road_pct, color: wideColors(t)[3] }, { label: 'Sidewalks', value: 100 - S.road_pct, color: walkColors(t)[3] }], fmt.pct);
+    return bars('Space between the buildings, on streets with sidewalks on both sides', [{ still: true, label: 'Roadway', value: S.road_pct, color: wideColors(t)[3] }, { still: true, label: 'Sidewalks', value: 100 - S.road_pct, color: walkColors(t)[3] }], fmt.pct);
   },
   views: [
     { label: 'Fifth Avenue, Midtown', text: 'Some of the widest sidewalks in the city, about 20 feet on each side, beside a roadway about 55 feet across.', camera: { center: [-73.9765, 40.7585], zoom: 16.6 }, state: { show: 'sidewalk' } },
-    { label: 'Chinatown', text: 'Narrow streets on some of the most crowded blocks in the city. About a third of the sidewalk length here is under 10 feet wide.', camera: { center: [-73.998, 40.7155], zoom: 16.6 }, state: { show: 'sidewalk' } },
+    { label: 'Chinatown', text: 'Busy blocks where sidewalks carry a lot of people. They are not unusually narrow: about a third of their length is under 10 feet wide, compared with about four in ten feet citywide.', camera: { center: [-73.998, 40.7155], zoom: 16.6 }, state: { show: 'sidewalk' } },
     { label: 'Queens Boulevard', text: 'A main road about 60 feet across, with a service road about 30 feet across on each side. Each is drawn as its own street.', camera: { center: [-73.8725, 40.7355], zoom: 15.6 }, state: { show: 'width' } },
     { label: 'Todt Hill, Staten Island', text: 'Winding streets on the hill. Nearly a third of them have no sidewalk on either side.', camera: { center: [-74.1283, 40.5897], zoom: 14.8 }, state: { show: 'sidewalk' } },
     { label: 'Bike lanes across Manhattan', text: 'Protected lanes run up and down most of the island’s avenues, and painted lanes cross it.', camera: { center: [-73.975, 40.765], zoom: 12.4 }, state: { show: 'bike' } },

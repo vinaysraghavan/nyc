@@ -113,7 +113,7 @@ export default {
     return { prompt: `In 2020, Donald Trump won ${rep(d.byId.pres20)}% of New York City’s votes for president. What share did he win in 2024?`, min: 10, max: 60, step: 1, start: rep(d.byId.pres20), answer: rep(d.byId.pres24), close: 2, fmt: v => `${v}%` };
   },
   finding: (d, s) => {
-    const r = s.votes.rep_pct;
+    const r = Object.fromEntries(d.races.filter(x => x.party).map(x => [x.id, 100 * x.city[x.party.indexOf('Republican')] / x.city.reduce((a, b) => a + b, 0)]));
     return `Donald Trump’s share of the city’s vote rose from ${pct(r.pres20)} in 2020 to ${pct(r.pres24)} in 2024, and it rose in ${pct(s.votes.pres_shift_toward_rep_pct)} of election districts. Two years later the Republican for governor won ${pct(r.gov26)}, down from ${pct(r.gov22)} in 2022.`;
   },
   mount(ctx) {
@@ -127,7 +127,7 @@ export default {
       if (!p.n) return { title: where(p), sub: 'No votes cast here. Parks and other places where nobody lives have districts too.' };
       const blank = asked(race) && p.b ? `. ${pct(100 * (1 - p.n / p.b))} of ballots left it blank` : '';
       if (s.show === 'shift') return race.before && p.s != null
-        ? { big: p.s === 0 ? 'No change' : `${pts(p.s)} ${p.s > 0 ? 'more' : 'less'} Republican`, title: where(p), sub: `than in ${this.race(ctx, race.before).day.slice(0, 4)}, in the Republican’s share of the vote` }
+        ? { big: Math.round(p.s) === 0 ? 'About the same' : `${pts(p.s)} ${p.s > 0 ? 'more' : 'less'} Republican`, title: where(p), sub: `than in ${this.race(ctx, race.before).day.slice(0, 4)}, in the Republican’s share of the vote` }
         : { title: where(p), sub: race.before ? 'Too few votes to compare' : 'No earlier race to compare with' };
       if (s.show === 'share') return { big: pct(p[`p${s.who}`]), title: `${names[s.who]} in ${inside(p)}`, sub: `${fmt.int(p.n)} votes cast ${onWhat(race)}${blank}` };
       return { big: `${names[p.l]} ${pct(p[`p${p.l}`])}`, title: where(p), sub: `Ahead by ${pts(p.a)}, of ${fmt.int(p.n)} votes${blank}` };
@@ -158,6 +158,7 @@ export default {
     this.mark(ctx, d);
   },
   mark(ctx, d) { const f = ctx.place && at(d.got[ctx.state.race], ctx.place.ll); ctx.map.setFilter('votes-mine', ['==', ['id'], f ? f.id : -1]); },
+  compares: true,
   onPlace(ctx, d, place) {
     ctx.place = place; this.mark(ctx, d);
     // The answer shows this spot in every race, so fetch the others too.
@@ -168,7 +169,7 @@ export default {
     if (!f) return d.got[s.race] ? { headline: 'Not in an election district', text: 'Try a spot on land where people live.' } : null;
     const p = f.properties, names = race.names, t = tally(f.v);
     if (!p.n) return { headline: `No votes in ${inside(p)}`, text: 'Nobody votes here, likely because nobody lives here.' };
-    const before = race.before && p.s != null ? [[`Republican’s share since ${d.byId[race.before].day.slice(0, 4)}`, `${p.s > 0 ? 'up' : 'down'} ${pts(p.s)}`]] : [];
+    const before = race.before && p.s != null ? [[`Republican’s share since ${d.byId[race.before].day.slice(0, 4)}`, Math.round(p.s) === 0 ? 'about the same' : `${p.s > 0 ? 'up' : 'down'} ${pts(p.s)}`]] : [];
     const others = d.races.filter(r => r.id !== race.id && alike(race, r) && d.got[r.id]).map(r => {
       const g = at(d.got[r.id], place.ll); if (!g?.properties.n) return null;
       const x = tally(g.v); return [RACES[r.id], `${surname(r.names[x.lead])} ${pct(x.share[x.lead])}`];
@@ -219,10 +220,10 @@ export default {
     { label: 'The 2026 charter amendments', text: 'All five passed, with 62% to 73% voting yes. Staten Island voted no on every one. The rainy day fund came closest there, at 48% yes.', camera: { center: [-73.95, 40.68], zoom: 10 }, state: { race: 'prop26_5', show: 'share', who: 0 } },
     { label: 'Staten Island', text: 'Republicans carried Staten Island in five of these six races. In the sixth, the 2025 race for mayor, Andrew Cuomo led there.', camera: { center: [-74.15, 40.58], zoom: 11 }, state: { race: 'gov26', show: 'lead' } },
   ],
-  read: 'Each shape is an election district, the few blocks that vote at one poll site: about 4,000 of them. Pick an election or a ballot proposal, then see who led each district, any one candidate’s or answer’s share, or how the vote changed since the last race for the same office. Click anywhere, or search for an address, for the full result there and how the same spot voted in the other races.',
+  read: 'Each shape is an election district, a few blocks whose voters share a poll site. There are about 4,100 today, and there were about 5,700 in 2020 and 2021. Pick an election or a ballot proposal, then see who led each district, any one candidate’s or answer’s share, or how the vote changed since the last race for the same office. Click anywhere, or search for an address, for the full result there and how the same spot voted in the other races.',
   caveats: [
     'Votes count where each voter is registered, whether they voted in person, early, or by mail.',
-    'Many candidates run on more than one party’s line. Their votes on every line are added together, as the official count does. The answer for a spot lists the lines.',
+    'Many candidates run on more than one party’s line. Their votes on every line are added together, as the official count does.',
     'Election district lines are redrawn often, so each race is drawn on that year’s map. To measure change, the earlier race’s votes are spread over the homes in each old district and added up within the new ones. Where lines moved, the change is an estimate.',
     'Turnout as a share of registered voters is not shown. The state’s counts of registered voters by district could not be downloaded automatically.',
     'Only general elections for president, governor, and mayor are here. Primaries for mayor use ranked-choice voting, and the Board publishes those rounds only for the whole city.',

@@ -22,7 +22,7 @@ export default {
   controls: [{ id: 'parks', type: 'toggle', label: 'Shade parks and public walkways on the water', default: true }, { id: 'only', type: 'hidden', default: null }],
   load: ctx => ctx.data('waterfront'),
   guess: (d, s) => ({ prompt: 'New York has more than 500 miles of shoreline. What share of its homes are within half a mile of a public place on the water?', min: 0, max: 100, step: 1, start: 50, close: 6, answer: Math.round(s.waterfront.half_pct), fmt: v => `${v}%` }),
-  finding: (d, { waterfront: w }) => `About ${fmt.pct(w.half_pct)} of the city’s homes are within half a mile, in a straight line, of a public place on the water. In Manhattan it is ${fmt.pct(w.per_boro.Manhattan)}. In Queens, where most homes are far inland, it is ${fmt.pct(w.per_boro.Queens)}. The map has ${fmt.int(w.kinds[1])} places to launch a kayak or boat, and at least ${['none', 'one', 'two', 'three', 'four', 'five'][w.free] ?? w.free} of them offer free kayaking on some summer days. The city’s beaches drew about ${fmt.int(Math.round(w.beach_n / 1e6))} million visits in 2026.`,
+  finding: (d, { waterfront: w }) => `About ${fmt.pct(w.half_pct)} of the city’s homes are within half a mile, in a straight line, of a public place on the water. In Manhattan it is ${fmt.pct(w.per_boro.Manhattan)}. In Queens, where most homes are far inland, it is ${fmt.pct(w.per_boro.Queens)}. The map has ${fmt.int(w.kinds[1])} places to launch a kayak or boat, and at least ${['none', 'one', 'two', 'three', 'four', 'five'][w.free] ?? w.free} of them offer free kayaking on some summer days. Beaches run by the City drew about ${fmt.int(Math.round(w.beach_n / 1e6))} million visits in 2026.`,
   mount(ctx, d) {
     const t = ctx.theme, edge = t === 'dark' ? '#16181b' : '#fff', ink = t === 'dark' ? '#fff' : '#17181a', c = colors[t];
     const z = (a, b, e) => ['interpolate', ['linear'], ['zoom'], 9, a, 12, b, 16, e];
@@ -75,12 +75,12 @@ export default {
     (s.only == null || s.only === FERRY) && keys('Ferry routes', [{ label: 'NYC Ferry and Staten Island Ferry', color: colors[ctx.theme][FERRY], shape: 'dash' }, { label: 'To New Jersey and the Statue of Liberty', color: colors[ctx.theme][FERRY], shape: 'dotted' }, { label: 'Landing in New Jersey or at the Statue', color: colors[ctx.theme][FERRY], shape: 'ring' }]),
     s.parks && keys(null, [{ label: 'Park or public walkway on the water', color: green[ctx.theme] }])].filter(Boolean),
   chart: (ctx, d, s) => {
-    const c = colors[ctx.theme], top = k => d.sites.filter(x => x.k === k && x.n).sort((a, b) => b.n - a.n).map(x => ({ label: x.name, value: x.n, color: c[k] }));
+    const c = colors[ctx.theme], top = k => d.sites.filter(x => x.k === k && x.n).sort((a, b) => b.n - a.n).map(x => ({ ll: x.ll, label: x.name, value: x.n, color: c[k] }));
     if (s.only === FERRY) return bars('NYC Ferry boardings, November 2025 to October 2026', top(FERRY).slice(0, 12), round);
     if (s.only === BEACH) return bars('Visits to City beaches, summer 2026', top(BEACH), round);
     return bars('Homes within half a mile of a public place on the water', Object.entries(ctx.summary.waterfront.per_boro).sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value, color: 'var(--mark)' })), fmt.pct);
   },
-  table: (ctx, d) => ({ title: 'Ways to reach the water', columns: [{ key: 'name', label: 'Place' }, { key: 'kind', label: 'Kind' }, { key: 'note', label: 'Details' }], rows: d.sites.map(x => ({ name: x.name, kind: ONE[x.k], note: about(x) || 'None listed' })) }),
+  table: (ctx, d) => ({ title: 'Ways to reach the water', columns: [{ key: 'name', label: 'Place' }, { key: 'kind', label: 'Kind' }, { key: 'note', label: 'Details' }], rows: d.sites.map(x => ({ ll: x.ll, name: x.name, kind: ONE[x.k], note: about(x) || 'None listed' })) }),
   views: [
     { label: 'Hudson River Park', text: 'More than a dozen old shipping piers along Manhattan’s West Side are now lawns, playgrounds, and boathouses.', camera: { center: [-74.006, 40.742], zoom: 12.7 }, state: { only: 4, parks: true } },
     { label: 'Across the Hudson', text: 'Commuter boats link Jersey City, Hoboken, and Weehawken with Midtown and Lower Manhattan. Most crossings are short.', camera: { center: [-74.018, 40.738], zoom: 12.2 }, state: { only: 0, parks: true } },

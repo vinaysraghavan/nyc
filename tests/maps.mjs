@@ -16,13 +16,21 @@ globalThis.window ??= globalThis; globalThis.innerWidth = 1200; globalThis.inner
 const { layers, collections } = await import('../js/layers/index.js');
 const { renderCollection } = await import('../js/core/collection.js');
 const { contains } = await import('../js/core/util.js');
-let n = 0, failed = 0; const t = (name, ok, info = '') => { n++; if (!ok) { failed++; out(`FAIL ${name} ${info}`); } };
+const { target } = await import('../js/core/links.js');
+/** What a bar or a table row leads to must be a real setting or a real spot. */
+const leads = (l, x, state) => {
+  if (!x) return true;
+  if (x.set) return Object.entries({ ...x.set, ...x.first }).every(([k, v]) => v !== undefined && (l.controls || []).some(c => c.id === k && (!c.options?.length || c.options.some(o => o.value === v))));
+  const ll = x.view ? x.view.center : x.ll; return x.boro || ll?.length === 2 && ll.every(Number.isFinite) && (x.view || ll[0] > -74.3 && ll[0] < -73.65 && ll[1] > 40.45 && ll[1] < 40.95);
+};
+const linked = new Set(); let n = 0, failed = 0; const t = (name, ok, info = '') => { n++; if (!ok) { failed++; out(`FAIL ${name} ${info}`); } };
 const bad = /NaN|undefined|null|Infinity|\[object|\.\s*\.(?!\.)/;
 const walk = (x, f) => { f(x); if (Array.isArray(x)) x.forEach(y => walk(y, f)); else if (x && typeof x === 'object' && !(x instanceof El)) Object.values(x).forEach(y => walk(y, f)); };
 
 const nta = json('nta'), summary = json('summary');
 const places = [[-73.9442, 40.6782], [-73.9857, 40.7484], [-74.15, 40.58], [-73.9654, 40.7829]].map(ll => ({ ll, label: null, nta: nta.features.find(f => contains(f.geometry, ll)) || null }));
-for (const theme of ['light', 'dark']) for (const l of layers.filter(l => collections.some(c => c.id === l.topic) || ['people', 'growth', 'enclaves', 'street-trees', 'lead', 'housing', 'bus-speed', 'restrooms', 'school-finder', 'groceries', 'libraries', 'streets', 'represent', 'votes', 'safety', 'pollution', 'museums', 'parks', 'randel', 'utilities', 'art', 'venues', 'restaurants', 'inspections', 'land', 'waterfront', 'bridges', 'affordable', 'birds', 'flooding', 'jobs', 'rats', 'heat', 'sheds', 'energy', 'sun', 'upkeep', 'trash', 'dogs', 'honors', 'landmarks', 'tickets', 'sales', 'night'].includes(l.id))) {
+const asked = (globalThis.arguments || globalThis.process?.argv || []).filter(x => x === 'light' || x === 'dark');       // name one theme to run half the checks
+for (const theme of asked.length ? asked : ['light', 'dark']) for (const l of layers.filter(l => collections.some(c => c.id === l.topic) || ['people', 'growth', 'enclaves', 'street-trees', 'lead', 'housing', 'bus-speed', 'restrooms', 'school-finder', 'groceries', 'libraries', 'streets', 'represent', 'votes', 'safety', 'pollution', 'museums', 'parks', 'randel', 'utilities', 'art', 'venues', 'restaurants', 'inspections', 'land', 'waterfront', 'bridges', 'affordable', 'birds', 'flooding', 'jobs', 'rats', 'heat', 'sheds', 'energy', 'sun', 'upkeep', 'trash', 'dogs', 'honors', 'landmarks', 'tickets', 'sales', 'night'].includes(l.id))) {
   const id = `${theme} ${l.id}`, sources = {}, drawn = {}, images = new Set(), hovers = [];
   // As in MapLibre: zoom may appear once, and only as the input of a top-level interpolate or step.
   const zooms = v => Array.isArray(v) ? (v.length === 1 && v[0] === 'zoom' ? 1 : v.reduce((n, x) => n + zooms(x), 0)) : 0;
@@ -49,12 +57,13 @@ for (const theme of ['light', 'dark']) for (const l of layers.filter(l => collec
       const nodes = [l.legend(ctx, d, ctx.state), l.chart?.(ctx, d, ctx.state)].flat().filter(Boolean), text = nodes.map(x => x.textContent).join(' ');
       t(`${id} ${JSON.stringify(patch)} has a legend`, nodes.length); t(`${id} ${JSON.stringify(patch)} text`, !bad.test(text), text.match(bad)?.input.slice(0, 200));
       t(`${id} ${JSON.stringify(patch)} marks`, nodes.every(x => x.all(e => Object.values(e.attrs).some(v => /NaN|undefined/.test(v))).length === 0));
+      for (const b of nodes.flatMap(x => x.all(e => e.bar)).map(e => e.bar)) { const x = target(b, b.label, { def: l, state: ctx.state, ntas: nta }); t(`${id} ${JSON.stringify(patch)} bar “${b.label}” leads somewhere real`, leads(l, x), JSON.stringify(x)?.slice(0, 160)); if (x) linked.add(l.id); }
       t(`${id} ${JSON.stringify(patch)} shows something`, Object.values(drawn).some(x => x.layout?.visibility !== 'none') || ctx._draw?.count > 0);
       for (const p of places) { const a = l.answer?.(ctx, d, p, ctx.state); t(`${id} answer`, a === null || a === undefined || a.headline && !bad.test(`${a.headline} ${a.text} ${(a.list || []).flat().join(' ')}`), a && `${a.headline} ${a.text}`); }
       for (const [ls, f] of hovers) for (const i of ls) { const x = drawn[i], fc = sources[x.source].data, fs = fc.features || [fc]; if (fs.length) for (const g of [fs[0], fs.at(-1), fs[Math.floor(fs.length / 2)]]) { const tip = f({ ...g, layer: { id: i }, properties: Object.fromEntries(Object.entries(g.properties).map(([k, v]) => [k, v && typeof v === 'object' ? JSON.stringify(v) : v])) }, { lng: -73.9857, lat: 40.7484 }); t(`${id} tip on ${i}`, tip === null || tip.title && !bad.test(Object.values(tip).join(' ')), JSON.stringify(tip)); } }
     }
     for (const x of Object.values(drawn)) walk(x.paint, v => { if (typeof v === 'string' && v[0] === '#') t(`${id} color`, /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v), v); });
-    if (l.table) { const b = l.table(ctx, d, ctx.state); t(`${id} table is full`, b.rows.length && b.rows.every(r => b.columns.every(c => c.blank || r[c.key] != null && r[c.key] !== '')), JSON.stringify(b.rows.find(r => b.columns.some(c => r[c.key] == null || r[c.key] === '')))); }
+    if (l.table) { const b = l.table(ctx, d, ctx.state), wrong = b.rows.find(r => !leads(l, target(r, r[b.columns[0].key], { def: l, state: ctx.state, ntas: nta }))); t(`${id} table rows lead somewhere real`, !wrong, JSON.stringify(wrong)?.slice(0, 200)); t(`${id} table is full`, b.rows.length && b.rows.every(r => b.columns.every(c => c.blank || r[c.key] != null && r[c.key] !== '')), JSON.stringify(b.rows.find(r => b.columns.some(c => r[c.key] == null || r[c.key] === '')))); }
     // The search box calls find with whatever has been typed so far.
     for (const q of ['a', 'park', 'East 9', '\'(', 'zoning']) { const r = l.find?.(d, q) || []; t(`${id} finds “${q}”`, Array.isArray(r) && r.every(x => x.name && (x.set || x.ll)), JSON.stringify(r).slice(0, 200)); }
     const g = l.guess?.(d, summary); if (g) t(`${id} quiz answer is on the scale`, g.options ? g.options[g.answer] : g.answer >= g.min && g.answer <= g.max && (g.answer - g.min) % g.step === 0, g.answer);
@@ -62,6 +71,7 @@ for (const theme of ['light', 'dark']) for (const l of layers.filter(l => collec
     const urls = Object.values(drawn).filter(x => x.paint['fill-pattern']).map(x => x.paint['fill-pattern']); t(`${id} patterns`, urls.every(u => u === 'hatch' || images.has(u)), urls);
   } catch (e) { t(`${id} runs`, false, e.stack || e); }
 }
+t('most charts can be clicked', linked.size > 30, linked.size);
 for (const c of collections) {
   const page = new El('div'); page.append(...renderCollection(c, json(c.facts), new El('ul')).flat());
   t(`${c.id} page text`, !bad.test(page.textContent), page.textContent.match(bad)?.[0]);

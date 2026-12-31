@@ -78,7 +78,7 @@ export default {
     return bars('Film and TV scenes on this map, by decade', Object.keys(n).sort().map(y => ({ label: `${y}s`, value: n[y], color: color(ctx.theme, 'film') })), fmt.int);
   },
   table: (ctx, d) => ({ title: 'Art, films, and artists', columns: [{ key: 'name', label: 'Name' }, { key: 'kind', label: 'Kind' }, { key: 'by', label: 'Artist or director' }, { key: 'year', label: 'Year' }, { key: 'at', label: 'About' }],
-    rows: KINDS.flatMap(k => d[k].flatMap(x => (x.works || [x]).map(w => ({ name: w.name, kind: ONE[k], by: w.by || 'Not listed', year: w.year || 'Not listed', at: x.works ? x.name : x.text })))) }),
+    rows: KINDS.flatMap(k => d[k].flatMap(x => (x.works || [x]).map(w => ({ ll: x.ll, name: w.name, kind: ONE[k], by: w.by || 'Not listed', year: w.year || 'Not listed', at: x.works ? x.name : x.text })))) }),
   views: [
     { label: 'Album covers downtown', text: 'Bob Dylan on Jones Street, the Ramones against a garden wall, and Led Zeppelin’s two buildings on St. Marks Place are all within a mile.', camera: { center: [-73.994, 40.729], zoom: 13.8 }, state: { only: 1, title: '' } },
     { label: 'Harlem', text: 'The stoop where 57 jazz musicians posed in 1958 is around the corner from Langston Hughes’s house. The Apollo and Minton’s Playhouse are within a mile.', camera: { center: [-73.946, 40.811], zoom: 13.6 }, state: { only: null, title: '' } },

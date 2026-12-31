@@ -1,3 +1,4 @@
+import { middle } from '../core/links.js';
 import { categories, other } from '../core/colors.js';
 import { contains, fmt } from '../core/util.js';
 import { keys } from '../core/legend.js';
@@ -70,6 +71,7 @@ export default {
     if (inside) return { f: inside, m: 0 };
     const r = nearest(open.map(edges), ll); return { f: r.f.f, m: r.m };
   },
+  compares: true,
   onPlace(ctx, d, place) {
     const f = place && this.near(d, place.ll).f, unit = f?.properties.k >= NATIONAL;
     ctx.map.setFilter('parks-mine', ['==', ['id'], f && !unit ? f.id : -1]); ctx.map.setFilter('nps-mine', ['==', ['id'], unit ? f.id : -1]);
@@ -88,9 +90,9 @@ export default {
     keys(null, kinds.map((label, i) => ({ label, color: colors(ctx.theme)[i], n: fmt.int(d.kinds[i] ?? d.units.features.filter(f => f.properties.k === i).length) })), { only: s.only, pick: only => ctx.set({ only }), hint: 'Click a kind to see it alone. Numbers count places, not acres.' }),
     s.gap && keys(null, [{ label: 'Homes beyond a walk to a park', color: ctx.theme === 'dark' ? '#4a4e53' : '#c3c6c9' }])].filter(Boolean),
   chart: (ctx, d, s) => s.only === NATIONAL && bars('Year each was made a national site', d.units.features.map(f => f.properties).filter(u => UNITS[u.code]).sort((a, b) => UNITS[a.code].since - UNITS[b.code].since)
-    .map(u => ({ label: short(u.name), value: UNITS[u.code].since - 1900, color: colors(ctx.theme)[NATIONAL] })), v => String(1900 + v)),
+    .map(u => ({ ll: u.at, label: short(u.name), value: UNITS[u.code].since - 1900, color: colors(ctx.theme)[NATIONAL] })), v => String(1900 + v)),
   table: (ctx, d) => ({ title: 'City, state, and national parks', columns: [{ key: 'n', label: 'Name' }, { key: 'a', label: 'Acres', fmt: fmt.one }, { key: 'kind', label: 'Kind' }, { key: 'who', label: 'Run by' }],
-    rows: [...d.units.features.map(({ properties: p }) => ({ n: p.name, a: p.acres, kind: p.type.replace(/s$/, ''), who: p.k === STATE ? 'New York State' : 'National Park Service' })), ...d.parks.features.map(f => ({ ...f.properties, kind: type(f.properties), who: 'City of New York' }))] }),
+    rows: [...d.units.features.map(({ properties: p }) => ({ ll: p.at, n: p.name, a: p.acres, kind: p.type.replace(/s$/, ''), who: p.k === STATE ? 'New York State' : 'National Park Service' })), ...d.parks.features.map(f => ({ ...f.properties, ll: middle(f.geometry), kind: type(f.properties), who: 'City of New York' }))] }),
   views: [
     { label: 'Southern Brooklyn', text: 'In Bensonhurst, Borough Park, and Midwood, close to half of all homes are beyond a walk to a park.', camera: { center: [-73.978, 40.622], zoom: 12.6 }, state: { gap: true, only: null } },
     { label: 'Gardens of the East Village', text: 'Dozens of community gardens fill small lots between buildings.', camera: { center: [-73.98, 40.7235], zoom: 14.8 }, state: { gap: true, only: null } },

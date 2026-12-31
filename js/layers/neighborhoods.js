@@ -44,7 +44,7 @@ export default {
   views: [
     { label: 'South Bronx to the Upper East Side', text: 'Two miles and a river apart, with some of the widest income differences in the city.', camera: { center: [-73.935, 40.797], zoom: 12.2 }, state: { m: 'income' } },
     { label: 'Born abroad, in Queens and Brooklyn', text: 'In Flushing and Brighton Beach, about seven in ten residents were born outside the United States. Citywide it is more than one in three.', camera: { center: [-73.9, 40.66], zoom: 10.6 }, state: { m: 'foreign' } },
-    { label: 'The longest commutes', text: 'In Spring Creek and the Rockaways, about half of those who travel to work take an hour or more each way. Near Midtown it is about one in twenty.', camera: { center: [-73.86, 40.64], zoom: 10.8 }, state: { m: 'longtrip' } },
+    { label: 'The longest commutes', text: 'In Spring Creek, and around Arverne in the Rockaways, about half of those who travel to work take an hour or more each way. Near Midtown it is about one in twenty.', camera: { center: [-73.86, 40.64], zoom: 10.8 }, state: { m: 'longtrip' } },
     { label: 'The edge of the subway', text: 'Switch to homes without a car and watch ownership rise where the trains stop.', camera: { center: [-73.79, 40.71], zoom: 11 }, state: { m: 'nocar' } },
   ],
   read: 'Each shape is a neighborhood as defined by the Department of City Planning. Darker means more in light mode; brighter means more in dark mode. Each color holds about the same number of neighborhoods. Click a color in the key to see only those places, or click a neighborhood for its full profile.',

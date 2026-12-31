@@ -80,6 +80,7 @@ export default {
     const show = (id, on) => ctx.map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
     show('dog-names', names && s.name !== 'top'); show('dog-words', names && s.name === 'top'); show('dog-runs', s.runs);
   },
+  compares: true,
   onPlace(ctx, d, place) { const z = place && d.zips.features.find(f => contains(f.geometry, place.ll)); ctx.map.setFilter('dogs-mine', ['==', ['get', 'zip'], z ? z.properties.zip : '']); },
   answer(ctx, d, place, s) {
     const z = d.zips.features.find(f => contains(f.geometry, place.ll))?.properties, run = d.runs.map(r => [metres(place.ll, [r[1], r[2]]), r[0]]).sort((a, b) => a[0] - b[0])[0], near = ['Closest dog run in a city park', `${run[1]}, ${fmt.miles(run[0])}`];
@@ -102,13 +103,13 @@ export default {
   },
   chart(ctx, d, s) {
     const col = categories[ctx.theme][0], i = d.B.indexOf(s.breed);
-    if (s.show === 'many') return bars('ZIP codes with the most licensed dogs for every 1,000 people', d.Z.filter(z => z.rate && z.n >= 300).sort((a, b) => b.rate - a.rate).slice(0, 8).map(z => ({ label: `${z.zip}, ${boro(z.zip)}`, value: z.rate, color: greens(ctx.theme)[3] })), fmt.one);
+    if (s.show === 'many') return bars('ZIP codes with the most licensed dogs for every 1,000 people', d.Z.filter(z => z.rate && z.n >= 300).sort((a, b) => b.rate - a.rate).slice(0, 8).map(z => ({ ll: z.at, label: `${z.zip}, ${boro(z.zip)}`, value: z.rate, color: greens(ctx.theme)[3] })), fmt.one);
     if (s.show === 'name') return bars('Most common names for licensed dogs', d.names.slice(0, 10).map(([label, value]) => ({ label, value, color: categories[ctx.theme][1] })), fmt.int);
     if (i < 0) return bars('Most common breeds, including mixes', d.breeds.filter(b => !vague(b[0])).slice(0, 10).map(([label, value]) => ({ label, value, color: col })), fmt.int);
-    return bars(`Where ${inText(plural(s.breed))} are most common, as a share of dogs`, d.Z.filter(z => times(z, i, d.share[i]) != null).sort((a, b) => b.breeds[i] / b.known - a.breeds[i] / a.known).slice(0, 8).map(z => ({ label: `${z.zip}, ${boro(z.zip)}`, value: 100 * z.breeds[i] / z.known, color: col })), v => `${fmt.one(v)}%`);
+    return bars(`Where ${inText(plural(s.breed))} are most common, as a share of dogs`, d.Z.filter(z => times(z, i, d.share[i]) != null).sort((a, b) => b.breeds[i] / b.known - a.breeds[i] / a.known).slice(0, 8).map(z => ({ ll: z.at, label: `${z.zip}, ${boro(z.zip)}`, value: 100 * z.breeds[i] / z.known, color: col })), v => `${fmt.one(v)}%`);
   },
   table: (ctx, d) => ({ title: 'Licensed dogs by ZIP code', columns: [{ key: 'zip', label: 'ZIP code' }, { key: 'boro', label: 'Borough' }, { key: 'n', label: 'Licensed dogs', fmt: fmt.int }, { key: 'rate', label: 'For every 1,000 people', fmt: fmt.one }, { key: 'breed', label: 'Most common breed' }, { key: 'name', label: 'Most popular name' }],
-    rows: d.Z.filter(z => z.breeds && z.rate != null).map(z => ({ zip: z.zip, boro: boro(z.zip), n: z.n, rate: z.rate, breed: d.B[z.first], name: z.top[0][0] })) }),
+    rows: d.Z.filter(z => z.breeds && z.rate != null).map(z => ({ ll: z.at, zip: z.zip, boro: boro(z.zip), n: z.n, rate: z.rate, breed: d.B[z.first], name: z.top[0][0] })) }),
   views: [
     { label: 'Shiba Inus in Flushing', text: 'This Japanese breed is about four times as common in Flushing as in the city as a whole.', camera: { center: [-73.825, 40.76], zoom: 12 }, state: { show: 'breed', breed: 'Shiba inu', only: null } },
     { label: 'Jindos in Greenpoint', text: 'This is a Korean breed. Its share is highest in Greenpoint, Williamsburg, and Long Island City.', camera: { center: [-73.945, 40.727], zoom: 12 }, state: { show: 'breed', breed: 'Jindo', only: null } },

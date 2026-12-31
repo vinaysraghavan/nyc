@@ -16,7 +16,7 @@ export default {
     ctx.layer({ id: 'sky', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 13, paint: {
       'fill-extrusion-color': ['step', ['*', hgt, FT], c[0], ...steps.flatMap((s, i) => [s, c[i + 1]])],
       'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13, 0, 13.8, hgt], 'fill-extrusion-base': ['interpolate', ['linear'], ['zoom'], 13, 0, 13.8, ['coalesce', ['get', 'render_min_height'], 0]], 'fill-extrusion-opacity': .94 } });
-    ctx.hover(['sky'], f => { const ft = f.properties.render_height * FT; return { big: `${fmt.int(ft)} feet`, sub: `about ${fmt.int(Math.max(1, ft / 11))} stories at 11 feet each` }; }, 0);
+    ctx.hover(['sky'], f => { const ft = f.properties.render_height * FT; return { big: `${fmt.int(ft)} feet`, sub: `about ${fmt.int(Math.max(1, ft / 11))} ${ft / 11 < 1.5 ? 'story' : 'stories'} at 11 feet each` }; }, 0);
     ctx.hideStreetNames();
     const hint = () => ctx.status(ctx.map.getZoom() < 13 ? 'Zoom in to see buildings' : '');
     ctx.on('zoomend', hint);

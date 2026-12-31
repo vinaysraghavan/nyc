@@ -22,7 +22,7 @@ export default {
   question: 'What trees grow on my block?', form: 'City trees, plus Central Park', placeZoom: 16.5,
   controls: [
     { id: 'show', type: 'segmented', label: 'Color by', default: 'kind', options: [{ value: 'kind', label: 'Kind of tree' }, { value: 'size', label: 'Trunk size' }] },
-    { id: 'only', type: 'hidden', default: null },
+    { id: 'only', type: 'hidden', default: null }, { id: 'tree', type: 'hidden', default: null },
   ],
   load: async ctx => ({ ...await ctx.data('trees'), mine: null }),
   guess(d) { const options = ['Ginkgo', 'London planetree', 'Red maple', 'Pin oak']; return { prompt: 'Which of these is the most common city tree?', options, answer: options.indexOf(d.species.find(s => options.includes(s[0]))[0]) }; },
@@ -43,11 +43,12 @@ export default {
     // The key says when only some trees are drawn.
     let was = near(ctx); ctx.on('zoomend', () => { if (near(ctx) !== was) { was = near(ctx); ctx.refresh(true); } });
   },
-  update(ctx, d, s) {
+  update(ctx, d, s, patch) {
+    if (patch && !('tree' in patch) && ('only' in patch || 'show' in patch)) s.tree = null;
     const t = ctx.theme, byKind = s.show === 'kind';
     for (const id of ['trees-far', 'trees-near']) {
       ctx.paint(id, { 'circle-color': ['case', ['==', kind, PARK], ink(t), byKind ? match(kind, colors(t).slice(0, 4), other[t]) : match(size, greens(t), noData[t])] });
-      ctx.map.setFilter(id, byKind && s.only != null ? ['==', kind, s.only] : null);
+      ctx.map.setFilter(id, byKind && s.tree != null ? ['==', ['get', 's'], s.tree] : byKind && s.only != null ? ['==', kind, s.only] : null);
     }
   },
   /** Once the map settles, find the closest tree, ring it, and count the trees around it. */
@@ -74,18 +75,18 @@ export default {
   legend(ctx, d, s) {
     const t = ctx.theme, total = d.kinds.reduce((a, b) => a + b), note = h('p', { class: 'hint' }, near(ctx) ? 'Every tree is shown. Wider dots are wider trunks, or taller trees in Central Park. Point at one to name it.' : `One in ${d.share} trees is shown from this far out. Zoom in, or search for an address, to see them all.`);
     return [s.show === 'kind'
-      ? keys(null, kinds.map((label, i) => ({ label, color: colors(t)[i], shape: 'dot', n: fmt.pct(100 * d.kinds[i] / total) })).concat({ label: 'Central Park, kind not recorded', color: ink(t), shape: 'dot', n: fmt.int(d.park.n) }), { only: s.only, pick: only => ctx.set({ only }), hint: 'Click a kind to see it alone.' })
+      ? keys(null, kinds.map((label, i) => ({ label, color: colors(t)[i], shape: 'dot', n: fmt.pct(100 * d.kinds[i] / total) })).concat({ label: 'Central Park, kind not recorded', color: ink(t), shape: 'dot', n: fmt.int(d.park.n) }), { only: s.only, pick: only => ctx.set({ only }), hint: s.tree == null ? 'Click a kind to see it alone.' : `Showing only trees of one kind: ${d.species[s.tree][0]}. Click its bar in the chart to see them all.` })
       : [ramp('Trunk width, in inches', greens(t), d.edges.map(String)), keys(null, [{ label: 'Central Park, trunk not recorded', color: ink(t), shape: 'dot', n: fmt.int(d.park.n) }])], note].flat();
   },
   chart: (ctx, d, s) => s.show === 'kind'
-    ? bars('The ten most common trees', d.species.slice(0, 10).map(x => ({ label: x[0], value: x[3], color: colors(ctx.theme)[x[2]] })), fmt.int)
+    ? bars('The ten most common trees', d.species.slice(0, 10).map((x, i) => ({ set: { tree: i, only: null }, label: x[0], value: x[3], color: colors(ctx.theme)[x[2]] })), fmt.int)
     : columns('Trees by trunk width, in inches', d.sizes.slice(0, 5), { label: i => i === 0 ? `Under ${d.edges[0]}` : i === 4 ? `${d.edges[3]}+` : `${d.edges[i - 1]} to ${d.edges[i] - 1}`, fmt: fmt.int, ticks: [0, 1, 2, 3, 4] }),
-  table: (ctx, d) => ({ title: 'City trees by kind', columns: [{ key: 'name', label: 'Tree' }, { key: 'n', label: 'Trees', fmt: fmt.int }, { key: 'latin', label: 'Scientific name' }], rows: d.species.map(([name, latin, , n]) => ({ name, latin: latin || 'Not recorded', n })) }),
+  table: (ctx, d) => ({ title: 'City trees by kind', columns: [{ key: 'name', label: 'Tree' }, { key: 'n', label: 'Trees', fmt: fmt.int }, { key: 'latin', label: 'Scientific name' }], rows: d.species.map(([name, latin, , n], i) => ({ set: { show: 'kind', tree: i, only: null }, name, latin: latin || 'Not recorded', n })) }),
   views: [
     { label: 'Central Park, Manhattan', text: 'Half of the trees seen from the air here are 66 feet tall or more.', camera: { center: [-73.9665, 40.7815], zoom: 14 }, state: { show: 'kind', only: null } },
     { label: 'Flatlands, Brooklyn', text: 'About one in four trees here is at least two feet across, and one in three is a London planetree.', camera: { center: [-73.932, 40.622], zoom: 14.2 }, state: { show: 'size' } },
     { label: 'Arverne and Edgemere, Queens', text: 'More than half of the trees here have trunks under six inches, often a sign of recent planting.', camera: { center: [-73.79, 40.594], zoom: 14 }, state: { show: 'size' } },
-    { label: 'Upper East Side, Manhattan', text: 'About one in three trees here is a honeylocust.', camera: { center: [-73.96, 40.768], zoom: 14.4 }, state: { show: 'kind' } },
+    { label: 'Upper East Side, Manhattan', text: 'About one in four trees here is a honeylocust.', camera: { center: [-73.96, 40.768], zoom: 14.4 }, state: { show: 'kind' } },
   ],
   read: 'Each dot is one living tree that the City looks after, along a street or in the tended part of a park. Central Park is added from a 2021 scan. Color shows the kind of tree or the width of its trunk. Zoom in and point at a dot to see what it is.',
   caveats: ['The City’s list has only about 100 trees in Central Park, which the Central Park Conservancy looks after. The rest come from a scan by plane. It shows where trees stand and how tall they are, but not their kind. It misses small trees growing under big ones, and trees planted since 2021.', 'Trees in yards, on private land, and in park forests are not recorded, so the biggest woods in the city look empty here.', 'A tree is updated when the City inspects it. Some may have grown, been removed, or been replaced since.', 'Trunk width hints at age but does not prove it. Some kinds grow much faster than others.'],

@@ -96,7 +96,7 @@ export default {
   },
   chart(ctx, d, s) {
     const a = ctx.summary.affordable;
-    if (s.show === 'plan') return bars('Affordable homes since 2014, by yearly income for a family of three', BANDS.map((b, i) => ({ label: `${b[1]}: ${range(b)}`, value: a.bands[i] })), fmt.int);
+    if (s.show === 'plan') return bars('Affordable homes since 2014, by yearly income for a family of three', BANDS.map((b, i) => ({ set: { income: b[0] }, label: `${b[1]}: ${range(b)}`, value: a.bands[i] })), fmt.int);
     return bars('Share of homes that are public or have income limits', Object.entries(a.per_boro).sort((x, y) => y[1] - x[1]).map(([label, v]) => ({ label, value: 100 * v })), fmt.pct);
   },
   table: (ctx, d) => ({ title: 'Affordable homes by neighborhood', columns: [{ key: 'name', label: 'Neighborhood' }, { key: 'pct', label: 'Share of homes', fmt: fmt.pct }, ...KINDS.slice(0, 5).map((label, i) => ({ key: `k${i}`, label, fmt: fmt.int }))],

@@ -994,7 +994,7 @@ def libraries():
     _, bd = shapely.STRtree(shapely.points(np.array([b["ll"] for b in books]) * [KX, KY])).query_nearest(shapely.points(H[:, :2] * [KX, KY]), return_distance=True, all_matches=False)
     share = lambda m, dist=d: round(100 * float(H[dist <= m, 2].sum() / H[:, 2].sum()), 1)
     count = lambda b: sum(x["boro"] == b.title() and not x.get("research") and not x.get("mobile") for x in out)
-    return {"n": len(out), "lending": len(lend), "bookstores": len(books), "bookstores_half_pct": share(WALKS["half"], bd), "by_system": [sum(b["sys"] == i for b in out) for i in range(3)], "quarter_pct": share(WALKS["quarter"]), "half_pct": share(WALKS["half"]),
+    return {"n": len(out), "lending": len(lend), "bookstores": len(books), "bookstores_half_pct": share(WALKS["half"], bd), "by_system": [sum(b["sys"] == i for b in out) for i in range(3)], "lending_by_system": [sum(b["sys"] == i and not b.get("research") and not b.get("mobile") for b in out) for i in range(3)], "quarter_pct": share(WALKS["quarter"]), "half_pct": share(WALKS["half"]),
             "per_boro": {b.title(): {"n": count(b), "people": int(round(people[c], -3)), "bookstores": sum(v == c for v in county.values())} for b, c in BOROS.items()}}
 
 
@@ -1205,10 +1205,11 @@ KIND_WORDS = [   # checked in order against Wikidata's types, OpenStreetMap's ta
     (0, r"\bart\b|arts\b|sculpture|gallery|modern|contemporary|design|photograph|drawing|kunst|craft|plaster cast|moma|guggenheim|whitney|frick|noguchi|neue galerie"),
     (1, r"histor|heritage|house|mansion|farm|homestead|tenement|memorial|military|african-american|jewish|biograph|local|ethnograph|culture|police|fire|tavern|cottage|hall\b|richmond town|weeksville|immigra"),
 ]
-CIG_ALIASES = {"Queens Museum of Art": "Queens Museum", "Staten Island Historical Society": "Historic Richmond Town", "Weeksville": "Weeksville Heritage Center",
+CIG_ALIASES = {"Bronx County Historical Society": "Museum of Bronx History", "Queens Museum of Art": "Queens Museum", "Staten Island Historical Society": "Historic Richmond Town", "Weeksville": "Weeksville Heritage Center",
                "The Metropolitan Museum of Art": "Metropolitan Museum of Art", "Snug Harbor Cultural Center & Botanical Garden": "Snug Harbor"}
 # Wikidata entries that are closed, merged into another museum, or commercial galleries, though not marked so there
-CLOSED_OR_NOT = {"Guggenheim Museum SoHo", "Museum of Biblical Art", "Deitch Projects", "Rivington Arms", "Henry Clay Frick House", "Master Apartments",
+CLOSED_OR_NOT = {"New York City Police Museum", "Kreuzer-Pelton House", "The Scott-Edwards House", "The Peter Houseman House", "Mont Sec House",      # no home since 2012, then four landmark houses with no sign of a museum inside
+                 "Guggenheim Museum SoHo", "Museum of Biblical Art", "Deitch Projects", "Rivington Arms", "Henry Clay Frick House", "Master Apartments",
                  "Bellwether Gallery", "Stux Gallery", "Wildenstein Galleries", "Microscope Gallery", "Paleozoic Museum", "New York Museum of Science and Industry",
                  "9/11 Tribute Museum", "National Academy of Design", "Museum of African Art", "World Trade Center Educational Tribute",
                  # not museums: a bus tour, a shop, offices and study rooms, and map labels for exhibits inside parks
@@ -1650,7 +1651,7 @@ def inspections():
     lettered = sum(tally[k] for k in range(3))
     top = Counter(cuisines[p["c"]][0] for p in out if cuisines[p["c"]][0] != "Not listed").most_common(6)
     per = {b: [sum(p["b"] == i and p["g"] == k for p in out) for k in range(5)] for i, b in enumerate(["Manhattan", "Brooklyn", "Queens", "Bronx", "Staten Island"])}
-    return {"n": len(out), "lost": lost, "asof": asof, "grades": [tally[k] for k in range(5)], "a_pct": round(100 * tally[0] / lettered, 1), "unseen": sum(p["d"] == 0 for p in out), "top": top, "per_boro": per,
+    return {"n": len(out), "lost": lost, "asof": asof, "grades": [tally[k] for k in range(5)], "a_pct": round(100 * tally[0] / lettered, 2), "unseen": sum(p["d"] == 0 for p in out), "top": top, "per_boro": per,
             "outdoor": len(tables), "sidewalk": sum(v & 1 for v in tables.values()), "roadway": sum(v >> 1 for v in tables.values()), "outdoor_boro": [sum(out[i]["b"] == b for i in tables) for b in range(5)], "outdoor_lost": len(unplaced)}
 
 
@@ -1891,6 +1892,7 @@ def utilities():
             r["bg"] = float(p["Capacity"])
         if (p["YearCompleted"] or 0) > 1800:
             r["year"] = p["YearCompleted"]
+    pieces["Croton"]["bg"] = pieces["Croton"]["bg"] or 19.0        # missing from the file. DEP's page on the New Croton Reservoir gives 19 billion gallons
     reservoirs = [{"type": "Feature", "properties": {"name": n if "Lake" in n else f"{'New Croton' if n == 'Croton' else n} Reservoir", "west": int(r["west"]), "bg": r["bg"], "year": r["year"]},
                    "geometry": geo(shapely.simplify(shapely.union_all(r["g"]), 40 / KX))} for n, r in sorted(pieces.items())]
     osm = {e["tags"]["name"]: pt(e["center"]["lon"], e["center"]["lat"]) for e in load("water_sites.json")["elements"]}
@@ -2029,7 +2031,7 @@ def art():
     for st in stops.values():
         st["works"].sort(key=lambda w: w["year"], reverse=True)
         lines = [] if st["rail"] else sorted(st["lines"])
-        out["transit"].append({**{k: v for k, v in st.items() if k not in ("rail", "lines")}, "text": f"{', '.join(lines)} train{'s' if len(lines) > 1 else ''}" if lines else "Commuter rail or bus"})
+        out["transit"].append({**{k: v for k, v in st.items() if k not in ("rail", "lines")}, "text": f"{', '.join(lines)} train{'s' if len(lines) > 1 else ''}" if lines else "Commuter rail"})
     # Well-known works in museums, most-written-about first.
     halls = {}
     for b in load("masterpieces.json")["results"]["bindings"]:
@@ -4912,7 +4914,10 @@ def subway():
             if access[r["d"]] == 1:
                 free[sidx[r["o"]]] += num(r["n"])
                 both += num(r["n"]) * (access[r["o"]] == 1)
-    od = {o: {"total": round(totals[o]), "free": round(free[o]), "top": [[d, round(n)] for d, n in sorted(v, key=lambda t: -t[1])[:40] if n >= 1]} for o, v in flows.items()}
+    def half(v):                          # how many destinations, busiest first, take half of a station's riders
+        run = np.cumsum(sorted((n for _, n in v), reverse=True))
+        return int(np.searchsorted(run, run[-1] / 2)) + 1
+    od = {o: {"total": round(totals[o]), "free": round(free[o]), "half": half(v), "top": [[d, round(n)] for d, n in sorted(v, key=lambda t: -t[1])[:40] if n >= 1]} for o, v in flows.items()}
 
     lines = []
     with zipfile.ZipFile(CACHE / "gtfs_subway.zip") as zf:

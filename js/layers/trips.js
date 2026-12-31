@@ -27,7 +27,7 @@ export default {
     return { st, od, parts, lines: d.lines, byId: Object.fromEntries(st.map(s => [s.id, s])) };
   },
   guess: (d, s) => ({ prompt: 'Out of every 100 subway trips, about how many both start and end at a station you can use without stairs?', min: 0, max: 100, step: 5, start: 50, close: 5, answer: Math.round(s.subway.od_free_pct / 5) * 5, fmt: v => `${v} trips` }),
-  finding: (d, { subway: s }) => `Pick a station to see its 40 most common destinations. Busy hubs draw riders from everywhere, while many local stations send people to a handful of places. Only ${fmt.int(s.free_stations)} of ${fmt.int(s.stations)} stations are fully step-free. A trip needs one at each end, and about ${fmt.pct(s.od_free_pct)} of trips have both.`,
+  finding: (d, { subway: s }) => `Pick a station to see its 40 most common destinations. Riders leaving a busy hub scatter widely, while those from smaller stations cluster more. Half of the riders from Times Square go to ${half(d, '611')} stations. From 207 St on the 1 train, half go to just ${half(d, '298')}. Only ${fmt.int(s.free_stations)} of ${fmt.int(s.stations)} stations are fully step-free. A trip needs one at each end, and about ${fmt.pct(s.od_free_pct)} of trips have both.`,
   mount(ctx, d) {
     const t = ctx.theme, dark = t === 'dark', line = ramps.amber[t][3], edge = dark ? '#16181b' : '#fff', ink = dark ? '#fff' : '#17181a', gray = dark ? '#a3a8ae' : '#5c6066', start = ['==', ['get', 'n'], 0], free = ['==', ['get', 'free'], 1];
     const point = s => ({ type: 'Point', coordinates: [s.lon, s.lat] }), z = (a, b) => ['interpolate', ['linear'], ['zoom'], 9, a, 13, b];
@@ -58,12 +58,13 @@ export default {
     const sel = document.getElementById('c-from'); if (sel) sel.value = s.from;
   },
   onClick(ctx, d, e) { const f = ctx.pick(e.point, ['ends', 'access', 'stops'], 10); if (!f || !d.od[f.properties.i]) return false; ctx.set({ from: d.st[f.properties.i].id }); return true; },
+  compares: true,
   onPlace(ctx, d, place, { opening } = {}) { if (place && !(opening && ctx.state.from !== this.controls[0].default)) ctx.set({ from: nearest(d.st.filter(s => d.od[s.i]), place.ll).id }); },
   answer(ctx, d, place) {
     const n = nearest(d.st.filter(s => d.od[s.i]), place.ll), ok = nearest(d.st.filter(s => s.free === 1), place.ll), r = d.od[d.byId[n.id].i], [to, riders] = r.top[0];
     return {
       headline: `${n.name} is the closest station.`, text: `It is ${fmt.miles(n.m)} away in a straight line. The map shows trips from the station you pick.`,
-      list: [['Most common destination', `${d.st[to].name}, ${fmt.int(riders)} riders a day`], ['Without stairs', ACCESS[n.free]],
+      list: [['Most common destination', `${d.st[to].name}, ${fmt.int(riders)} riders a day`], ['Half of its riders go to', `${r.half} stations`], ['Without stairs', ACCESS[n.free]],
         ...(n.free === 1 ? [] : [['Closest step-free station', `${ok.name}, ${fmt.miles(ok.m)}`]]), ['Riders going to a step-free station', fmt.pct(100 * r.free / r.total)]],
     };
   },
@@ -76,10 +77,10 @@ export default {
   },
   chart(ctx, d, s) {
     const o = d.byId[s.from], r = d.od[o.i], top = shown(d, s); if (!top.length) return null;
-    return bars(s.free ? `Top step-free destinations from ${o.name}, riders a day` : `Top 10 destinations of ${fmt.int(r.total)} daily riders from ${o.name}`, top.slice(0, 10).map(([i, n]) => ({ label: named(d.st[i]), value: n, color: ramps.amber[ctx.theme][3] })), fmt.int);
+    return bars(s.free ? `Top step-free destinations from ${o.name}, riders a day` : `Top 10 destinations of ${fmt.int(r.total)} daily riders from ${o.name}`, top.slice(0, 10).map(([i, n]) => ({ set: { from: d.st[i].id }, label: named(d.st[i]), value: n, color: ramps.amber[ctx.theme][3] })), fmt.int);
   },
   table: (ctx, d, s) => ({ title: `Top destinations from ${d.byId[s.from].name}`, columns: [{ key: 'name', label: 'Destination' }, { key: 'n', label: 'Riders per day', fmt: fmt.int }, { key: 'free', label: 'Without stairs' }, { key: 'r', label: 'Routes' }],
-    rows: d.od[d.byId[s.from].i].top.map(([i, n]) => ({ name: d.st[i].name, n, free: ACCESS[d.st[i].free], r: d.st[i].routes.join(' ') })) }),
+    rows: d.od[d.byId[s.from].i].top.map(([i, n]) => ({ set: { from: d.st[i].id }, name: d.st[i].name, n, free: ACCESS[d.st[i].free], r: d.st[i].routes.join(' ') })) }),
   views: [
     { label: 'Flushing-Main St', text: 'Times Square is the top destination, but many riders stay in Queens. Junction Blvd, Jackson Heights, and 103 St come next.', camera: { center: [-73.92, 40.745], zoom: 11 }, state: { from: '447', free: false, all: false } },
     { label: 'Busy, but stairs only', text: 'More trips start at 42 St-Bryant Pk than at any other station with no step-free way in.', camera: { center: [-73.95, 40.74], zoom: 10.8 }, state: { from: '609', free: false, all: false } },
@@ -102,3 +103,5 @@ export default {
     { name: 'Live elevator and escalator status, MTA', url: 'https://www.mta.info/elevator-escalator-status' },
   ],
 };
+/** How many destinations, busiest first, take half of a station's riders. */
+const half = (d, id) => d.od[d.byId[id].i].half;

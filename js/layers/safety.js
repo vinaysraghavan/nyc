@@ -92,6 +92,7 @@ export default {
     const f = ctx._place && inside(sourceOf(ctx.state, d), ctx._place.ll);
     ctx.map.setFilter('safety-mine', ['==', ['id'], f && !timed(ctx.state) ? f.id : -1]);
   },
+  compares: true,
   onPlace(ctx, d, place) { ctx._place = place; this.mark(ctx, d); },
   answer(ctx, d, place, s) {
     const ll = place.ll, p = inside(d.precincts, ll); if (!p) return null;
@@ -130,14 +131,14 @@ export default {
   },
   chart(ctx, d, s) {
     const k = s.by + end(s), city = ctx.summary.safety;
-    if (!timed(s)) return bars('Typical time for help to arrive, citywide', Object.keys(BY).map(b => ({ label: `${BY[b]} ${WHAT[b]}`, value: city[`${b}_median`] / 60 })), v => clock(v * 60));
-    const rows = d.precincts.features.filter(f => f.properties[k] != null).sort((x, y) => x.properties[k] - y.properties[k]), pick = f => ({ label: precinct(f.id), value: f.properties[k] / 60 });
+    if (!timed(s)) return bars('Typical time for help to arrive, citywide', Object.keys(BY).map(b => ({ set: { show: 'time', by: b }, label: `${BY[b]} ${WHAT[b]}`, value: city[`${b}_median`] / 60 })), v => clock(v * 60));
+    const rows = d.precincts.features.filter(f => f.properties[k] != null).sort((x, y) => x.properties[k] - y.properties[k]), pick = f => ({ ll: f.properties.at, label: precinct(f.id), value: f.properties[k] / 60 });
     return [columns(`Typical time ${WHAT[s.by]}, by hour of the day, citywide`, city.hours[s.by].map(v => v / 60), { label: hour, fmt: v => clock(v * 60), ...(s.when === 'all' ? {} : { within: [6 * s.when, 6 * s.when + 5] }), ticks: [0, 6, 12, 18], onpick: i => ctx.set({ when: String(Math.floor(i / 6)) }) }),
       bars(`Fastest, citywide, and slowest precincts${during(s)}`, [...rows.slice(0, 3).map(pick), { label: 'Whole city', value: usual(city, s) / 60, color: 'var(--axis)' }, ...rows.slice(-3).map(pick)], v => clock(v * 60))];
   },
   table: (ctx, d) => ({ title: 'Precincts and response times', columns: [{ key: 'name', label: 'Precinct' }, { key: 'at', label: 'Station house' }, { key: 'phone', label: 'Phone' },
     { key: 'fire', label: 'Firefighters, typical', fmt: clock, blank: true }, { key: 'ems', label: 'Ambulance, typical', fmt: clock, blank: true }, { key: 'police', label: 'Police, typical', fmt: clock, blank: true }],
-  rows: d.precincts.features.map(f => { const st = d.stations[f.properties.st]; return { name: precinct(f.id), at: st.at, phone: st.phone, fire: f.properties.fire, ems: f.properties.ems, police: f.properties.police }; }) }),
+  rows: d.precincts.features.map(f => { const st = d.stations[f.properties.st]; return { ll: st.ll, name: precinct(f.id), at: st.at, phone: st.phone, fire: f.properties.fire, ems: f.properties.ems, police: f.properties.police }; }) }),
   views: [
     { label: 'Eastern Queens', text: 'In the 105th Precinct, at the city’s eastern edge, firefighters took about five and a half minutes to reach a building fire, the longest of any precinct. In Bedford-Stuyvesant’s 81st Precinct it was just over three.', camera: { center: [-73.83, 40.69], zoom: 10.6 }, state: { show: 'time', by: 'fire', when: 'all' } },
     { label: 'Ambulance times', text: 'An ambulance took longest in the 106th Precinct, in Ozone Park and Howard Beach, at nearly ten minutes. In Bay Ridge’s 68th Precinct it was under six.', camera: { center: [-73.93, 40.65], zoom: 10.6 }, state: { show: 'time', by: 'ems', when: 'all' } },

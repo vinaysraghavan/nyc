@@ -42,7 +42,7 @@ export default {
   },
   chart(ctx, d, s) { const b = Array(11).fill(0); for (const x of d.st) if (x.cap) b[Math.min(10, Math.floor(10 * x.bikes / x.cap))]++; b[9] += b.pop(); return columns('Stations by how full they are', b, { label: i => `${i * 10} to ${i * 10 + 10}%`, fmt: n => `${fmt.int(n)} stations`, ticks: [0, 9] }); },
   table: (ctx, d) => ({ title: 'Citi Bike stations now', columns: [{ key: 'name', label: 'Station' }, { key: 'bikes', label: 'Bikes', fmt: fmt.int }, { key: 'ebikes', label: 'E-bikes', fmt: fmt.int }, { key: 'docks', label: 'Empty docks', fmt: fmt.int }], rows: d.st }),
-  read: 'Each dot is a bike station. Dark dots have plenty of what you chose, light dots are running low, and hollow ones have none. Full stations are as much a problem as empty ones, because you cannot end a trip there, so try “An empty dock” too.',
+  read: 'Each dot is a bike station. Dots that stand out most have plenty of what you chose, fainter ones are running low, and hollow ones have none. Full stations are as much a problem as empty ones, because you cannot end a trip there, so try “An empty dock” too.',
   caveats: ['Counts are sometimes wrong: broken bikes may be listed as available.', 'Places without dots have no service. Those gaps are part of the story of who the system reaches.', 'The network also covers Jersey City and Hoboken, which are included here.'],
   sources: () => [{ name: 'Citi Bike live station feed (GBFS)', url: 'https://citibikenyc.com/system-data', when: 'Live, refreshed every minute' }],
 };

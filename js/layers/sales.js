@@ -39,7 +39,7 @@ export default {
     }) };
     return { ...d, mine: null };
   },
-  guess: (d, { sales: s }) => ({ prompt: 'Half of the city’s homes sold for more than this price in the past year, and half for less. What is it?', min: 200, max: 2000, step: 10, start: 1200, close: 80, answer: s.all.m / 1000, fmt: v => cost(v * 1000) }),
+  guess: (d, { sales: s }) => ({ prompt: 'Of the homes sold in the city in the past year, half went for more than this price and half for less. What is it?', min: 200, max: 2000, step: 10, start: 1200, close: 80, answer: s.all.m / 1000, fmt: v => cost(v * 1000) }),
   finding: (d, { sales: s }) => { const c = k => real(s[k].m, s[k].h[0], s.rise); return `The typical home sold for $${fmt.int(s.all.m)} in the past year. That is ${fmt.pct(100 * (s.all.m / s.all.h[0] - 1))} more than in 2016, but nearly everything costs more now. After inflation, homes are ${moved(c('all'))}. One-family houses are ${moved(c('one'))}, while co-ops are ${moved(c('coop'))} and condos are ${moved(c('condo'))}.`; },
   mount(ctx, d) {
     const z = d.zoom, dark = ctx.theme === 'dark', edge = dark ? '#16181b' : '#fff', src = { source: 'sales', 'source-layer': 'sales' };
@@ -112,7 +112,7 @@ export default {
   table: (ctx, d, s) => ({ title: `${NAMES[s.kind]}: sales by neighborhood`, columns: [{ key: 'name', label: 'Neighborhood' }, { key: 'n', label: 'Sales, past year', fmt: fmt.int }, { key: 'm', label: 'Typical price', fmt: cost }, { key: 'c', label: 'Since 2016, after inflation', fmt: v => v == null ? 'Not enough sales' : moved(v) }, { key: 'i', label: 'Years of local income', fmt: v => v == null ? 'No data' : fmt.one(v) }],
     rows: d.areas.features.map(f => f.properties).filter(p => p[`m_${s.kind}`]).map(p => ({ name: p.name, n: d.hoods[p.nta][s.kind].n, m: p[`m_${s.kind}`], c: p[`c_${s.kind}`], i: p[`i_${s.kind}`] })).sort((a, b) => b.m - a.m) }),
   views: [
-    { label: 'Co-ops, high and low', text: 'A typical co-op costs about $1.9 million on the northern Upper East Side. In Bedford Park, in the Bronx, it is about $166,000.', camera: { center: [-73.93, 40.82], zoom: 11.4 }, state: { show: 'price', kind: 'coop', step: null } },
+    { label: 'Co-ops, high and low', text: 'A typical co-op costs about $1.9 million on the Upper East Side near Central Park. In Bedford Park, in the Bronx, it is about $166,000.', camera: { center: [-73.93, 40.82], zoom: 11.4 }, state: { show: 'price', kind: 'coop', step: null } },
     { label: 'Where prices fell', text: 'After inflation, homes in the West Village, Tribeca, and Hell’s Kitchen sell for at least a quarter less than in 2016.', camera: { center: [-73.985, 40.745], zoom: 11.6 }, state: { show: 'change', kind: 'all', step: null } },
     { label: 'Bed-Stuy, house by house', text: 'In eastern Bedford-Stuyvesant, one-family houses cost about three-quarters more than in 2016, even after inflation.', camera: { center: [-73.932, 40.684], zoom: 14.6 }, state: { show: 'price', kind: 'all', step: null } },
     { label: 'Out of reach', text: 'In Borough Park and South Williamsburg, a typical home costs 30 or more years of a typical household’s income.', camera: { center: [-73.975, 40.67], zoom: 11.2 }, state: { show: 'income', kind: 'all', step: null } },

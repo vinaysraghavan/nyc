@@ -39,12 +39,13 @@ export default {
 | Key | What it does |
 |---|---|
 | `guess(data, summary)` | Quiz shown first. Return `{prompt, options, answer}` or `{prompt, min, max, step, start, answer, close, fmt}`. Compute `answer` from data. Charts and legend counts wait until the visitor answers or skips. |
-| `chart(ctx, data, state, place)` | A chart from `core/charts.js`: `bars`, `columns`. |
-| `table(ctx, data, state)` | `{title, columns, rows}` for the sortable table and CSV. Columns with `fmt` are numeric. |
+| `chart(ctx, data, state, place)` | A chart from `core/charts.js`: `bars`, `columns`, or `lines`, or a list of them. Bars lead to the map; see below. |
+| `table(ctx, data, state)` | `{title, columns, rows}` for the sortable table and CSV. Columns with `fmt` are numeric. The first cell leads to the map; see below. |
 | `answer(ctx, data, place, state)` | `{headline, text}` about the place someone clicked or searched for. Add `list`, rows of `[label, value, link]`, when there are several facts. This is what makes a map personal. |
 | `onPlace(ctx, data, place, {opening, flying})` | React when a place is chosen or cleared. Also runs when the map opens with a place already chosen, with `opening` set. `flying` is set when the map is already moving to the place, as after a search. |
 | `onClick(ctx, data, event)` | Handle a map click yourself. Return `true` to stop the profile opening. |
-| `views` | "Places to look": `{label, text, camera, state}`. |
+| `compares` | Set to `true` if the map has `onPlace` but its `answer` needs only the spot, not anything `onPlace` found. When two neighborhoods are compared, the card then answers for both. |
+| `views` | "Places to look": `{label, text, camera, state}`. The words stay on the map as a note, with buttons to the next place. |
 | `limits` | `{bounds, minZoom}`, either or both: if the subject reaches beyond the city, or if its tiles start closer in than zoom 8 (on a phone the whole city opens at about 8.8). |
 | `was` | `{oldId: state}`, if the map replaced another, so old links still work. |
 | `find(data, text)` | Extra matches for the search box, as `{name, sub, set}`. Choosing one applies the settings in `set`, or goes to `ll` if that is given instead. `findLabel` changes the box’s hint. |
@@ -55,6 +56,15 @@ Control types: `select`, `segmented`, `toggle`, `range`, `time` (the play bar ov
 and `hidden` (state with no widget, such as a legend filter). State is saved in the address
 bar automatically. Don't use `map`, `at`, `vs`, or `view` as control ids.
 Give a control `when: state => …` to hide it in views where it does nothing.
+
+## Bars and rows that lead to the map
+
+A bar in `bars`, or a row in a table, becomes a button when it stands for something on the map (`js/core/links.js`). One named
+for a neighborhood or a borough goes there, and one named for a choice in a menu picks it, with nothing to write. Otherwise add
+one of these to the item: `ll`, a spot to go to; `nta`, a neighborhood's code; `set`, settings to apply (clicking again clears
+them); or `view`, a camera, for places outside the city. Add `still: true` if a label only happens to match.
+
+What the pointer is on is outlined by itself, using the layers given to `ctx.hover`.
 
 Anything added with `ctx.source`, `ctx.geojson`, `ctx.layer`, or `ctx.on` is removed for you.
 Register timers and animation frames with `ctx.onDispose`. `ctx.layer(spec, 'roads')` puts

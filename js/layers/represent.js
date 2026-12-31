@@ -21,6 +21,7 @@ export default {
   question: 'Who decides what happens here?', form: 'Your elected officials and community board', placeZoom: 13,
   controls: [{ id: 'kind', type: 'select', label: 'Show districts for', default: 'council', options: ids.map(value => ({ value, label: offices[value].one })) }],
   load: ctx => ctx.data('districts'),
+  guess: () => ({ prompt: 'Each address belongs to several political districts at once. How many, from the community board up to Congress?', options: ['2', '3', '5', '9'], answer: 2 }),
   finding: (d, s) => { const c = s.districts.counts; return `Every address in New York sits in five overlapping districts. There are ${c.council} for the City Council, ${c.community} for community boards, ${c.assembly} for the State Assembly, ${c.senate} for the State Senate, and ${c.congress} for Congress. Click the map or search for an address to see yours.`; },
   mount(ctx, d) {
     const dark = ctx.theme === 'dark', ink = dark ? '#fff' : '#17181a', edge = dark ? '#16181b' : '#fff', c = categories[ctx.theme];
@@ -39,6 +40,7 @@ export default {
   },
   holding: (d, k, ll) => d[k].features.find(f => contains(f.geometry, ll)),
   mark(ctx, d, place) { ctx.map.setFilter('districts-mine', ['==', ['id'], (place && this.holding(d, ctx.state.kind, place.ll)?.id) ?? -1]); },
+  compares: true,
   onPlace(ctx, d, place) { ctx.place = place; this.mark(ctx, d, place); },
   answer(ctx, d, place) {
     const mine = ids.map(k => [k, this.holding(d, k, place.ll)]).filter(x => x[1]); if (!mine.length) return null;
@@ -46,9 +48,14 @@ export default {
     return { headline: who ? `${who} represents this spot on the City Council` : 'Who represents this spot', text: 'Select a name or district for its official page.',
       list: mine.map(([k, f]) => { const n = f.id, w = named(k, f.properties.who); return [`${offices[k].one}, ${k === 'community' ? label(k, n).replace('No community board', 'none here') : label(k, n).toLowerCase()}`, w || (k === 'community' ? noBoard(n) ? 'Park or airport' : 'Find its meetings' : 'See who holds it'), w && f.properties.url || offices[k].link(n)]; }) };
   },
-  legend: (ctx, d, s) => [keys(offices[s.kind].one, [{ label: s.kind === 'community' ? 'Community district, numbered within its borough' : 'District, with its number', color: categories[ctx.theme][0] }, { label: 'The one you picked', color: categories[ctx.theme][1] }]), h('p', { class: 'hint' }, offices[s.kind].does)],
+  legend: (ctx, d, s) => [keys(offices[s.kind].one, [{ label: s.kind === 'community' ? 'Community district, numbered within its borough' : 'District, with its number', color: `color-mix(in srgb, ${categories[ctx.theme][0]} ${ctx.theme === 'dark' ? 35 : 25}%, var(--surface))` }, { label: 'The one you picked', color: categories[ctx.theme][1] }]), h('p', { class: 'hint' }, offices[s.kind].does)],
   table: (ctx, d) => ({ title: 'Districts and who holds them', columns: [{ key: 'office', label: 'Office' }, { key: 'where', label: 'District' }, { key: 'who', label: 'Held by' }],
-    rows: ids.flatMap(k => d[k].features.filter(f => k !== 'community' || !noBoard(f.id)).map(f => ({ office: offices[k].one, where: label(k, f.id), who: named(k, f.properties.who) || (k === 'community' ? 'Appointed board' : 'See official page') }))) }),
+    rows: ids.flatMap(k => d[k].features.filter(f => k !== 'community' || !noBoard(f.id)).map(f => ({ ll: f.properties.at, office: offices[k].one, where: label(k, f.id), who: named(k, f.properties.who) || (k === 'community' ? 'Appointed board' : 'See official page') }))) }),
+  views: [
+    { label: 'Congress crosses the rivers', text: 'Five of the city’s districts for the U.S. House reach into two boroughs. The 7th joins parts of Brooklyn and Queens, and the 10th joins Lower Manhattan to Brooklyn.', camera: { center: [-73.955, 40.705], zoom: 11.3 }, state: { kind: 'congress' } },
+    { label: 'One Senate seat, three boroughs', text: 'State Senate District 59 takes in parts of Queens, Brooklyn, and Manhattan, on both sides of the East River.', camera: { center: [-73.95, 40.745], zoom: 11.4 }, state: { kind: 'senate' } },
+    { label: 'A Council seat on two shores', text: 'City Council District 8 covers East Harlem and part of the South Bronx, with the Harlem River between them.', camera: { center: [-73.928, 40.803], zoom: 12.6 }, state: { kind: 'council' } },
+  ],
   read: 'Choose an office to see how it divides the city. Then click anywhere, or search for an address, to see all five districts for that spot. Everyone in the city also shares a mayor, a comptroller, a public advocate, a governor, and two U.S. senators.',
   caveats: ['Names were correct when this map was last built. Elections, resignations, and special elections change them. Each link goes to the official page.', 'New terms in the State Legislature and Congress begin in January 2027. From then on, this map shows districts and links without names until it is rebuilt.', 'Lines follow streets, so an address right on a border can be placed on the wrong side. The official pages have the final word.', 'Some district lines continue past the city limits. Only the part inside the city is shown.'],
   sources: s => [{ name: 'Political districts, Department of City Planning', url: 'https://data.cityofnewyork.us/d/872g-cjhh', when: 'November 2026' }, { name: 'Council members, New York City Council', url: 'https://council.nyc.gov/districts/', when: `As of ${day(s.districts.asof)}` }, { name: 'State legislators, Open States', url: 'https://open.pluralpolicy.com/data/', when: `As of ${day(s.districts.asof)}` }, { name: 'Members of Congress, congress-legislators project', url: 'https://github.com/unitedstates/congress-legislators', when: `As of ${day(s.districts.asof)}` }],

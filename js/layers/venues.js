@@ -52,7 +52,7 @@ export default {
     { only: s.only, pick: only => ctx.set({ only }), hint: 'Click one to see it alone. Broadway theaters are the larger blue dots with a dark ring.' })],
   chart: (ctx, d) => bars('Places to see a show on this map, by borough', BOROS.map(b => ({ label: b, value: ctx.summary.venues.by_boro[b] || 0 })), fmt.int),
   table: (ctx, d) => ({ title: 'Music and performing arts venues', columns: [{ key: 'name', label: 'Venue' }, { key: 'kind', label: 'Kind' }, { key: 'boro', label: 'Borough' }, { key: 'seats', label: 'Seats' }, { key: 'text', label: 'About' }, { key: 'web', label: 'Website' }],
-    rows: d.map(v => ({ name: v.name, kind: ONE[v.kind], boro: v.boro, seats: v.seats || 'Not listed', text: v.text || 'Not listed', web: v.web || 'Not listed' })) }),
+    rows: d.map(v => ({ ll: v.ll, name: v.name, kind: ONE[v.kind], boro: v.boro, seats: v.seats || 'Not listed', text: v.text || 'Not listed', web: v.web || 'Not listed' })) }),
   views: [
     { label: 'Broadway', text: 'Most Broadway theaters are on the side streets around Times Square. Only the Broadway, the Winter Garden, and the Palace count as being on Broadway itself.', camera: { center: [-73.9862, 40.7595], zoom: 14.7 }, state: { only: 0 } },
     { label: 'Lincoln Center', text: 'Opera, ballet, the Philharmonic, chamber music, and a Broadway theater share one campus. It was built in the 1960s, after the City cleared a neighborhood of thousands of families.', camera: { center: [-73.9838, 40.7727], zoom: 15.4 }, state: { only: null } },

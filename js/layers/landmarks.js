@@ -97,13 +97,13 @@ export default {
   chart(ctx, d, s) {
     const S = ctx.summary.landmarks;
     if (s.by === 'year') { const y = Object.keys(S.decades); return columns('Districts, landmarks, and parks protected, by decade', y.map(k => S.decades[k].reduce((a, b) => a + b)), { label: i => `${y[i]}s`, fmt: fmt.int, ticks: y.map((_, i) => i).filter(i => i % 2 === 0) }); }
-    if (s.by === 'style') return bars('Protected buildings, by style', d.styles.slice(0, -1).map((label, i) => ({ label, value: S.styles[i], color: styleColors(ctx.theme)[i] })).sort((a, b) => b.value - a.value), fmt.int);
+    if (s.by === 'style') return bars('Protected buildings, by style', d.styles.slice(0, -1).map((label, i) => ({ label, set: { only: i }, value: S.styles[i], color: styleColors(ctx.theme)[i] })).sort((a, b) => b.value - a.value), fmt.int);
     return bars('Share of buildings that are protected', BOROS.map((label, i) => ({ label, value: S.boro_pct[i], color: kindColors(ctx.theme)[0] })).sort((a, b) => b.value - a.value), v => `${fmt.one(v)}%`);
   },
-  table: (ctx, d) => ({ title: 'Landmarks and historic districts', columns: [{ key: 'name', label: 'Name' }, { key: 'kind', label: 'Kind' }, { key: 'year', label: 'Protected in' }], rows: d.areas.features.map(({ properties: p }) => ({ name: p.n, kind: ['Historic district', 'Individual landmark', 'Scenic landmark'][p.k], year: p.y })).sort((a, b) => a.name.localeCompare(b.name)) }),
+  table: (ctx, d) => ({ title: 'Landmarks and historic districts', columns: [{ key: 'name', label: 'Name' }, { key: 'kind', label: 'Kind' }, { key: 'year', label: 'Protected in' }], rows: d.areas.features.map(({ geometry, properties: p }) => ({ ll: middle(geometry), name: p.n, kind: ['Historic district', 'Individual landmark', 'Scenic landmark'][p.k], year: p.y })).sort((a, b) => a.name.localeCompare(b.name)) }),
   views: [
     { label: 'Brooklyn Heights', text: 'The city’s first historic district, protected in 1965.', camera: { center: [-73.995, 40.6965], zoom: 14.8 }, state: { by: 'year', only: null } },
-    { label: 'A block of styles', text: 'On the Upper West Side, Renaissance and Beaux-Arts buildings lead, with Romanesque and Queen Anne row houses close behind.', camera: { center: [-73.9765, 40.783], zoom: 15 }, state: { by: 'style', only: null } },
+    { label: 'A block of styles', text: 'On the Upper West Side, Renaissance and Beaux-Arts buildings lead by far, with Romanesque and Queen Anne row houses second.', camera: { center: [-73.9765, 40.783], zoom: 15 }, state: { by: 'style', only: null } },
     { label: 'Sunnyside Gardens', text: 'Low brick houses around shared gardens, built in the 1920s. It is one of the few large districts in Queens.', camera: { center: [-73.9165, 40.7485], zoom: 15 }, state: { by: 'kind', only: null } },
     { label: 'The newest', text: 'Districts and landmarks protected since 2010.', camera: { center: [-73.95, 40.72], zoom: 10.6 }, state: { by: 'year', only: 4 } },
   ],

@@ -5,6 +5,7 @@ import { data } from './core/data.js';
 import { tip } from './core/tip.js';
 import { renderProfile } from './core/profile.js';
 import { renderCollection } from './core/collection.js';
+import { boxOf, target, verb, wire } from './core/links.js';
 
 // The map engine is most of the download, so the list of maps appears without waiting for it.
 const engine = import('./core/map.js');
@@ -40,6 +41,15 @@ function saveHash() {
 }
 const glide = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1400;
 const flyTo = v => map.flyTo({ ...v, duration: glide() });
+/** Follow a bar in a chart or a row in a table to what it is about. */
+const findTarget = (item, label) => target(item, label, { def: ctx.def, state: ctx.state, ntas });
+function goTo(t) {
+  if (!t) return;
+  if (t.set) return set(t.set);
+  if (t.view) { if (t.first) set(t.first); return flyTo(t.view); }
+  if (t.boro) return flyToAll(boxOf(...ntas.features.filter(f => f.properties.boro === t.name).map(f => f.geometry)));
+  setPlace(t.ll, t.name, t.nta ? boxOf(t.nta.geometry) : true);
+}
 /** Move so that a whole box, [[west, south], [east, north]], is in view. */
 const flyToAll = box => map.fitBounds(box, { padding: phone.matches ? 40 : 90, maxZoom: 14.5, duration: glide() });
 
@@ -56,7 +66,7 @@ async function activate(id, given = {}, { keepView = false } = {}) {
   const shown = early; early = undefined;
   const mine = ++token, layer = byId[id], closeUp = current?.camera?.zoom > 12;
   stopPlaying(); ctx?.dispose(); ctx = null; loaded = null; current = layer || null; page = layer ? null : groups[id] || null;
-  tip.hide(); status(''); setLimits(map, layer?.limits);
+  tip.hide(); mark(null); hideCaption(); status(''); setLimits(map, layer?.limits);
   if (closeUp && !layer?.camera && !keepView && !place) flyTo({ center: [-73.977, 40.706], zoom: homeZoom, pitch: 0, bearing: 0 });
   if (!layer) { if (shown === null && !page) { /* already on screen: leave the visitor's place in it alone */ } else if (page) renderPage(page, mine); else renderIndex(); drawOutline(); renderPlace(); saveHash(); return; }
   const state = Object.fromEntries((layer.controls || []).map(c => [c.id, c.id in given ? parse(c, given[c.id]) : c.default]));
@@ -92,6 +102,7 @@ function parse(c, v) {
 /** Change layer state. Layers and controls both come through here. */
 function set(patch, { light = false } = {}) {
   if (!ctx) return;
+  if (!light && Object.keys(patch).length) hideCaption();        // its words were about the settings it came with
   Object.assign(ctx.state, patch);
   ctx.def.update?.(ctx, loaded, ctx.state, patch);
   syncControls(patch);
@@ -151,8 +162,8 @@ function renderPanel(layer, d) {
   if (!d) { $('timebar').hidden = true; $('body').replaceChildren(h('p', { class: 'finding dim' }, 'Loading…')); return; }
   $('body').replaceChildren(
     h('div', { id: 'guess' }), h('div', { id: 'answer' }), h('div', { id: 'controls' }), h('div', { id: 'dynamic' }),
-    layer.views ? h('div', {}, h('h2', {}, 'Places to look'), h('div', { class: 'views' }, layer.views.map(v =>
-      h('button', { c: topic.color, onclick: () => { if (v.state) { set(v.state); renderControls(layer); } flyTo(v.camera); } }, h('b', {}, v.label), v.text)))) : '',
+    layer.views ? h('div', {}, h('h2', {}, 'Places to look'), h('div', { class: 'views' }, layer.views.map((v, i) =>
+      h('button', { c: topic.color, onclick: () => showView(layer, i) }, h('b', {}, v.label), v.text)))) : '',
     h('div', { class: 'actions' },
       layer.table && h('button', { class: 'btn', onclick: () => openTable(layer) }, 'See the numbers'),
       h('button', { class: 'btn', onclick: copyLink }, 'Copy link to this view')),
@@ -163,6 +174,21 @@ function renderPanel(layer, d) {
   $('find').placeholder = layer.findLabel || FIND;
   renderGuess(layer, d); renderControls(layer); renderDynamic(layer, d);
 }
+
+// ---------- places to look: the words stay beside the map, and one leads to the next ----------
+function showView(layer, i) {
+  const v = layer.views[i], n = layer.views.length, box = $('caption'), from = box.contains(document.activeElement) && document.activeElement.dataset.way;
+  if (v.state) { set(v.state); renderControls(layer); }
+  flyTo(v.camera);
+  const step = (way, label, sign) => h('button', { class: 'btn', 'data-way': way, 'aria-label': `${label}: ${layer.views[(i + n + (way === 'next' ? 1 : -1)) % n].label}`, onclick: () => showView(layer, (i + n + (way === 'next' ? 1 : -1)) % n) }, sign);
+  box.style.setProperty('--c', document.documentElement.style.getPropertyValue('--topic'));
+  box.replaceChildren(h('button', { class: 'x', 'aria-label': 'Close this note', onclick: hideCaption }, '×'), h('b', {}, v.label), h('p', {}, v.text),
+    ...(n > 1 ? [h('div', { class: 'row' }, step('back', 'Previous place', '←'), h('span', { class: 'dim' }, `${i + 1} of ${n}`), step('next', 'Next place', 'Next →'))] : []));
+  box.hidden = false;
+  if (from) box.querySelector(`[data-way=${from}]`)?.focus();
+  document.querySelectorAll('.views button').forEach((b, k) => { k === i ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'); });
+}
+function hideCaption() { if ($('caption').hidden) return; $('caption').hidden = true; document.querySelectorAll('.views button').forEach(b => b.removeAttribute('aria-current')); }
 
 function renderGuess(layer, d) {
   const g = layer.guess?.(d, summary), box = $('guess');
@@ -224,10 +250,10 @@ function renderDynamic(layer, d) {
   // Charts and counts would give the quiz away, so they wait for a guess or a skip.
   const pending = !!layer.guess && !guesses[layer.id];
   box.classList.toggle('pending', pending);
-  const all = [...box.querySelectorAll('button')], focus = all.indexOf(document.activeElement);
-  const chart = layer.chart?.(ctx, d, ctx.state, place);
-  box.replaceChildren(...[layer.legend?.(ctx, d, ctx.state), pending ? chart && h('p', { class: 'dim' }, 'A chart appears here after you guess or skip the question.') : chart].flat().filter(Boolean));
-  if (focus >= 0) box.querySelectorAll('button')[focus]?.focus({ preventScroll: true });
+  const spots = () => [...box.querySelectorAll('button, [role=button]')], all = spots(), focus = all.indexOf(document.activeElement);
+  const chart = [layer.chart?.(ctx, d, ctx.state, place)].flat().filter(Boolean).map(c => c.classList?.contains('chart') ? wire(c, { find: findTarget, go: goTo, point: f => mark(f && { ...f, geometry: f.geometry }) }) : c);
+  box.replaceChildren(...[layer.legend?.(ctx, d, ctx.state), pending ? chart.length > 0 && h('p', { class: 'dim' }, 'A chart appears here after you guess or skip the question.') : chart].flat().filter(Boolean));
+  if (focus >= 0) spots()[focus]?.focus({ preventScroll: true });
 }
 
 // ---------- time control ----------
@@ -249,7 +275,7 @@ function renderTime() {
   const b = bar.querySelector('button');
   b.replaceChildren(icon(playing ? ICON.pause : ICON.play)); b.setAttribute('aria-label', playing ? 'Pause' : `Play ${c.label.toLowerCase()}`);
 }
-function step(c, v) { set({ [c.id]: v }, { light: true }); renderTime(); }
+function step(c, v) { hideCaption(); set({ [c.id]: v }, { light: true }); renderTime(); }
 function play(c) {
   if (!c.loop && ctx.state[c.id] >= c.max) step(c, c.min);
   playing = setInterval(() => {
@@ -267,7 +293,8 @@ function setPlace(ll, label, fly) {
   if (comparing && nta?.properties.ok) { compare = nta; comparing = false; return afterPlace(); }
   place = { ll, label, nta }; comparing = false;
   marker?.remove(); marker = pin(map, ll);
-  if (fly) flyTo({ center: ll, zoom: Math.max(map.getZoom(), current?.placeZoom || 13.5) });
+  if (Array.isArray(fly)) flyToAll(fly);
+  else if (fly) flyTo({ center: ll, zoom: Math.max(map.getZoom(), current?.placeZoom || 13.5) });
   afterPlace(!!fly);
   // Keep the chosen spot clear of the profile card.
   if (!fly && !phone.matches) { const x = map.project(ll).x, edge = $('stage').clientWidth - 430; if (x > edge) map.panBy([x - edge, 0]); }
@@ -277,7 +304,9 @@ function afterPlace(flying = false) { renderPlace(); drawOutline(); if (ctx) { c
 function renderPlace() {
   if (!place) { if ($('answer')) $('answer').replaceChildren(); return; }
   const answer = ctx?.def.answer?.(ctx, loaded, place, ctx.state);
-  renderProfile($('profile'), { nta: place.nta, compare, all: ntas.features.filter(f => f.properties.ok), city: summary.city, theme: theme(), answer, comparing,
+  // The open map's own answer for the other neighborhood too, where it can be worked out from a spot alone.
+  const other = compare && ctx?.def.answer && (!ctx.def.onPlace || ctx.def.compares) ? ctx.def.answer(ctx, loaded, { ll: [compare.properties.x, compare.properties.y], label: compare.properties.name, nta: compare }, ctx.state) : null;
+  renderProfile($('profile'), { nta: place.nta, compare, all: ntas.features.filter(f => f.properties.ok), city: summary.city, theme: theme(), answer, other, comparing,
     onclose: clearPlace, oncompare: () => { if (compare) compare = null; else comparing = !comparing; afterPlace(); } });
 }
 function drawOutline() {
@@ -294,11 +323,38 @@ function drawOutline() {
     map.addLayer({ id: 'home-fill', type: 'fill', source: 'home', paint: { 'fill-color': theme() === 'dark' ? '#4a9cf0' : '#257de0', 'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], .3, 0.04] } }, id);
     map.addLayer({ id: 'home-line', type: 'line', source: 'home', paint: { 'line-color': theme() === 'dark' ? '#6d747c' : '#8f959c', 'line-width': .8 } }, id);
   }
+  // What the pointer is on. Lines get an edge on both sides, so their own color still shows.
+  if (!map.getSource('hover')) {
+    map.addSource('hover', { type: 'geojson', data: NOTHING });
+    map.addLayer({ id: 'hover-line', type: 'line', source: 'hover', filter: ['!=', ['geometry-type'], 'Point'], layout: { 'line-join': 'round' }, paint: { 'line-color': col, 'line-width': 2, 'line-gap-width': ['get', 'gap'] } });
+    map.addLayer({ id: 'hover-ring', type: 'circle', source: 'hover', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': ['get', 'r'], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': col, 'circle-stroke-width': 2 } });
+  } else for (const l of ['hover-line', 'hover-ring']) map.moveLayer(l);
   for (const l of ['home-fill', 'home-line']) map.setLayoutProperty(l, 'visibility', current ? 'none' : 'visible');
 }
 
 // ---------- pointer on the map ----------
-let hovered = null;
+let hovered = null, marked = null, shapes = new Map();
+const NOTHING = { type: 'FeatureCollection', features: [] }, TOO_BIG = 4000;       // points in a shape: more than this is slow to redraw as the pointer moves
+/** Outline one shape or ring one dot on the map; null clears it. */
+function mark(f) {
+  const key = f && `${f.source} ${f.layer?.id} ${f.id ?? JSON.stringify(f.properties)}`; if (key === marked) return;
+  const src = !restyling && map?.getSource('hover'); marked = src ? key : null; if (!src) return;
+  const g = f && whole(f), p = f?.layer?.paint || {}, num = v => typeof v === 'number' ? v : 0;
+  src.setData(g ? { type: 'Feature', properties: { gap: /Line/.test(g.type) ? num(p['line-width']) : 0, r: Math.max(5, num(p['circle-radius']) + num(p['circle-stroke-width'])) + 1.5 }, geometry: g } : NOTHING);
+}
+/** The map draws shapes in tiles, so what is under the pointer may be only a piece. Find the whole shape, or null if it is too big to outline. */
+function whole(f) {
+  const size = c => typeof c[0] === 'number' ? 1 : c.reduce((n, x) => n + size(x), 0), fits = g => g && size(g.coordinates) <= TOO_BIG ? g : null;
+  if (/Point/.test(f.geometry.type)) return f.geometry.type === 'Point' && f.layer?.type === 'circle' ? f.geometry : null;
+  if (!f.source) return fits(f.geometry);
+  if (/extrusion/.test(f.layer.type)) return null;
+  const src = map.getSource(f.source); if (src.type !== 'geojson') return fits(f.geometry);
+  const d = src.serialize().data; if (d.type === 'Feature') return fits(d.geometry); if (!d.features) return null;
+  const name = x => x.id ?? JSON.stringify(x.properties);
+  if (shapes.get(f.source)?.d !== d) shapes.set(f.source, { d, by: new Map(d.features.map(x => [name(x), x])) });
+  return fits(shapes.get(f.source).by.get(name(f))?.geometry);
+}
+const leave = () => { tip.hide(); mark(null); };
 function bindPointer() {
   map.on('mousemove', e => {
     if (!current) {
@@ -309,15 +365,16 @@ function bindPointer() {
       map.getCanvas().style.cursor = f ? 'pointer' : '';
       return f ? tip.show(e.originalEvent, { title: f.properties.name, sub: f.properties.ok ? `${fmt.int(f.properties.pop)} residents` : f.properties.boro }) : tip.hide();
     }
-    const s = ctx?.hoverSpec; if (!s) return tip.hide();
+    const s = ctx?.hoverSpec; if (!s) return leave();
     const f = ctx.pick(e.point, s.layers, s.slop), t = f && s.describe(f, e.lngLat);
     map.getCanvas().style.cursor = t ? 'pointer' : '';
-    t ? tip.show(e.originalEvent, t) : tip.hide();
+    if (!t) return leave();
+    tip.show(e.originalEvent, t); mark(f);
   });
-  map.getCanvas().addEventListener('pointerleave', tip.hide);
+  map.getCanvas().addEventListener('pointerleave', leave);
   map.on('click', e => {
     const ll = [e.lngLat.lng, e.lngLat.lat];
-    tip.hide();
+    leave();
     if (ctx?.def.onClick?.(ctx, loaded, e)) return;
     setPlace(ll, null, false);
   });
@@ -359,17 +416,21 @@ function bindSearch() {
 
 // ---------- table view ----------
 function openTable(layer) {
-  const { title, columns, rows } = layer.table(ctx, loaded, ctx.state), dlg = $('table-dialog'); let key = columns[1].key, dir = -1; const MOST = 3000;       // more rows than this would freeze the page
+  const { title, columns, rows } = layer.table(ctx, loaded, ctx.state), dlg = $('table-dialog'); let key = columns[1].key, dir = -1, asked = ''; const MOST = 3000;       // more rows than this would freeze the page
   const draw = () => {
-    const sorted = [...rows].sort((a, b) => (a[key] > b[key] ? 1 : a[key] < b[key] ? -1 : 0) * dir);
+    const plain = v => String(v ?? '').toLowerCase(), hits = asked ? rows.filter(r => columns.some(c => plain(c.fmt ? c.fmt(r[c.key]) : r[c.key]).includes(asked))) : rows, sorted = [...hits].sort((a, b) => (a[key] > b[key] ? 1 : a[key] < b[key] ? -1 : 0) * dir);
     body.replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, columns.map(c => h('th', { class: c.fmt && 'num', 'aria-sort': c.key === key ? (dir > 0 ? 'ascending' : 'descending') : 'none' },
       h('button', { onclick: () => { dir = c.key === key ? -dir : c.fmt ? -1 : 1; key = c.key; draw(); } }, c.label, c.key === key ? (dir > 0 ? ' ↑' : ' ↓') : ''))))),
-      h('tbody', {}, sorted.slice(0, MOST).map(r => h('tr', {}, columns.map(c => h('td', { class: c.fmt && 'num' }, r[c.key] == null ? 'n/a' : c.fmt ? c.fmt(r[c.key]) : r[c.key])))))),
+      h('tbody', {}, sorted.slice(0, MOST).map(r => h('tr', {}, columns.map((c, i) => h('td', { class: c.fmt && 'num' }, first(r, i, r[c.key] == null ? 'n/a' : c.fmt ? c.fmt(r[c.key]) : r[c.key]))))))),
+      !sorted.length && h('p', { class: 'dim' }, 'No rows match.'),
       sorted.length > MOST && h('p', { class: 'dim' }, `These are the first ${fmt.int(MOST)} of ${fmt.int(sorted.length)} rows. Download the CSV for all of them.`));
   };
   const body = h('div', { class: 'wrap' });
+  /** The name at the start of a row leads to the place it is about. */
+  const first = (r, i, text) => { const t = i === 0 && findTarget(r, r[columns[0].key]); return t ? h('button', { class: 'link', title: verb(t).replace('Press', 'Click'), onclick: () => { dlg.close(); goTo(t); } }, text) : text; };
+  const search = rows.length > 12 && h('input', { type: 'search', placeholder: 'Search the table', 'aria-label': 'Search the table', oninput: e => { asked = e.target.value.trim().toLowerCase(); draw(); } });
   const save = () => { const a = h('a', { href: URL.createObjectURL(new Blob([toCSV(columns, rows)], { type: 'text/csv' })), download: `${layer.id}.csv` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
-  dlg.replaceChildren(h('header', {}, h('h2', { id: 'table-title' }, title), h('button', { class: 'btn', onclick: save }, 'Download CSV'), h('button', { class: 'btn', onclick: () => dlg.close() }, 'Close')), body);
+  dlg.replaceChildren(h('header', {}, h('h2', { id: 'table-title' }, title), search, h('button', { class: 'btn', onclick: save }, 'Download CSV'), h('button', { class: 'btn', autofocus: '', onclick: () => dlg.close() }, 'Close')), body);
   draw(); dlg.showModal();
 }
 async function copyLink(e) {

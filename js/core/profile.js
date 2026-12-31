@@ -6,7 +6,7 @@ import { categories, other } from './colors.js';
 
 const groups = ['Hispanic', 'White', 'Black', 'Asian', 'Other'];
 
-export function renderProfile(el, { nta, all, compare, city, theme, answer, comparing, onclose, oncompare }) {
+export function renderProfile(el, { nta, all, compare, city, theme, answer, other: there, comparing, onclose, oncompare }) {
   const p = nta?.properties, c = compare?.properties;
   const moe = (x, id) => x[id + '_moe'] ? h('small', {}, ` ±${id === 'income' ? fmt.usdShort(x[id + '_moe']) : fmt.int(x[id + '_moe'])}`) : null;
   const cols = [...categories[theme], other[theme]];
@@ -16,6 +16,7 @@ export function renderProfile(el, { nta, all, compare, city, theme, answer, comp
       h('button', { class: 'x', 'aria-label': 'Close profile', onclick: onclose }, '×')),
     answer && h('div', { class: 'answer' }, h('b', {}, answer.headline), h('span', {}, answer.text),
       answer.list && h('ul', {}, answer.list.map(([label, value, href]) => h('li', {}, h('span', {}, label), href ? h('a', { href, target: '_blank', rel: 'noopener' }, value) : h('span', {}, value))))),
+    there && h('div', { class: 'answer there' }, h('small', {}, `At the center of ${c.name}`), h('b', {}, there.headline), h('span', {}, there.text)),
     p && !p.ok && h('p', { class: 'dim' }, 'Too few people live here for reliable survey estimates, so there is no profile.'),
     ...(p?.ok ? [
       ...metrics.filter(m => m.strip && p[m.id] != null).map(m => h('div', { class: 'strip' },

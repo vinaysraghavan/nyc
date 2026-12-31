@@ -5,7 +5,7 @@ import { bars } from '../core/charts.js';
 
 const COLOR = { electric: 1, gas: 3, steam: 2, water: 0 };
 const color = (t, k) => categories[t][COLOR[k]];
-const FUEL = { gas: 'Burns natural gas', oil: 'Burns oil', solar: 'Solar panels', batteries: 'Batteries, which store power made elsewhere' };
+const FUEL = { gas: 'Runs on natural gas', oil: 'Burns oil', solar: 'Solar panels', batteries: 'Batteries, which store power made elsewhere' };
 const WATER = {
   hillview: 'All the water from the Catskill and Delaware systems pauses here, just over the city line in Yonkers, before it drops into the city’s tunnels.',
   jerome: 'Holds water from the Croton system, the oldest of the three.',
@@ -64,7 +64,7 @@ export default {
     ctx.hover(['ut-steam', 'ut-water', 'ut-newtown', 'ut-plants', 'ut-subs', 'ut-users', 'ut-over', 'ut-under', 'ut-pipes', 'ut-tunnels', 'ut-reservoirs', 'ut-area-gas', 'ut-area-electric'], f => {
       const p = f.properties, id = f.layer.id;
       if (id === 'ut-plants') { const x = d.plants[p.i]; return { big: `${fmt.int(x.mw)} megawatts`, title: x.name, sub: `${FUEL[x.fuel] || x.fuel}. The most it can make at once.` }; }
-      if (id === 'ut-steam') { const x = d.steam[p.i]; return { title: `${x.name} steam plant`, sub: [x.power ? 'Makes steam and electricity together' : 'Makes steam', x.contract && 'Sells its steam to Con Edison'].filter(Boolean).join('. ') + '.' }; }
+      if (id === 'ut-steam') { const x = d.steam[p.i]; return { title: `${x.name} steam plant`, sub: [x.power ? 'Makes steam, and some electricity' : 'Makes steam', x.contract && 'Sells its steam to Con Edison'].filter(Boolean).join('. ') + '.' }; }
       if (id === 'ut-water') { const x = d.water[p.i]; return { title: x.name, sub: WATER[x.what] }; }
       if (id === 'ut-newtown') return { title: 'Newtown Creek sewage treatment plant', sub: NEWTOWN };
       if (id === 'ut-subs') { const x = d.subs[p.i]; return { title: x.name || 'Substation', sub: `Joins high-voltage lines, here up to ${fmt.int(x.kv)},000 volts, to each other and to the local network.` }; }
@@ -107,12 +107,12 @@ export default {
   chart(ctx, d, s) {
     const t = ctx.theme;
     if (s.show === 'gas') return null;
-    if (s.show === 'steam') return bars('Largest buildings and complexes using steam, millions of square feet', d.users.slice(0, 8).map(u => ({ label: u.name.replace(/ \(.*$/, ''), value: u.sqft / 1e6, color: color(t, 'steam') })), fmt.one);
-    if (s.show === 'water') return bars('Largest reservoirs, billions of gallons', d.reservoirs.features.map(f => f.properties).filter(r => r.bg).sort((a, b) => b.bg - a.bg).slice(0, 8).map(r => ({ label: r.name.replace(' Reservoir', ''), value: r.bg, color: color(t, 'water') })), fmt.int);
-    return bars('Largest power plants, megawatts', d.plants.slice(0, 10).map(p => ({ label: p.name.replace(/ (Generating Station|Gas Turbines Generating|Cogeneration)$/, ''), value: p.mw, color: color(t, 'electric') })), fmt.int);
+    if (s.show === 'steam') return bars('Largest buildings and complexes using steam, millions of square feet', d.users.slice(0, 8).map(u => ({ ll: u.ll, label: u.name.replace(/ \(.*$/, ''), value: u.sqft / 1e6, color: color(t, 'steam') })), fmt.one);
+    if (s.show === 'water') return bars('Largest reservoirs, billions of gallons', d.reservoirs.features.map(f => ({ ...f.properties, view: { center: firstPoint(f.geometry), zoom: 10.5 } })).filter(r => r.bg).sort((a, b) => b.bg - a.bg).slice(0, 8).map(r => ({ view: r.view, label: r.name.replace(' Reservoir', ''), value: r.bg, color: color(t, 'water') })), fmt.int);
+    return bars('Largest power plants, megawatts', d.plants.slice(0, 10).map(p => ({ ll: p.ll, label: p.name.replace(/ (Generating Station|Gas Turbines Generating|Cogeneration)$/, ''), value: p.mw, color: color(t, 'electric') })), fmt.int);
   },
   table: (ctx, d) => ({ title: 'Power plants in the city', columns: [{ key: 'name', label: 'Plant' }, { key: 'fuel', label: 'Main fuel' }, { key: 'mw', label: 'Megawatts', fmt: fmt.one }],
-    rows: d.plants.map(p => ({ name: p.name, fuel: p.fuel === 'gas' ? 'Natural gas' : p.fuel[0].toUpperCase() + p.fuel.slice(1), mw: p.mw })) }),
+    rows: d.plants.map(p => ({ ll: p.ll, name: p.name, fuel: p.fuel === 'gas' ? 'Natural gas' : p.fuel[0].toUpperCase() + p.fuel.slice(1), mw: p.mw })) }),
   views: [
     { label: 'Queens waterfront', text: 'Ravenswood and the plants at Astoria make up more than half of the city’s generating capacity. The new line from Quebec comes ashore at Astoria too.', camera: { center: [-73.925, 40.773], zoom: 12.2 }, state: { show: 'electric' } },
     { label: 'Steam in Manhattan', text: 'Six plants feed pipes under the streets below 96th Street. The Empire State Building, Rockefeller Center, and Stuyvesant Town all report using the steam.', camera: { center: [-73.98, 40.745], zoom: 12 }, state: { show: 'steam' } },
@@ -142,3 +142,4 @@ export default {
     { name: 'Champlain Hudson Power Express', url: 'https://chpexpress.com/news/', when: '2026' },
   ],
 };
+const firstPoint = g => { let c = g.coordinates; while (typeof c[0] !== 'number') c = c[0]; return c; };
