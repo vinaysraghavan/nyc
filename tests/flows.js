@@ -137,6 +137,16 @@ export async function run() {
     a.clearPlace(); a.set({ what: 'refuse' }); a.set({ leg: 'last' }); await wait(1600); await a.activate('dogs'); check('the next map opens on the city, not half the country', a.map.getZoom() > 8.5, a.map.getZoom());
     a.setPlace([-73.825, 40.76], null, true); check('dog map names the top dogs and what stands out', await until(() => /top dogs in 1135\d/.test(box()) && /stand out here/.test(box()) && /Closest dog run/.test(box())), box());
     a.set({ breed: 'Shiba inu' }); check('one breed against the city', /Shiba inu, compared with the city/.test($('#dynamic').textContent)); a.set({ show: 'name', name: 'Luna' }); check('dogs with one name', await until(() => a.map.queryRenderedFeatures({ layers: ['dog-names'] }).length > 0) && /Dogs named Luna/.test($('#dynamic').textContent));
+    a.clearPlace(); await a.activate('honors'); a.setPlace([-73.99212, 40.72524], 'Joey Ramone Place', true); check('street name map tells one story', await until(() => /Joey Ramone Place/.test(box()) && /Named in/.test(box())), box());
+    a.set({ story: 'Sports' }); check('stories can be filtered', await until(() => a.map.queryRenderedFeatures({ layers: ['honors'] }).every(f => f.properties.k5 === 1)));
+    a.clearPlace(); await a.activate('landmarks'); a.setPlace([-73.9955, 40.6963], null, true); check('landmark map says yes in Brooklyn Heights', await until(() => /this building is protected/.test(box()) && /Brooklyn Heights Historic District/.test(box())), box());
+    a.setPlace([-73.9442, 40.6010], null, true); check('landmark map says no elsewhere', await until(() => /not a landmark/.test(box())), box());
+    a.clearPlace(); await a.activate('tickets'); a.setPlace([-73.9802, 40.7573], null, true); check('ticket map reads one block', await until(() => /tickets on this block in a year/.test(box()) && /West 47 Street/.test(box())), box());
+    a.set({ kind: 'clean' }); check('one kind of ticket shows its hours', await until(() => /When tickets for street cleaning/.test($('#dynamic').textContent) || /guess/.test($('#dynamic').textContent)));
+    a.clearPlace(); await a.activate('lead'); a.set({ show: 'tap' }); a.setPlace([-73.879, 40.717], null, true); check('tap water near an address', await until(() => /of tests near here found some lead/.test(box())), box());
+    a.set({ show: 'bad' }); check('back to pipes', await until(() => /Tap water tests nearby/.test(box())), box());
+    a.clearPlace(); await a.activate('inspections'); a.set({ outside: 'road' }); check('only restaurants with roadway tables', await until(() => { const f = a.map.queryRenderedFeatures({ layers: ['inspections'] }); return f.length > 0 && f.every(x => x.properties.o >= 2); }));
+    a.set({ outside: 'all' });
     a.clearPlace(); await a.activate('safety'); check('the 911 map starts with who comes', $('#c-when').closest('.control').hidden && !$('#c-area').closest('.control').hidden);
     a.set({ show: 'time', by: 'police' }); check('response times show that service’s own stations', a.ctx.state.only === 0 && !$('#c-when').closest('.control').hidden); a.set({ when: '1' });
     a.setPlace([-73.9857, 40.7484], null, true); check('response times answer for a place and time of day', await until(() => /Police typically arrive in/.test(box()) && /Between 6 a\.m\. and noon, it takes/.test(box())), box()); a.set({ show: 'who' });

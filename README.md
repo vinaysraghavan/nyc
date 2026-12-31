@@ -1,6 +1,6 @@
 # Legible City
 
-An interactive atlas of New York City: fifty-five maps built from
+An interactive atlas of New York City: fifty-eight maps built from
 public data, each with a question to guess at, a plain-language finding, and an honest
 list of what it can't tell you.
 
@@ -49,7 +49,7 @@ host, such as GitHub Pages.
 | What can be built on my block? | Category map, or size allowed |
 | Why is there scaffolding here? | Every permitted sidewalk shed, by reason or time up, with address lookup |
 | How much energy does that building use? | Energy per square foot and efficiency grades for large buildings, with address lookup |
-| Is there a lead pipe into my building? | Every building, by the pipe that serves it |
+| Is there lead in my pipes or water? | Every building, by the pipe that serves it, and what home tests found in tap water |
 | What do neighbors complain about? | Diverging choropleth |
 | Are there rats on my block? | Hexagons, then the latest inspection of each property |
 | Where can I find a restroom? | Dots, with a nearest-to-me lookup |
@@ -58,12 +58,15 @@ host, such as GitHub Pages.
 | Where do my power, gas, steam, and water come from? | Power plants, high-voltage lines, gas pipelines, steam plants and the buildings they heat, and the water tunnels back to the Catskills |
 | What art and movies were made here? | Film and TV scenes, the spots behind famous photos, paintings, and album covers, artists' homes and haunts, public art, and art in stations |
 | Where are the city’s most praised places to eat? | About 430 restaurants from the Michelin Guide, the New York Times top 100, North America’s 50 Best, the James Beard awards, and the Eater 38, one list at a time or together |
-| What grades did my local restaurants get? | All 31,000 restaurants from the Health Department’s inspections, colored by grade or kind of food, with a menu of about 90 cuisines |
+| What grades did my local restaurants get? | All 31,000 restaurants from the Health Department’s inspections, colored by grade or kind of food, with a menu of about 90 cuisines and a filter for outdoor tables |
 | Where can I see a show? | About 250 Broadway and other theaters, concert halls, music clubs, dance and comedy venues, arenas, and outdoor stages, with search by name |
 | Which museums are near me? | About 180 museums colored by what they collect, with the City’s Cultural Institutions Group drawn larger |
 | How close is my library? | Branches colored by library system, over homes more than half a mile from one, with bookstores to switch on |
 | How polluted is my neighborhood? | Air pollution in 300-metre squares with the trend since 2009, contaminated sites on the State’s cleanup list, water quality classes and sewer overflows, and federal Superfund sites |
 | Where does my trash go? | The first stop for each district’s trash, paper, metal and plastic, and food scraps, and the landfills and power plants at the end of the line |
+| Where do parking tickets get written? | A year of tickets block by block, by kind and hour |
+| Is my building a landmark? | Every protected building and historic district, by kind, year, and style |
+| Who is my street named for? | More than 4,000 honorary names, with the story behind each |
 | Who comes when I call 911? | Police station houses, firehouses, ambulance stations, and hospitals with and without an emergency room; precincts and fire company areas; how fast firefighters, ambulances, and police arrive, by precinct and time of day |
 | Who decides what happens here? | Five overlapping districts, with an address lookup |
 | How did my neighborhood vote? | Six elections and eleven ballot proposals (2025 and 2026), district by district, with change between races |

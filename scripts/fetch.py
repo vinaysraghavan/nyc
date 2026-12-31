@@ -16,6 +16,8 @@ HEAT_DAYS = {"LC08_L2SP_013032": "20220619 20220806 20230809 20240827 20250611 2
              "LC09_L2SP_013032": "20230801 20240702 20250603 20250822 20260708 20260809",
              "LC09_L2SP_014032": "20220704 20220720 20230723 20240810 20250728 20260613"}
 TRASH_FROM, TRASH_TO, TRASH_YEAR = "2025 / 12", "2026 / 11", 2025      # collection: twelve full months. Where it went: the latest full year
+TICKETS_YEAR, TICKETS_SET = 2026, "9mwx-gamw"            # parking tickets: the City's fiscal year, July 2025 to June 2026
+TAP_FROM = 2021                                      # tap water tests: the latest five years in the file
 DOGS_YEAR = 2025                                     # the file calls this 2026, after the year it was made
 JOBS_YEAR, RATS_FROM = 2024, "2023-12-01"            # commuting, and rat inspections: three twelve-month periods
 OD_DATASET, OD_MONTH, OD_DAY = "28vm-gjqr", 10, "Wednesday"
@@ -424,6 +426,66 @@ def dogs():
     get("dog_runs.geojson", NYC + "hxx3-bwgv.geojson", limit=1000)
 
 
+def honors():
+    """Streets, corners, and parks that the City Council named after someone or something, with why."""
+    # The open data files cut every biography at 254 characters, so this reads the layers behind the City's own public map.
+    base = "https://services6.arcgis.com/yG5s3afENB5iO9fj/arcgis/rest/services/survey123_{}_results/FeatureServer/0/query"
+    for name, layer, pages in (("corners", "84951e642e3a49998a9cfba407142ac5", 4), ("streets", "da9c3d28841f484e8cd88f960513d183", 3)):
+        for i in range(pages):
+            get(f"honors_{name}_{i}.geojson", base.format(layer), where="1=1", outFields="enactment_date,new_name,present_name,limits,biographical_information",
+                orderByFields="objectid", resultOffset=1000 * i, resultRecordCount=1000, outSR=4326, f="geojson")
+
+
+def landmarks():
+    """Protected buildings, the districts and sites they belong to, and landmark interiors."""
+    get("landmark_buildings.csv", NYC + "gpmc-yuvp.csv", limit=60000, order="bin", select="bin,bbl,des_addres,date_combo,arch_build,style_prim,build_type,build_nme,hist_dist,lm_orig,lm_new")
+    get("landmark_districts.geojson", NYC + "skyk-mpzq.geojson", limit=1000)
+    get("landmark_sites.geojson", NYC + "buis-pvji.geojson", limit=5000)
+    get("landmark_scenic.geojson", NYC + "qexa-qpj6.geojson", limit=100)
+    get("landmark_records.csv", NYC + "ncre-qhxs.csv", limit=100000, order="lp_number,bin_number", select="lp_number,lm_name,lm_type,most_curre,status,last_actio,desdate,bin_number,latitude,longitude", where="lm_type='Interior Landmark'")
+
+
+def tickets():
+    """Parking tickets by block and kind, and by block and hour. The City's street network turns its street codes into places."""
+    from concurrent.futures import ThreadPoolExecutor
+    # Cameras write V and M tickets. Most are for driving, and the rest do not say which block they came from.
+    placed = "issuing_agency not in('V','M') and street_code1!='0' and street_code2!='0' and street_code3!='0'"
+    block = "violation_county as b,street_code1 as s1,street_code2 as s2,street_code3 as s3"
+    get("tickets_kinds.csv", NYC + TICKETS_SET + ".csv", limit=5000000, select=block + ",violation_code as v,count(*) as n", where=placed, group="b,s1,s2,s3,v")
+    get("tickets_hours.csv", NYC + TICKETS_SET + ".csv", limit=5000000, select=block + ",substring(violation_time,1,2) as h,substring(violation_time,5,1) as p,count(*) as n", where=placed, group="b,s1,s2,s3,h,p")
+    get("tickets_times.csv", NYC + TICKETS_SET + ".csv", limit=500000, select="issuing_agency as a,violation_code as v,substring(violation_time,1,2) as h,substring(violation_time,5,1) as p,date_extract_dow(issue_date) as d,count(*) as n", group="a,v,h,p,d")
+    get("ticket_codes.csv", NYC + "ncbg-6agr.csv", limit=1000)
+    path = CACHE / "lion.json"
+    if path.exists() and "--refresh" not in sys.argv:
+        return print("  have lion.json")
+    url = DCP + "LION/FeatureServer/0/query"
+    n = requests.get(url, params={"where": "1=1", "returnCountOnly": "true", "f": "json"}, headers=HEADERS, timeout=60).json()["count"]
+
+    def page(at):
+        for wait in (3, 10, 30, 0):
+            r = requests.get(url, params={"where": "1=1", "outFields": "Street,StreetCode,SAFStreetCode,FeatureTyp,SegmentID,NodeIDFrom,NodeIDTo,LBoro,RBoro", "orderByFields": "OBJECTID", "resultOffset": at, "resultRecordCount": 2000, "outSR": 4326, "geometryPrecision": 6, "f": "json"}, headers=HEADERS, timeout=120)
+            if r.ok and "features" in r.json():
+                return [[*x["attributes"].values(), x.get("geometry", {}).get("paths", [])] for x in r.json()["features"]]
+            if not wait:
+                raise SystemExit(f"lion: HTTP {r.status_code} {r.text[:200]}")
+            time.sleep(wait)
+    with ThreadPoolExecutor(6) as pool:
+        out = [x for p in pool.map(page, range(0, n, 2000)) for x in p]
+    assert len(out) == n, (len(out), n)
+    path.write_text(json.dumps(out))
+    print(f"  got  lion.json  {path.stat().st_size / 1e6:.1f} MB")
+
+
+def tap():
+    """Lead in tap water: tests that residents asked for."""
+    get("tap.csv", NYC + "k5us-nav4.csv", limit=200000, order="kit_id", where=f"date_collected>='{TAP_FROM}-01-01'")
+
+
+def outdoor():
+    """Restaurants with a license for tables on the sidewalk or in the roadway."""
+    get("outdoor.csv", NYC + "fpeh-f7ci.csv", limit=20000, order=":id", select="business_legal_name,assumed_name_s,street,borough,postcode,license_type,license_status,license_issue_date,license_expiration_date,latitude,longitude,bin,bbl")
+
+
 def upkeep():
     """Hazardous housing violations that are still open, every building the housing department inspects, and the companies registered as owners."""
     for year in range(int(UPKEEP_FROM[:4]), int(UPKEEP_ON[:4]) + 1):
@@ -714,6 +776,11 @@ def main():
     upkeep()
     trash()
     dogs()
+    honors()
+    landmarks()
+    tickets()
+    tap()
+    outdoor()
     (CACHE / "periods.json").write_text(json.dumps(dict(
         year=[YEAR_START, YEAR_END], ride=[RIDE_START, RIDE_END], od=[OD_MONTH, OD_DAY, "2026"])))
 

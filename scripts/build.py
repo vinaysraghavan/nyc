@@ -39,6 +39,10 @@
     .venv/bin/python scripts/build.py upkeep     # only housing violations
     .venv/bin/python scripts/build.py trash      # only where trash goes
     .venv/bin/python scripts/build.py dogs       # only licensed dogs
+    .venv/bin/python scripts/build.py honors     # only streets named for people
+    .venv/bin/python scripts/build.py landmarks  # only landmarks and historic districts
+    .venv/bin/python scripts/build.py tickets    # only parking tickets
+    .venv/bin/python scripts/build.py tap        # only lead in tap water
 
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
@@ -50,10 +54,11 @@ from xml.etree import ElementTree
 
 import h3
 import numpy as np
+import pyproj
 import shapely
 from shapely.geometry import shape, mapping
 
-from fetch import DEM_STEP, DOGS_YEAR, ELECTIONS, ENERGY_YEAR, HEAT_DAYS, JOBS_YEAR, RATS_FROM, SHEDS_ON, TRASH_FROM, TRASH_TO, TRASH_YEAR, UPKEEP_FROM, UPKEEP_ON, YEAR_END
+from fetch import DEM_STEP, DOGS_YEAR, ELECTIONS, ENERGY_YEAR, HEAT_DAYS, JOBS_YEAR, RATS_FROM, SHEDS_ON, TICKETS_YEAR, TRASH_FROM, TRASH_TO, TRASH_YEAR, UPKEEP_FROM, UPKEEP_ON, YEAR_END
 from tiles import TileWriter, write_dots, write_points
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -1625,16 +1630,18 @@ def inspections():
         nth = lambda m: m[0] + ("th" if int(m[0]) % 100 in (11, 12, 13) else {1: "st", 2: "nd", 3: "rd"}.get(int(m[0]) % 10, "th"))
         street = re.sub(r"\b\d+(?= (Avenue|Street|Road|Drive|Place|Lane|Terrace|Court)\b)", nth, shop_name(" ".join(r["street"].split())))
         out.append({"n": shop_name(r["dba"]) or "Name not listed", "a": " ".join(f"{r['building'].strip(' 0') and r['building'].strip()} {street}".split()), "x": round(x, 5), "y": round(y, 5),
-                    "b": ["Manhattan", "Brooklyn", "Queens", "Bronx", "Staten Island"].index(boro), "c": at_c[names[r["cuisine_description"]]], "g": g, "s": score, "d": when, "e": extra})
+                    "b": ["Manhattan", "Brooklyn", "Queens", "Bronx", "Staten Island"].index(boro), "c": at_c[names[r["cuisine_description"]]], "g": g, "s": score, "d": when, "e": extra, "r": r})
     out.sort(key=lambda p: (p["n"].lower(), p["a"]))
     assert lost < .03 * len(seen), lost
+    tables, unplaced = outdoor([(i, p["r"]) for i, p in enumerate(out)])
     asof = max(r[0]["record_date"] for r in seen.values())[:10]
-    write("inspections.json", {"families": [n for n, _ in FAMILIES], "cuisines": cuisines, **{k: [p[k] for p in out] for k in "naxybcgsd"}, "e": {i: p["e"] for i, p in enumerate(out) if p["e"]}})
+    write("inspections.json", {"families": [n for n, _ in FAMILIES], "cuisines": cuisines, **{k: [p[k] for p in out] for k in "naxybcgsd"}, "e": {i: p["e"] for i, p in enumerate(out) if p["e"]}, "o": dict(sorted(tables.items()))})
     tally = Counter(p["g"] for p in out)
     lettered = sum(tally[k] for k in range(3))
     top = Counter(cuisines[p["c"]][0] for p in out if cuisines[p["c"]][0] != "Not listed").most_common(6)
     per = {b: [sum(p["b"] == i and p["g"] == k for p in out) for k in range(5)] for i, b in enumerate(["Manhattan", "Brooklyn", "Queens", "Bronx", "Staten Island"])}
-    return {"n": len(out), "lost": lost, "asof": asof, "grades": [tally[k] for k in range(5)], "a_pct": round(100 * tally[0] / lettered, 1), "unseen": sum(p["d"] == 0 for p in out), "top": top, "per_boro": per}
+    return {"n": len(out), "lost": lost, "asof": asof, "grades": [tally[k] for k in range(5)], "a_pct": round(100 * tally[0] / lettered, 1), "unseen": sum(p["d"] == 0 for p in out), "top": top, "per_boro": per,
+            "outdoor": len(tables), "sidewalk": sum(v & 1 for v in tables.values()), "roadway": sum(v >> 1 for v in tables.values()), "outdoor_boro": [sum(out[i]["b"] == b for i in tables) for b in range(5)], "outdoor_lost": len(unplaced)}
 
 
 # ---------- the water's edge ----------
@@ -4303,7 +4310,315 @@ def dogs():
     return {"year": DOGS_YEAR, "n": sum(n.values()), "known": known, "twice": twice, "lost": lost, "runs": len(runs), "rate": round(1000 * sum(n.values()) / people, 1), "kinds": len(allb)}
 
 
-EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth, flooding, jobs, rats, heat, sheds, energy, sun, upkeep, trash, dogs]
+# ---------- streets named for people ----------
+HONOR_TAGS = [      # words to look for in each biography, in the order the site lists them
+    ("September 11", r"9/11|September 11|Sept\. 11|World Trade Center|Ground Zero|Twin Towers"),
+    ("Police, fire, and rescue", r"(?i)\b(police officer|NYPD|police department|detective|firefighters?|fire ?fighters?|FDNY|fire department|paramedics?|EMTs?)\b"),
+    ("Military service", r"\b([Vv]eterans?|U\.?S\.? Army|Army|Navy|Marines?|Marine Corps|Air Force|Coast Guard|World War|WWII|WWI|WW II|Vietnam War|Korean War|[Aa]rmed [Ff]orces|killed in action)\b"),
+    ("Religious life", r"(?i)\b(pastor|reverend|rev\.|rabbi|church|parish|monsignor|priest|synagogue|bishop|deacon|imam|mosque|temple|congregation|nun)\b"),
+    ("Music, art, and writing", r"(?i)\b(musicians?|singers?|actors?|actress|artists?|poets?|authors?|jazz|composers?|rappers?|hip[- ]hop|punk|rock band|vocalists?|dancers?|playwrights?|painters?|novelists?|songwriters?|salsa|orchestra|filmmakers?)\b"),
+    ("Sports", r"(?i)\b(baseball|basketball|athletes?|athletics|boxers?|boxing|football|little league|soccer|softball|coach|coached|olympics?|tennis)\b"),
+    ("Teaching and schools", r"(?i)\b(teachers?|taught|principal|educators?|professors?|school board)\b"),
+    ("Business", r"(?i)\b(businessman|businesswoman|entrepreneurs?|restaurants?|small business|store owner|shop owner|founded .{0,40}(store|bakery|company))\b"),
+]
+
+
+def honors():
+    """Places the City Council named after someone or something: where, when, and why."""
+    out, seen = [], set()
+    tidy = lambda s: " ".join((s or "").replace("\u00a0", " ").replace('""', '"').split())
+    curly = lambda s: re.sub(r'"', "\u201d", re.sub(r'(^|[\s(])"', "\\1\u201c", s)).replace("'", "\u2019")
+    def mend(s):                                        # some entries were saved with the wrong alphabet: "\u201a\u00c4\u00f4" for an apostrophe
+        def fix(m):
+            try:
+                return m[0].encode("mac_roman").decode("utf-8")
+            except UnicodeError:
+                return m[0]
+        return re.sub(r"[^\x00-\x7f]{2,}", fix, s or "")
+    for name in ("corners", "streets"):
+        got = [f for i in range(4) if (CACHE / f"honors_{name}_{i}.geojson").exists() for f in load(f"honors_{name}_{i}.geojson")["features"]]
+        for f in got:
+            r = {k: mend(v) if isinstance(v, str) else v for k, v in f["properties"].items()}
+            g = shape(f["geometry"])
+            key = (tidy(r["new_name"]), tidy(r["limits"]))
+            if key in seen:
+                continue
+            seen.add(key)
+            why = tidy(r["biographical_information"])
+            if re.match(r"(?i)awaiting", why):
+                why = ""
+            she, he = len(re.findall(r"(?i)\b(she|her|hers)\b", why)), len(re.findall(r"(?i)\b(he|his|him)\b", why))
+            tags = sum(1 << i for i, (_, rx) in enumerate(HONOR_TAGS) if re.search(rx, why[:340]) or len(re.findall(rx, why)) > 1)     # in the opening, or more than once
+            if len(why) > 340:                              # keep whole sentences, and never cut after an initial or a title
+                cut = max((m.end() for m in re.finditer(r"(?<![A-Z])(?<!\b(?:Dr|Mr|St|Jr|Sr|Lt))(?<!\bMrs)(?<!\bRev)(?<!\bSgt)[.!?][\u201d\"]?(?= [A-Z0-9])", why[:340])), default=0)
+                why = why[:cut] if cut > 90 else why[:320].rsplit(" ", 1)[0] + "\u2026"
+            p = shapely.get_coordinates(shapely.line_interpolate_point(max(shapely.get_parts(g), key=shapely.length), .5, normalized=True) if g.geom_type != "Point" else g)[0]
+            row = {"n": curly(key[0]), "b": curly(why), "x": round(p[0], 5), "y": round(p[1], 5), "t": dt.datetime.fromtimestamp(r["enactment_date"] / 1000, dt.timezone.utc).year, "w": 0 if she > he else 1 if he > she else 2, "k": tags,
+                   "a": curly(tidy(r["present_name"])), "l": curly(key[1])}
+            if g.geom_type != "Point":
+                row["g"] = [np.round(shapely.get_coordinates(q), 5).tolist() for q in shapely.get_parts(shapely.simplify(g, 1.5 / KX))]
+            out.append(row)
+    out.sort(key=lambda r: r["n"].lower())
+    write("honors.json", {"tags": [t for t, _ in HONOR_TAGS], **{k: [r[k] for r in out] for k in "nbxytwkal"}, "g": {i: r["g"] for i, r in enumerate(out) if "g" in r}})
+    who = Counter(r["w"] for r in out)
+    dec = Counter(r["t"] // 10 * 10 for r in out)
+    return {"n": len(out), "she": who[0], "he": who[1], "neither": who[2], "she_pct": round(100 * who[0] / (who[0] + who[1]), 1), "since2000_pct": round(100 * sum(n for y, n in dec.items() if y >= 2000) / len(out)),
+            "no_bio": sum(not r["b"] for r in out), "decades": dict(sorted(dec.items())), "tags": {t: sum(r["k"] >> i & 1 for r in out) for i, (t, _) in enumerate(HONOR_TAGS)},
+            "she_by": {"before": [sum(r["w"] == k and r["t"] < 2000 for r in out) for k in (0, 1)], "since": [sum(r["w"] == k and r["t"] >= 2020 for r in out) for k in (0, 1)]}, "to": max(r["t"] for r in out)}
+
+
+# ---------- landmarks ----------
+STYLES = [("Renaissance and Beaux-Arts", "renaissance|beaux"), ("Italianate and Second Empire", "italianate|second empire"), ("Neo-Grec", "neo-grec"), ("Romanesque and Queen Anne", "romanesque|queen anne"),
+          ("Federal and Greek Revival", r"^federal|greek revival|^transitional.*greek"), ("Colonial Revival", "colonial|neo-georgian|neo-federal|georgian"), ("Tudor and Gothic", "tudor|gothic|medieval"), ("Art Deco and modern", "deco|modern|international|art nouveau")]
+
+
+LATE_DISTRICTS = {"Beverley Square West Historic District": 2025, "Ditmas Park West Historic District": 2025}      # designated in November 2025, and not yet in the file of outlines
+
+
+def landmarks():
+    """Every building the Landmarks Preservation Commission protects, and the historic districts, landmark sites, and parks they belong to."""
+    csv.field_size_limit(1 << 28)
+    key = lambda s: re.sub(r"[^a-z0-9]|(?<=extension)s|(?<=distric)t", "", s.lower().replace("beverley", "beverly"))
+    blank = lambda s: "" if s.strip() in ("0", "", "None", "Not determined", "Undetermined") else " ".join(s.split()).replace("'", "\u2019")
+    to = pyproj.Transformer.from_crs(2263, 4326, always_xy=True)
+    ll = lambda g: g if shapely.bounds(g)[0] < 0 else shapely.transform(g, lambda c: np.column_stack(to.transform(c[:, 0], c[:, 1])))
+    feats, D, year_of = [], [], {}
+    for f in load("landmark_districts.geojson")["features"]:
+        p = f["properties"]
+        n = re.sub(r"Distric\b", "District", p["area_name"]).replace("'", "\u2019")
+        year_of[key(p["area_name"])] = (n, int(p["desdate"][:4]))
+        feats.append((0, n, int(p["desdate"][:4]), p["lp_number"], ll(shape(f["geometry"]))))
+    for n, y in LATE_DISTRICTS.items():
+        if key(n) not in year_of:
+            year_of[key(n)] = (n, y); D.append(n)
+    seen = set()
+    for f in load("landmark_sites.geojson")["features"]:
+        p = f["properties"]
+        if p["lpc_sitest"] not in ("Designated", "Amended", "Moved"):
+            continue
+        feats.append((1, blank(p["lpc_name"]), int(p["desdate"][:4]), p["lpc_lpnumb"], ll(shape(f["geometry"])))); seen.add(p["lpc_lpnumb"])
+    for f in load("landmark_scenic.geojson")["features"]:
+        p = f["properties"]
+        feats.append((2, blank(p["scen_lm_na"]), int(p["desdate"][:4]), p["lp_number"], ll(shape(f["geometry"]))))
+    inside = {}
+    for r in rows("landmark_records.csv"):
+        if r["last_actio"].startswith("DESIGNATED") and num(r["latitude"]):
+            inside.setdefault(r["lp_number"], [blank(r["lm_name"]), round(num(r["longitude"]), 5), round(num(r["latitude"]), 5), int(r["desdate"][:4])])
+    site_year = {}
+    for k, n, y, lp, g in feats:
+        if k:
+            site_year.setdefault(key(n), y)
+
+    B, lost = {}, Counter()
+    for r in rows("landmark_buildings.csv"):
+        d = r["hist_dist"]; own = blank(r["lm_new"]) or blank(r["lm_orig"])
+        inn = year_of.get(key(d))
+        if not inn and d not in ("Individual Landmark", "Scenic Landmark"):
+            lost[d] += 1
+        style = blank(r["style_prim"]).lower()
+        s = next((i for i, (_, rx) in enumerate(STYLES) if re.search(rx, style)), len(STYLES))
+        kind = 2 if d == "Scenic Landmark" else 1 if own else 0
+        y = inn[1] if inn and kind == 0 else site_year.get(key(r["lm_orig"].replace("'", "\u2019"))) or site_year.get(key(own)) or (inn[1] if inn else 0)
+        b = {"k": kind, "s": s, "a": blank(r["des_addres"]).split(" (")[0][:70], "d": blank(r["date_combo"]), "r": re.sub(r" \(or\) ", " or ", blank(r["arch_build"]))[:80], "z": blank(r["style_prim"])[:60], "n": own or ("" if ":" in r["build_nme"] else blank(r["build_nme"]))[:80], "h": inn[0] if inn else "", "y": y}
+        if r["build_type"] != "Garage" or r["bin"] not in B:
+            B[r["bin"]] = b
+    tiles, lon, lat, st, bins, main, boro = TileWriter(OUT / "landmarks", "landmarks", TILE_ZOOM), [], [], [], set(), 0, Counter()
+    src = rows("buildings.csv")
+    while batch := [r for r in islice(src, 50_000)]:
+        for r in batch:
+            if r["feature_code"] == "2100":
+                main += 1; boro[r["bin"][:1]] += 1
+        batch = [r for r in batch if r["bin"] in B and r["feature_code"] == "2100"]
+        if not batch:
+            continue
+        g = shapely.from_wkt(np.array([r["the_geom"] for r in batch], dtype=object))
+        xy = shapely.get_coordinates(shapely.centroid(g))
+        lon += np.round(xy[:, 0], 5).tolist(); lat += np.round(xy[:, 1], 5).tolist(); st += [B[r["bin"]]["s"] for r in batch]; bins |= {r["bin"] for r in batch}
+        tiles.add(shapely.simplify(g, .4 / KX), [{k: v for k, v in B[r["bin"]].items() if v != "" and (v or k in "ks")} for r in batch])
+    have, size = tiles.finish()
+    print(f"landmarks/       {size / 1e6:6.2f} MB in {len(have)} tiles; districts not matched: {dict(lost)}")
+    G = shapely.make_valid(shapely.simplify(np.array([f[4] for f in feats]), 1.5 / KX))
+    order = sorted(range(len(feats)), key=lambda i: (feats[i][0] == 1, -shapely.area(G[i])))       # small ones last, on top
+    write("landmarks.json", {"styles": [n for n, _ in STYLES] + ["Other, or not recorded"], "zoom": TILE_ZOOM, "tiles": have, "all": json.loads((OUT / "age.json").read_text())["tiles"], "x": lon, "y": lat, "s": st, "inside": sorted(inside.values()),
+        "areas": {"type": "FeatureCollection", "features": [{"type": "Feature", "id": j, "properties": {"k": feats[i][0], "n": feats[i][1], "y": feats[i][2], "lp": feats[i][3][3:]}, "geometry": geo(G[i])} for j, i in enumerate(order)]}})
+    base = {re.sub(r" Extensions?.*$", "", f[1]) for f in feats if f[0] == 0} | set(D)
+    per = Counter(b[:1] for b in bins)
+    decades = Counter((k, y // 10 * 10) for k, _, y, _ in {(f[0], f[3], f[2], 0) for f in feats})
+    return {"buildings": len(bins), "all": main, "pct": round(100 * len(bins) / main, 1), "districts": len(base), "areas": sum(f[0] == 0 for f in feats), "sites": len(seen), "scenic": sum(f[0] == 2 for f in feats), "inside": len(inside), "no_outline": D,
+            "own": sum(B[b]["k"] == 1 for b in bins), "boro_pct": [round(100 * per[c] / boro[c], 1) for c in "12345"], "styles": [sum(s == i for s in st) for i in range(len(STYLES) + 1)],
+            "decades": {str(d): [decades[k, d] for k in (0, 1, 2)] for d in range(1960, 2030, 10)}}
+
+
+# ---------- parking tickets ----------
+TICKET_KINDS = [("clean", "Street cleaning", "21"), ("meter", "Meters and time limits", "32 34 37 38 39 42 44 69 28 65 86"), ("sign", "No parking, standing, or stopping", "10 11 13 14 16 17 20 22 23 24 25 26 27 30 31 54 58 63 64 68 81 89"),
+                ("hydrant", "Fire hydrants", "40"), ("double", "Double parking", "46 47 15"), ("bus", "Bus stops and lanes", "18 19 43 12"), ("walk", "Crosswalks, sidewalks, and bike lanes", "48 50 51 52 53 67 98"), ("paper", "Stickers and plates", "70 71 72 73 74 75 76 83 87")]
+TICKET_BORO = {"NY": 1, "MN": 1, "BX": 2, "Bronx": 2, "K": 3, "Kings": 3, "BK": 3, "Q": 4, "Qns": 4, "QN": 4, "R": 5, "Rich": 5, "ST": 5}
+
+
+def tickets():
+    """Parking tickets on each block. A ticket names its street and both cross streets by code, and the City's street network says where those meet."""
+    kind = {c: k for k, _, v in TICKET_KINDS for c in v.split()}
+    at, segs, line, called = defaultdict(set), defaultdict(dict), {}, {}
+    for street, code, also, _, sid, a, b, _, _, paths in load("lion.json"):
+        for c in (code, (also or "").strip()):
+            if c and len(c.strip()) == 6:
+                at[a].add(c); at[b].add(c)
+                if paths:
+                    segs[c][sid] = (a, b)
+        called.setdefault(code, street)
+        if paths:
+            line.setdefault(sid, shapely.multilinestrings([p for p in paths if len(p) > 1]))
+    where = lambda r: (b, b + r["s1"].zfill(5), *sorted((b + r["s2"].zfill(5), b + r["s3"].zfill(5)))) if (b := str(TICKET_BORO.get(r["b"], ""))) else None
+    K, H = defaultdict(Counter), defaultdict(Counter)
+    for r in rows("tickets_kinds.csv"):
+        if w := where(r):
+            K[w][kind.get(r["v"].lstrip("0"), "else")] += int(r["n"])
+    hour = lambda r: int(r["h"]) % 12 + (12 if r["p"] == "P" else 0) if r["h"].isdigit() and int(r["h"]) <= 12 and r["p"] in ("A", "P") else None
+    for r in rows("tickets_hours.csv"):
+        if (w := where(r)) and (h := hour(r)) is not None:
+            H[w][h] += int(r["n"])
+
+    def path(s1, s2, s3):
+        S = segs.get(s1, {})
+        nodes = {x for ab in S.values() for x in ab}
+        A, Z = ({x for x in nodes if c in at[x]} for c in (s2, s3))
+        if not A or not Z:
+            return None
+        next_to = defaultdict(list)
+        for sid, (p, q) in S.items():
+            next_to[p].append((q, sid)); next_to[q].append((p, sid))
+        for start, end in ((A - Z, Z), (A, Z - A)):
+            queue, been = [(x, ()) for x in sorted(start)], set(start)
+            for x, way in queue:                               # fewest pieces of street from one corner to the other
+                if way and x in end:
+                    return way
+                for y, sid in sorted(next_to[x]) if len(way) < 8 else ():
+                    if y not in been or y in end:
+                        been.add(y); queue.append((y, (*way, sid)))
+        return None
+
+    owner, blocks, found, total = {}, [], 0, 0
+    for w, c in sorted(K.items(), key=lambda t: (-sum(t[1].values()), t[0])):
+        n = sum(c.values()); total += n
+        way = path(*w[1:])
+        if not way or sum(shapely.length(line[s]) for s in way) * 95_000 > 900:
+            continue
+        found += n
+        free = [s for s in way if s not in owner]
+        if free:
+            i = len(blocks); blocks.append({"segs": free, "at": w, "c": Counter(), "h": Counter()})
+            for s in free:
+                owner[s] = i
+        share = Counter()                                     # blocks can overlap where a street ends partway along, so split those tickets by length
+        for s in way:
+            share[owner[s]] += shapely.length(line[s])
+        whole = sum(share.values())
+        for i, m in share.items():
+            for k, v in c.items():
+                blocks[i]["c"][k] += v * m / whole
+            for k, v in H[w].items():
+                blocks[i]["h"][k] += v * m / whole
+    say = lambda c: street_name(called.get(c, "").strip())
+    geoms, props, cells = [], [], defaultdict(Counter)
+    for b in blocks:
+        c = {k: round(v) for k, v in b["c"].items() if round(v)}
+        if not c:
+            continue
+        g = shapely.line_merge(shapely.unary_union([line[s] for s in b["segs"]]))
+        n, busy = sum(c.values()), b["h"].most_common(1)
+        p = {"n": n, "s": say(b["at"][1])} | c
+        x, y = say(b["at"][2]), say(b["at"][3])
+        if x and y and x != y:
+            p |= {"a": x, "b": y}
+        if busy and n >= 30:
+            p |= {"h": busy[0][0], "hp": round(100 * busy[0][1] / sum(b["h"].values()))}
+        geoms.append(g); props.append(p)
+        lo, la = shapely.get_coordinates(shapely.line_interpolate_point(max(shapely.get_parts(g), key=shapely.length), .5, normalized=True))[0].tolist()
+        cells[h3.latlng_to_cell(la, lo, 9)].update(c | {"n": n, "blocks": 1})
+    out = TileWriter(OUT / "tickets", "tickets", TILE_ZOOM)
+    out.add_lines([shapely.multilinestrings(list(shapely.get_parts(g))) for g in geoms], props)
+    have, size = out.finish()
+    print(f"tickets/         {size / 1e6:6.2f} MB in {len(have)} tiles, {len(geoms)} blocks, {found / total:.1%} placed")
+    hexes = []
+    for h, c in sorted(cells.items()):
+        ring = [[round(b, 5), round(a, 5)] for a, b in h3.cell_to_boundary(h)]
+        hexes.append({"type": "Feature", "id": len(hexes), "geometry": {"type": "Polygon", "coordinates": [ring + ring[:1]]}, "properties": dict(c)})
+    codes = Counter()
+    by, cam, hours, days = Counter(), Counter(), defaultdict(lambda: [0] * 24), defaultdict(lambda: [0] * 7)
+    for r in rows("tickets_times.csv"):
+        k, n = kind.get(r["v"].lstrip("0"), "else"), int(r["n"])
+        if r["a"] == "V" or r["v"].lstrip("0") in ("36", "7", "5", "90", "57", "95"):      # speed, red light, and other driving tickets
+            cam["driving"] += n; continue
+        if r["a"] == "M":
+            cam["bus"] += n; continue
+        by[k] += n; codes[r["v"].lstrip("0")] += n
+        if (h := hour(r)) is not None:
+            hours[k][h] += n
+        if r["d"]:
+            days[k][int(r["d"])] += n
+    ids = [k for k, _, _ in TICKET_KINDS] + ["else"]
+    pct = lambda k: [round(float(q)) for q in np.percentile([p["n"] if k == "n" else p[k] for p in props if k in p], [40, 65, 82, 94])]
+    hpct = lambda k: [round(float(q)) for q in np.percentile([f["properties"][k] for f in hexes if f["properties"].get(k)], [30, 55, 75, 90])]
+    write("tickets.json", {"kinds": {k: n for k, n, _ in TICKET_KINDS} | {"else": "Everything else"}, "zoom": TILE_ZOOM, "tiles": have, "hours": {k: hours[k] for k in ids}, "days": {k: days[k] for k in ids},
+                           "block_q": {k: pct(k) for k in ("n", *ids)}, "hex_q": {k: hpct(k) for k in ("n", *ids)}, "hex": {"type": "FeatureCollection", "features": hexes}})
+    top = sorted(zip(props, geoms), key=lambda t: -t[0]["n"])[:12]
+    n = sum(by.values())
+    per_block = sorted((p["n"] for p in props), reverse=True)
+    nta = json.loads((OUT / "nta.json").read_text())["features"]
+    tree, busiest = shapely.STRtree([shape(f["geometry"]) for f in nta]), sorted(zip(props, geoms), key=lambda t: -t[0]["n"])[:len(props) // 100]
+    boros = Counter(nta[i[0]]["properties"]["boro"] for _, g in busiest if len(i := tree.query(shapely.centroid(g), predicate="within")))
+    return {"n": n, "year": TICKETS_YEAR, "top1_manhattan_pct": round(100 * boros["Manhattan"] / len(busiest)), "kinds": {k: by[k] for k in ids}, "codes": codes.most_common(8), "placed": round(found), "placed_pct": round(100 * found / n), "blocks": len(props), "bus_cameras": cam["bus"], "driving_cameras": cam["driving"], "a_day": round(n / 365),
+            "top1_pct": round(100 * sum(per_block[:len(per_block) // 100]) / sum(per_block), 1), "median": int(np.median(per_block)),
+            "top": [[p["s"], p.get("a", ""), p.get("b", ""), p["n"], max((k for k in ids if k in p), key=lambda k: p[k]), *np.round(shapely.get_coordinates(shapely.centroid(g))[0], 4).tolist()] for p, g in top]}
+
+
+# ---------- lead in tap water ----------
+
+def tap():
+    """Lead in tap water by ZIP code, from tests residents asked for. Each home counts once per test, by the higher of its first two samples."""
+    F = load("zips.geojson")["features"]
+    home = {z.strip(): f["properties"]["modzcta"] for f in F for k in ("label", "zcta", "modzcta") for z in f["properties"][k].split(",")}
+    by, years, drop = defaultdict(Counter), defaultdict(Counter), 0
+    first = after = 0
+    for r in rows("tap.csv"):
+        v = [num(r[k]) for k in ("lead_first_draw_mg_l", "lead_1_2_minute_flush_mg_l") if r[k] != ""]
+        if not v:
+            drop += 1; continue
+        top = max(v)
+        c = {"n": 1, "any": top > 0, "five": top > .005, "over": top > .015}
+        years[r["date_collected"][:4]].update(c)
+        if len(v) == 2 and top > .015:
+            first += v[0] > .015; after += v[1] > .015
+        z = home.get(r["zipcode"][:5])
+        if z and z != "99999":
+            by[z].update(c)
+    G = coverage(shapely.make_valid(np.array([shape(f["geometry"]) for f in F])), 12)
+    feats = [{"type": "Feature", "id": int(z), "properties": {"zip": z, **{k: int(by[z][k]) for k in ("n", "any", "five", "over")}}, "geometry": geo(g)} for f, g in zip(F, G) if (z := f["properties"]["modzcta"]) != "99999"]
+    write("tap.json", {"zips": {"type": "FeatureCollection", "features": feats}, "years": {y: [int(c[k]) for k in ("n", "any", "five", "over")] for y, c in sorted(years.items())}})
+    t = sum(years.values(), Counter())
+    return {"n": t["n"], "from": min(years), "to": max(years), "any_pct": round(100 * t["any"] / t["n"], 1), "five_pct": round(100 * t["five"] / t["n"], 1), "over_pct": round(100 * t["over"] / t["n"], 1), "over": t["over"], "over_first": first, "over_after": after, "dropped": drop}
+
+
+def outdoor(places):
+    """Which restaurants may put tables outside: 1 on the sidewalk, 2 in the roadway, 3 both. Matched by building, then by name."""
+    from difflib import SequenceMatcher
+    plain = lambda s: " ".join(sorted(re.sub(r"\b(the|inc|llc|corp|restaurant|cafe|bar|nyc|ltd|co)\b", " ", re.sub(r"[^a-z0-9 ]", "", unicodedata.normalize("NFD", s.lower()))).split()))
+    here, out, lost = defaultdict(list), Counter(), []
+    for i, r in places:
+        here[r["bin"]].append((i, plain(r["dba"]), plain(r["dba"]).replace(" ", "")))
+    for r in rows("outdoor.csv"):
+        if r["license_status"] != "Issued":
+            continue
+        names = [n for n in (plain(r["assumed_name_s"]), plain(r["business_legal_name"])) if n]
+        best = max(((max(max(SequenceMatcher(None, a, n).ratio(), SequenceMatcher(None, b, n.replace(" ", "")).ratio()) for n in names), i) for i, a, b in here[r["bin"]]), default=(0, 0)) if names else (0, 0)
+        if best[0] >= .6:
+            out[best[1]] |= 1 if r["license_type"] == "Sidewalk" else 2
+        else:
+            lost.append(r["assumed_name_s"] or r["business_legal_name"])
+    return out, lost
+
+
+EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth, flooding, jobs, rats, heat, sheds, energy, sun, upkeep, trash, dogs, honors, landmarks, tickets, tap]
 
 
 def tracts():

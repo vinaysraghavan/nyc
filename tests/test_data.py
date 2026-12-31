@@ -777,6 +777,75 @@ class DataTest(unittest.TestCase):
         self.assertLessEqual({b for b, n in first.items() if n > 2}, {"Poodle", "Shih tzu", "Labrador retriever", "Yorkshire terrier", "Chihuahua", "Pit bull"}, "each needs a color of its own")
         self.assertEqual(len(d["runs"]), s["runs"])
 
+    def test_honors(self):
+        d, s = load("honors"), self.s["honors"]
+        n = len(d["n"])
+        self.assertTrue(n == s["n"] > 4000 and all(len(d[k]) == n for k in "bxytwkal"))
+        self.assertTrue(all(d["n"]) and max(map(len, d["b"])) <= 341)
+        self.assertTrue(all(-74.27 < x < -73.69 and 40.49 < y < 40.92 for x, y in zip(d["x"], d["y"])))
+        self.assertEqual([d["w"].count(k) for k in range(3)], [s["she"], s["he"], s["neither"]])
+        self.assertTrue(20 < s["she_pct"] < 26 and 73 < s["since2000_pct"] < 78, "the finding says three-quarters since 2000")
+        (a, b), (c, e) = s["she_by"]["before"], s["she_by"]["since"]
+        self.assertGreater(c / (c + e), 2 * a / (a + b))
+        by = dict(zip(d["n"], d["w"]))
+        self.assertEqual([by["Audre Lorde Way"], by["Joey Ramone Place"], by["Hip Hop Boulevard"]], [0, 1, 2])
+        near = {m for m, x, y in zip(d["n"], d["x"], d["y"]) if abs(x + 73.946) < .012 and abs(y - 40.811) < .009}
+        self.assertTrue({"Ella Baker Terrace", "James Baldwin Place", "James Brown Way"} <= near and any("Malcolm X" in m for m in near), "a view names them")
+        music = {m for m, k in zip(d["n"], d["k"]) if k >> 4 & 1}
+        self.assertTrue({"Joey Ramone Place", "Beastie Boys Square", "Celia Cruz Boulevard", "Wu-Tang Clan District"} <= music, {"Joey Ramone Place", "Beastie Boys Square", "Celia Cruz Boulevard", "Wu-Tang Clan District"} - music)
+
+    def test_landmarks(self):
+        d, s = load("landmarks"), self.s["landmarks"]
+        A = [f["properties"] for f in d["areas"]["features"]]
+        self.assertEqual([sum(p["k"] == k for p in A) for k in (0, 2)], [s["areas"], s["scenic"]])
+        self.assertEqual([p["n"] for p in A if p["k"] == 0 and p["y"] == 1965], ["Brooklyn Heights Historic District"])
+        self.assertEqual({p["n"]: p["y"] for p in A if p["k"] == 0}["SoHo-Cast Iron Historic District"], 1973)
+        self.assertTrue(all(1965 <= p["y"] <= 2026 for p in A))
+        self.assertTrue(len(d["x"]) == len(d["y"]) == len(d["s"]) >= s["buildings"] > 30000)
+        self.assertEqual([d["s"].count(k) for k in range(len(d["styles"]))], s["styles"])
+        self.assertTrue(3.5 < s["pct"] < 4.5 and s["boro_pct"][0] == max(s["boro_pct"]))
+        self.assertTrue(.2 < s["styles"][-1] / sum(s["styles"]) < .3, "a caveat says about a quarter")
+        for t in d["tiles"]:
+            self.assertTrue((DATA / "landmarks" / str(d["zoom"]) / f"{t}.pbf.gz").exists())
+
+    def test_tickets(self):
+        d, s = load("tickets"), self.s["tickets"]
+        self.assertEqual(sum(s["kinds"].values()), s["n"])
+        self.assertEqual(s["codes"][0][0], "21", "street cleaning is the quiz answer")
+        self.assertTrue(.18 < s["codes"][0][1] / s["n"] < .22, "one in five")
+        self.assertTrue(73 <= s["placed_pct"] <= 78, "three-quarters are on the map")
+        self.assertAlmostEqual(sum(f["properties"]["n"] for f in d["hex"]["features"]) / s["placed"], 1, delta=.01)
+        self.assertEqual(sum(f["properties"]["blocks"] for f in d["hex"]["features"]), s["blocks"])
+        self.assertEqual(s["top"][0][:3], ["West 47 Street", "5 Avenue", "Avenue of the Americas"])
+        self.assertTrue(16000 < s["top"][0][3] and round(s["top"][0][3] / 365) == 45)
+        self.assertTrue(50 < s["top1_manhattan_pct"] < 95)
+        for k, h in d["hours"].items():
+            self.assertTrue(len(h) == 24 and .97 < sum(h) / s["kinds"][k] <= 1)
+        self.assertEqual(d["hours"]["clean"].index(max(d["hours"]["clean"])), 9)
+        self.assertLess(d["days"]["clean"][0], .001 * sum(d["days"]["clean"]), "no sweeping on Sundays")
+        for q in (*d["block_q"].values(), *d["hex_q"].values()):
+            self.assertEqual(q, sorted(set(q)), "legend steps must rise")
+        for t in d["tiles"]:
+            self.assertTrue((DATA / "tickets" / str(d["zoom"]) / f"{t}.pbf.gz").exists())
+
+    def test_tap(self):
+        d, s = load("tap"), self.s["tap"]
+        Z = {f["properties"]["zip"]: f["properties"] for f in d["zips"]["features"]}
+        self.assertEqual(sum(y[0] for y in d["years"].values()), s["n"])
+        self.assertGreater(sum(z["n"] for z in Z.values()), .99 * s["n"])
+        for z in Z.values():
+            self.assertTrue(z["n"] >= z["any"] >= z["five"] >= z["over"])
+        self.assertTrue(all(Z[k]["any"] > .6 * Z[k]["n"] for k in ("11378", "11379")), "a view says more than 6 in 10")
+        h = [Z[k] for k in ("10026", "10027", "10030")]
+        self.assertAlmostEqual(sum(z["any"] for z in h) / sum(z["n"] for z in h), .1, delta=.02)
+
+    def test_outdoor(self):
+        d, s = load("inspections"), self.s["inspections"]
+        self.assertEqual(len(d["o"]), s["outdoor"])
+        self.assertTrue(set(d["o"].values()) <= {1, 2, 3} and s["outdoor_lost"] < 100)
+        self.assertEqual(s["sidewalk"] + s["roadway"] - sum(v == 3 for v in d["o"].values()), s["outdoor"])
+        self.assertGreater(s["outdoor_boro"][0], .6 * s["outdoor"])
+
     def test_company_names(self):
         import sys
         sys.path.insert(0, str(DATA.parent / "scripts"))

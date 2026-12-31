@@ -23,6 +23,9 @@ import sun from './sun.js';
 import upkeep from './upkeep.js';
 import trash from './trash.js';
 import dogs from './dogs.js';
+import honors from './honors.js';
+import landmarks from './landmarks.js';
+import tickets from './tickets.js';
 import zoning from './zoning.js';
 import complaints from './complaints.js';
 import rats from './rats.js';
@@ -60,10 +63,11 @@ export const topics = [
 ];
 /** Groups of maps from one source. Each is a single card on the home page with a page of its own. */
 export const collections = [streetsPlan];
-export const layers = [neighborhoods, people, enclaves, affordable, upkeep, housing, dogs, streetTrees, parks, birds, waterfront, land, pollution, flooding, heat, sun, pulse, trips, jobs, busSpeed, crashes, bikes, streets, bridges, skyline, growth, age, randel, zoning, sheds, energy, lead, venues, restaurants, inspections, museums, art, libraries, complaints, trash, rats, restrooms, schoolFinder, groceries, utilities, safety, represent, votes, ...planMaps];
+export const layers = [neighborhoods, people, enclaves, affordable, upkeep, housing, dogs, streetTrees, parks, birds, waterfront, land, pollution, flooding, heat, sun, pulse, trips, jobs, busSpeed, crashes, bikes, streets, tickets, bridges, skyline, growth, age, landmarks, randel, zoning, sheds, energy, lead, venues, restaurants, inspections, museums, art, honors, libraries, complaints, trash, rats, restrooms, schoolFinder, groceries, utilities, safety, represent, votes, ...planMaps];
 
 /** Other words people might type for a map, when its question and one-line description don't use them. */
 const words = {
+  honors: 'honorary street sign co-naming conaming history memorial biography corner way place women 9/11 september 11', landmarks: 'landmark historic district preservation lpc architecture architect style history old brownstone', tickets: 'parking ticket fine violation street cleaning alternate side hydrant meter double parked car summons',
   trash: 'garbage waste refuse landfill dump incinerator recycling compost sanitation dsny plastic paper transfer station bin', dogs: 'dog puppy pet pets breed poodle labrador pit bull shih tzu names luna license dog run animals',
   flooding: 'hurricane evacuate evacuation zone storm surge water stormwater street basement sewer rainfall climate ida sandy', jobs: 'jobs employment office industry commute commuting business economy', rats: 'rodent mice vermin pest garbage inspection',
   neighborhoods: 'income poverty rent race education commute language statistics census', people: 'race ethnicity age children seniors population density demographics census',
@@ -74,7 +78,7 @@ const words = {
   sheds: 'scaffold sidewalk shed construction facade local law 11 repair building permit',
   heat: 'temperature summer climate cool shade air conditioning trees weather', pulse: 'ridership rush hour', trips: 'mta train commute accessible elevator wheelchair', 'bus-speed': 'mta transit', crashes: 'traffic accidents pedestrian cyclist injuries deaths',
   bikes: 'citi bike share bicycle', streets: 'sidewalk width bus bike lanes', bridges: 'toll tunnel crossing', skyline: 'height skyscraper tallest', growth: 'history timeline subway landfill', age: 'history year old buildings',
-  randel: 'history farm mannahatta grid', zoning: 'land use far height rules', lead: 'water pipes drinking health', venues: 'theater broadway music concert comedy dance', restaurants: 'food michelin best eat dining', inspections: 'food health grade dining rats mice',
+  randel: 'history farm mannahatta grid', zoning: 'land use far height rules', lead: 'water pipes drinking health tap faucet lead test', venues: 'theater broadway music concert comedy dance', restaurants: 'food michelin best eat dining', inspections: 'outdoor dining sidewalk cafe patio outside tables roadway food health grade dining rats mice',
   museums: 'art history science', art: 'movie film tv photo sculpture', libraries: 'books bookstore reading', complaints: '311 noise rats heat parking', restrooms: 'bathroom toilet', 'school-finder': 'education college university kindergarten',
   groceries: 'food supermarket farmers market desert', utilities: 'electricity water gas steam energy power', safety: 'police fire ambulance hospital precinct emergency response time ems crime', represent: 'council senator assembly mayor politician community board', votes: 'election president mayor ballot results politics',
 };
