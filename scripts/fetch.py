@@ -380,6 +380,15 @@ def get_zoning(layer, field):
 
 SHEDS_ON = "2026-12-22"                    # the day of the City's list of sidewalk sheds
 
+ENERGY_YEAR = 2025                         # the latest year of energy reports
+
+
+def energy():
+    """Yearly energy reports from owners of large buildings."""
+    get("energy.csv", NYC + "5zyy-y8am.csv", limit=100000, where=f"report_year={ENERGY_YEAR}", select="property_id,nyc_building_identification,address_1,largest_property_use_type,"
+        "energy_star_score,site_eui_kbtu_ft,site_energy_use_kbtu,electricity_use_grid_purchase,natural_gas_use_kbtu,district_steam_use_kbtu,fuel_oil_1_use_kbtu,fuel_oil_2_use_kbtu,"
+        "fuel_oil_4_use_kbtu,fuel_oil_5_6_use_kbtu,total_location_based_ghg,property_gfa_calculated,multifamily_housing_total,alert_energy_meter_has_less,estimated_values_energy")
+
 
 def sheds():
     """Sidewalk sheds: the City's daily list of those with a permit, then the other work permits, job types, and facade reports for the same buildings."""
@@ -659,6 +668,7 @@ def main():
     get("heat_risk.csv", NYC + "4mhf-duep.csv", limit=500)
     get("zips.geojson", NYC + "pri4-ifjk.geojson", limit=500)
     sheds()
+    energy()
     (CACHE / "periods.json").write_text(json.dumps(dict(
         year=[YEAR_START, YEAR_END], ride=[RIDE_START, RIDE_END], od=[OD_MONTH, OD_DAY, "2026"])))
 

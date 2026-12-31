@@ -34,6 +34,7 @@
     .venv/bin/python scripts/build.py rats       # only rat inspections
     .venv/bin/python scripts/build.py heat       # only summer heat
     .venv/bin/python scripts/build.py sheds      # only sidewalk sheds
+    .venv/bin/python scripts/build.py energy     # only energy use in large buildings
 
 Every derived number the site states in prose also comes from here (summary.json),
 so text and maps cannot drift apart.
@@ -48,7 +49,7 @@ import numpy as np
 import shapely
 from shapely.geometry import shape, mapping
 
-from fetch import DEM_STEP, ELECTIONS, HEAT_DAYS, JOBS_YEAR, RATS_FROM, SHEDS_ON, YEAR_END
+from fetch import DEM_STEP, ELECTIONS, ENERGY_YEAR, HEAT_DAYS, JOBS_YEAR, RATS_FROM, SHEDS_ON, YEAR_END
 from tiles import TileWriter, write_dots, write_points
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -3822,7 +3823,78 @@ def sheds():
             "why": np.bincount(why, minlength=5).tolist(), "why_days": [int(np.median(days[why == i])) for i in range(5)], "law_no_repair": int((law & (np.array(D["repair"]) == 0)).sum())}
 
 
-EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth, flooding, jobs, rats, heat, sheds]
+# ---------- energy use in large buildings ----------
+ENERGY_KINDS = ["Apartments", "Offices", "Schools", "Colleges and dormitories", "Hotels", "Hospitals", "Stores", "Warehouses and factories", "Other"]
+ENERGY_KIND = {"Multifamily Housing": 0, "Office": 1, "Financial Office": 1, "K-12 School": 2, "College/University": 3, "Residence Hall/Dormitory": 3, "Hotel": 4, "Hospital (General Medical & Surgical)": 5,
+               "Retail Store": 6, "Strip Mall": 6, "Supermarket/Grocery Store": 6, "Enclosed Mall": 6, "Wholesale Club/Supercenter": 6, "Automobile Dealership": 6,
+               "Non-Refrigerated Warehouse": 7, "Refrigerated Warehouse": 7, "Distribution Center": 7, "Self-Storage Facility": 7, "Manufacturing/Industrial Plant": 7}
+ENERGY_OK = (5, 1000)                      # thousands of BTU a square foot; outside this, the report is almost surely wrong
+
+
+def energy():
+    """Each large building's yearly energy use and efficiency score, on its outline and as one dot per report."""
+    csv.field_size_limit(1 << 28)
+    amount = lambda s: float(s) if s and s != "Not Available" else None
+    good, reported = {}, set()
+    for r in rows("energy.csv"):
+        bins = sorted(set(re.findall(r"[1-5]\d{6}", r["nyc_building_identification"])))
+        reported.update(bins)
+        eui, total, area = amount(r["site_eui_kbtu_ft"]), amount(r["site_energy_use_kbtu"]), amount(r["property_gfa_calculated"])
+        if bins and eui and total and area and ENERGY_OK[0] <= eui <= ENERGY_OK[1] and area >= 5000 and r["alert_energy_meter_has_less"] != "Possible Issue":
+            good[r["property_id"]] = (r, bins, eui, total, area)
+    # Several reports can cover one building, such as a campus and each hall in it. Keep the one about the fewest buildings, then the one covering the most space.
+    pick = {}
+    for pid, (_, bins, _, _, area) in good.items():
+        for b in bins:
+            pick[b] = min(pick.get(b, (1 << 30, 0, "")), (len(bins), -area, pid))
+    shapes, names = {}, {}
+    src = rows("buildings.csv")
+    while batch := [r for r in islice(src, 50_000)]:
+        for r in batch:
+            if r["bin"] in reported and r["feature_code"] == "2100":
+                shapes[r["bin"]] = r["the_geom"]; names[r["bin"]] = " ".join(r["name"].split())
+    order = sorted(shapes)
+    g = dict(zip(order, shapely.from_wkt(np.array([shapes[b] for b in order], dtype=object))))
+    use = defaultdict(list)
+    for b in order:
+        if b in pick:
+            use[pick[b][2]].append(b)
+    D = {k: [] for k in ("lon", "lat", "eui", "score", "kind", "total")}
+    index, extra = {}, []
+    for pid, bs in sorted(use.items()):
+        r, bins, eui, total, area = good[pid]
+        c = shapely.get_coordinates(shapely.centroid(max((g[b] for b in bs), key=shapely.area)))[0]
+        index[pid] = len(D["lon"])
+        for k, v in dict(lon=round(c[0] * 1e5), lat=round(c[1] * 1e5), eui=round(eui), score=int(amount(r["energy_star_score"]) or 0), kind=ENERGY_KIND.get(r["largest_property_use_type"], 8), total=round(total / 1000)).items():
+            D[k].append(v)
+        fuel = [amount(r[k]) or 0 for k in ("electricity_use_grid_purchase", "natural_gas_use_kbtu", "district_steam_use_kbtu")]
+        fuel.append(sum(amount(r[k]) or 0 for k in ("fuel_oil_1_use_kbtu", "fuel_oil_2_use_kbtu", "fuel_oil_4_use_kbtu", "fuel_oil_5_6_use_kbtu")))
+        extra.append({"a": street_name(r["address_1"].split(",")[0].strip())[:60], "f": round(area), "m": round(amount(r["total_location_based_ghg"]) or 0), "b": len(bins),
+                      "x": ",".join(str(round(100 * v / total)) for v in fuel), **({"q": 1} if r["estimated_values_energy"] == "Yes" else {})})
+    tiles, geoms, props = TileWriter(OUT / "energy", "energy", TILE_ZOOM), [], []
+    for b in order:
+        name = {"n": names[b]} if names[b] else {}
+        if b in pick:
+            i = index[pick[b][2]]
+            props.append({"i": i + 1, "e": D["eui"][i], "s": D["score"][i], "k": D["kind"][i], **extra[i], **name})
+        else:
+            props.append({"i": 0, **name})             # reported, but with no usable reading
+        geoms.append(g[b])
+    tiles.add(shapely.simplify(np.array(geoms), .4 / KX), props)
+    have, size = tiles.finish()
+    print(f"energy/          {size / 1e6:6.2f} MB in {len(have)} tiles")
+    eui, score, kind = np.array(D["eui"]), np.array(D["score"]), np.array(D["kind"])
+    # A campus and its halls can both be here, so for the biggest users count only reports that no other one overlaps.
+    alone = sorted((good[p][3] for p, bs in use.items() if set(good[p][1]) & set(order) == set(bs)), reverse=True)
+    homes = [t / u for r, _, _, t, _ in good.values() if r["largest_property_use_type"] == "Multifamily Housing" and (u := amount(r["multifamily_housing_total"]) or 0) >= 10]
+    grades = [int(((score >= lo) & (score < hi)).sum()) for lo, hi in ((85, 101), (70, 85), (55, 70), (1, 55))]
+    write("energy.json", {"points": D, "kinds": ENERGY_KINDS, "typical": [round(float(np.median(eui[kind == k]))) for k in range(len(ENERGY_KINDS))], "zoom": TILE_ZOOM, "tiles": have,
+                          "grades": [[int(((score >= lo) & (score < hi) & (kind == k)).sum()) for lo, hi in ((85, 101), (70, 85), (55, 70), (1, 55))] for k in range(len(ENERGY_KINDS))]})
+    return {"year": ENERGY_YEAR, "reports": len(eui), "buildings": sum(p["i"] > 0 for p in props), "blank": sum(p["i"] == 0 for p in props), "median": int(np.median(eui)),
+            "home": round(float(np.median(homes)) / 1000), "grades": grades, "top5_pct": round(100 * sum(alone[:len(alone) // 20]) / sum(alone)), "estimated_pct": round(100 * sum("q" in x for x in extra) / len(extra))}
+
+
+EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth, flooding, jobs, rats, heat, sheds, energy]
 
 
 def tracts():

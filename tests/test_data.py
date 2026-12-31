@@ -662,6 +662,22 @@ class DataTest(unittest.TestCase):
         for i, sets in enumerate(d["tiles"]):
             self.assertTrue(all((DATA / f"flooding-{i}" / z / f"{t}.pbf.gz").exists() for z, have in sets.items() for t in have))
 
+    def test_energy(self):
+        d, s = load("energy"), self.s["energy"]
+        p = d["points"]
+        self.assertEqual({len(v) for v in p.values()}, {s["reports"]})
+        self.assertTrue(all(5 <= e <= 1000 for e in p["eui"]) and all(0 <= x <= 100 for x in p["score"]) and set(p["kind"]) == set(range(9)))
+        self.assertTrue(all(-7427000 < x < -7369000 for x in p["lon"]) and all(4049000 < y < 4092000 for y in p["lat"]))
+        count = lambda lo, hi: sum(lo <= x < hi for x in p["score"])
+        self.assertEqual(s["grades"], [count(85, 101), count(70, 85), count(55, 70), count(1, 55)])
+        self.assertEqual([sum(g[i] for g in d["grades"]) for i in range(4)], s["grades"])
+        t = dict(zip(d["kinds"], d["typical"]))
+        self.assertEqual(max(t, key=t.get), "Hospitals")
+        self.assertTrue(3.5 < t["Hospitals"] / t["Offices"] < 4.5)
+        self.assertTrue(5500 < d["grades"][0][3] < 6500, "the map says around six thousand apartment buildings")
+        esb = [i for i in range(s["reports"]) if abs(p["lon"][i] + 7398566) < 40 and abs(p["lat"][i] - 4074844) < 40]
+        self.assertEqual([p["score"][i] for i in esb], [79], "Empire State Building")
+
     def test_sheds(self):
         d, s = load("sheds"), self.s["sheds"]
         p = d["points"]

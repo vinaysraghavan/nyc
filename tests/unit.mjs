@@ -2,6 +2,7 @@
 import * as U from '../js/core/util.js';
 import { categories, ramps, diverging } from '../js/core/colors.js';
 import { around } from '../js/layers/flooding.js';
+import { compare, grade } from '../js/layers/energy.js';
 import { nearby, reason, span } from '../js/layers/sheds.js';
 import { coolest, heatAt } from '../js/layers/heat.js';
 import { merc } from '../js/layers/growth.js';
@@ -89,6 +90,10 @@ t('both housing maps are under People and homes', ['affordable', 'housing'].ever
   eq('flood lookup reaches two squares and no farther', [around(d, [7.5, 4.5])[1].rain, around(d, [8.5, 4.5])[1].rain, around(d, [-50, 90])[1].rain], [2, 0, 0]);
   eq('tide is not rain', around({ ...d, grid: d.grid.replace('J', 'M') }, [5.5, 4.5])[1], { rain: 0, tide: true });
 }
+{ // Energy: the City's letter cutoffs, and comparisons in words
+  eq('energy grades', [100, 85, 84, 70, 69, 55, 54, 1, 0].map(grade), ['A', 'A', 'B', 'B', 'C', 'C', 'D', 'D', null]);
+  eq('energy compared', [compare(60, 60, 'hotel'), compare(90, 60, 'hotel'), compare(30, 60, 'hotel'), compare(150, 60, 'hotel')], ['About as much energy as a typical hotel', '50% more energy than a typical hotel', '50% less energy than a typical hotel', '2.5 times as much energy as a typical hotel']);
+}
 { // Sheds: plain lengths of time, closest first, and a reason that admits doubt
   eq('time up in plain words', [3, 7, 40, 335, 690, 730, 5927].map(span), ['1 week', '1 week', '6 weeks', '11 months', '23 months', '2 years', '16 years']);
   const p = { lon: [-7398000, -7398050, -7390000], lat: [4072600, 4072600, 4072600], why: [0, 4, 2], repair: [0, 0, 1] };
@@ -155,7 +160,7 @@ eq('growth squares unpack with runs', [...squares('A.~5~Bd', 8)], [0, 255, 255, 
 eq('stages of growth', [1660, 1790, 1800, 1900, 1910, 1970, 2025].map(y => stageOf(STEPS.indexOf(y))), [0, 0, 1, 2, 3, 4, 5]);
 
 // Searching for a map by topic
-for (const [q, id] of [['rats', 'rats'], ['evacuate hurricane', 'flooding'], ['hot', 'heat'], ['scaffolding', 'sheds'], ['sidewalk shed', 'sheds'], ['basement flood', 'flooding'], ['office', 'jobs'], ['hospital', 'safety'], ['bathroom', 'restrooms'], ['school', 'school-finder'], ['trees', 'street-trees'], ['who lives', 'people'], ['CITI bike', 'bikes'], ['museum', 'museums']]) t(`searching “${q}” finds ${id}`, findMaps(q).some(l => l.id === id), findMaps(q).map(l => l.id));
+for (const [q, id] of [['rats', 'rats'], ['evacuate hurricane', 'flooding'], ['hot', 'heat'], ['scaffolding', 'sheds'], ['energy', 'energy'], ['efficiency grade', 'energy'], ['sidewalk shed', 'sheds'], ['basement flood', 'flooding'], ['office', 'jobs'], ['hospital', 'safety'], ['bathroom', 'restrooms'], ['school', 'school-finder'], ['trees', 'street-trees'], ['who lives', 'people'], ['CITI bike', 'bikes'], ['museum', 'museums']]) t(`searching “${q}” finds ${id}`, findMaps(q).some(l => l.id === id), findMaps(q).map(l => l.id));
 eq('an address finds no maps', ['350 5th avenue', '', '  ', 'Astoria', '(['].flatMap(q => findMaps(q)).length, 0);
 eq('a match in the question comes first', findMaps('bus')[0].id, 'bus-speed');
 
