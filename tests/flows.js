@@ -76,6 +76,7 @@ export async function run() {
   await a.activate('housing', { show: 'done', year: 2026 }); a.setPlace([-73.948, 40.746], null, true); check('housing map lists projects nearby', await until(() => /homes added within half a mile.+Long Island City.+gained/.test(says())), says());
   await a.activate('bus-speed', { route: 'all', hour: 15 }); a.setPlace([-73.9857, 40.7484], null, true); check('bus map ranks nearby routes', await until(() => /is slowest here, at \d\.\d mph/.test(says())), says());
   await a.activate('restrooms'); check('restroom map finds the nearest', await until(() => /away.+Next closest/.test(says())), says());
+  a.set({ water: true }); check('and the nearest drinking fountain', await until(() => /closest drinking fountain is in .+ away/.test(says())), says());
   await a.activate('restrooms', { show: 'new' }); check('modular button finds a new unit', await until(() => /Modular.+Open the door/.test(says())), says());
   await a.activate('school-finder', { level: 'h' }); check('school map finds high schools nearby', await until(() => /away.+Within half a mile there (is|are).+high school grades.+Next closest/.test(says())), says());
   await a.activate('school-finder', { level: 'c' }); check('college button finds a college', await until(() => /(college|graduate school).+Next closest/.test(says())), says());

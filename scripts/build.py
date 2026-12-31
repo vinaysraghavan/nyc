@@ -678,6 +678,28 @@ def restrooms():
             "parks": sum(r["kind"] == "Park" for r in ok), "near_pct": round(100 * float(H[d < 402, 2].sum() / H[:, 2].sum()), 1)}
 
 
+# ---------- drinking fountains ----------
+
+NOT_FOUNTAIN = {"Food Prep Sink", "Slop Sink", "Bathroom Sink", "Water Cooler", "Indoor Drinking Fountain", "Dog Fountain"}
+
+
+def fountains():
+    """Outdoor drinking fountains in City parks. The list also has sinks and fountains inside recreation centers, which are left out."""
+    out, left = [], 0
+    for r in load("fountains.json"):
+        kind, spot = r.get("fountainty") or "", r.get("position") or ""
+        if r["featuresta"] != "Active" or kind in NOT_FOUNTAIN or "Indoor" in spot or not r.get("the_geom"):
+            left += 1
+            continue
+        x, y = r["the_geom"]["coordinates"]
+        if -74.3 < x < -73.65 and 40.45 < y < 40.95:
+            out.append({"name": " ".join((r.get("propertyna") or "City park").split()), "ll": [round(x, 5), round(y, 5)], "n": int(num(r.get("fountainco")) or 1), "fill": int("Bottle Filler" in kind), "dog": int("Dog" in kind)})
+    write("fountains.json", out)
+    H = np.array([(num(r["longitude"]), num(r["latitude"]), num(r["unitsres"])) for r in rows("lot_homes.csv") if r["latitude"]])
+    _, d = shapely.STRtree(shapely.points(np.array([r["ll"] for r in out]) * [KX, KY])).query_nearest(shapely.points(H[:, :2] * [KX, KY]), return_distance=True, all_matches=False)
+    return {"n": len(out), "fill": sum(r["fill"] for r in out), "dog": sum(r["dog"] for r in out), "left_out": left, "near_pct": round(100 * float(H[d < 402, 2].sum() / H[:, 2].sum()), 1)}
+
+
 # ---------- grocery stores ----------
 
 # A full-size grocery store sells fresh produce, meat, dairy, and staples. The State's list does not say which stores do, so these are:
@@ -4776,7 +4798,7 @@ def night():
             "noise_top1_pct": round(100 * sum(each[:len(each) // 100]) / sum(each), 1), "noise_once_pct": round(100 * sum(v == 1 for v in each) / len(each)), "top_noise": [[name[h], n] for h, n in loud.most_common(8)]}
 
 
-EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth, flooding, jobs, rats, heat, sheds, energy, sun, upkeep, trash, dogs, honors, landmarks, tickets, tap, sales, night]
+EXTRAS = [birds, crossings, affordable, enclaves, restaurants, inspections, venues, votes, safety, pollution, utilities, art, museums, parks_federal, lead, housing, buses, restrooms, fountains, schools, groceries, libraries, streets, districts, waterfront, watersheds, land, growth, flooding, jobs, rats, heat, sheds, energy, sun, upkeep, trash, dogs, honors, landmarks, tickets, tap, sales, night]
 
 
 def tracts():

@@ -601,6 +601,7 @@ def main():
     get("housing.csv", NYC + "br6q-ssj3.csv", limit=500000, where="job_status not like '9%'",
         select="job_type,job_status,compltyear,permityear,classaprop,classanet,addressnum,addressst,nta2020,latitude,longitude")
     get("restrooms.json", NYC + "i7jb-7jku.json", limit=5000)
+    get("fountains.json", NYC + "qnv7-p7a2.json", limit=20000, select="fountainty,position,propertyna,fountainco,featuresta,the_geom")
     for name, data in (("council", "872g-cjhh"), ("community", "5crt-au7u"), ("assembly", "5yfv-9hkp"), ("senate", "afns-vxeu"), ("congress", "j3u5-usz2")):
         get(f"district_{name}.geojson", f"{NYC}{data}.geojson", limit=500)
     # who holds each office today: the Council's own page, Open States (public domain), and the congress-legislators project (public domain)

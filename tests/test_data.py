@@ -291,6 +291,13 @@ class DataTest(unittest.TestCase):
             self.assertLess(max(f["properties"]["s"]), 450, f["properties"])
             self.assertTrue(all(in_city(*c) for c in f["geometry"]["coordinates"]))
 
+    def test_fountains(self):
+        f = load("fountains")
+        self.assertEqual((len(f), sum(x["fill"] for x in f)), (self.s["fountains"]["n"], self.s["fountains"]["fill"]))
+        self.assertTrue(len(f) > 3000 and all(x["name"] and in_city(*x["ll"]) and 1 <= x["n"] <= 4 for x in f))
+        park = [x for x in f if x["name"] == "Prospect Park"]                    # the words on the map
+        self.assertTrue(45 <= len(park) <= 54 and sum(x["fill"] for x in park) == 9)
+
     def test_restrooms(self):
         r = load("restrooms")
         self.assertEqual(sum(x["s"] < 2 for x in r), self.s["restrooms"]["working"])

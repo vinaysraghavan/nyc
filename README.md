@@ -53,7 +53,7 @@ host, such as GitHub Pages.
 | Is there lead in my pipes or water? | Every building, by the pipe that serves it, and what home tests found in tap water |
 | What do neighbors complain about? | Diverging choropleth |
 | Are there rats on my block? | Hexagons, then the latest inspection of each property |
-| Where can I find a restroom? | Dots, with a nearest-to-me lookup |
+| Where can I find a restroom? | Dots, with a nearest-to-me lookup and drinking fountains |
 | Which schools are near me? | Marks by who runs the school and its grades, with a nearest-to-me lookup |
 | Can I walk to a grocery store? | Store dots over shaded food deserts, with a distance switch |
 | Where do my power, gas, steam, and water come from? | Power plants, high-voltage lines, gas pipelines, steam plants and the buildings they heat, and the water tunnels back to the Catskills |
@@ -91,7 +91,7 @@ The reasoning behind each form, more ideas, and rejected ideas are in
 
 ## The walkthrough
 
-The home page starts a walkthrough of most of the maps, topic by topic. Visitors can skip a topic, or leave and pick it up again.
+The home page starts a walkthrough of every map except the Streets Plan's, topic by topic. Visitors can skip a topic, or leave and pick it up again.
 Its stops are listed in `js/core/tour.js`; each opens one of a map's "Places to look" and adds one thing to try.
 
 ## Add a map

@@ -227,6 +227,7 @@ for (const [q, id] of [['rats', 'rats'], ['sunlight', 'sun'], ['shadows', 'sun']
     t(`walkthrough stop ${s.map} opens a real view`, !!v); t(`walkthrough stop ${s.map} is short`, text.length < 190 && s.tip.length < 80, text.length);
     const says = JSON.stringify([l.controls || [], l.table ? 'See the numbers' : '']), named = [...s.tip.matchAll(/“([^”]+)”/g)].map(m => m[1].replace(/\.$/, ''));
     t(`walkthrough stop ${s.map} names real buttons`, named.every(n => says.includes(n)), named.join()); }
+  eq('every map but the Streets Plan is a stop', layers.filter(l => topics.some(x => x.id === l.topic) && !stops.some(s => s.map === l.id)).map(l => l.id), []);
   eq('no map comes up twice', stops.length, new Set(stops.map(s => s.map)).size);
   { const order = stops.map(s => layers.find(l => l.id === s.map).topic), runs = order.filter((x, i) => x !== order[i - 1]); eq('each topic is visited once, all together', runs.length, new Set(runs).size); }
   eq('the walkthrough visits every topic', topics.filter(x => !stops.some(s => layers.find(l => l.id === s.map).topic === x.id)).map(x => x.id), []); }

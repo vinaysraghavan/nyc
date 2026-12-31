@@ -180,7 +180,7 @@ function renderPanel(layer, d) {
 
 // ---------- the walkthrough: a note on each map in turn, one topic after another ----------
 let tour = null, reached = 0, waiting = null;      // the stop being shown; the last one seen; and one asked for before the map was ready
-const topicOf = i => groups[byId[stops[i].map].topic] || topics.find(t => t.id === byId[stops[i].map].topic);
+const topicOf = i => topics.find(t => t.id === byId[stops[i].map].topic);
 async function showStop(i) {
   if (!ready) { waiting = i; status('Starting the walkthrough…'); return; }
   const s = stops[i], layer = byId[s.map], v = layer.views.find(v => v.label === s.view), topic = topicOf(i), last = i === stops.length - 1;
